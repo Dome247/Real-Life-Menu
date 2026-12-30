@@ -6,7 +6,7 @@ zum Abhaken, mit Spracheingabe. Läuft mit dem in Windows enthaltenen PowerShell
 ## Funktionen
 
 - Heutige Termine nach Uhrzeit, Aufgaben, Bonusquests und ein Ausblick auf die nächsten Tage
-- Aufgaben bleiben stehen, bis sie abgehakt sind. Termine gelten nur an ihrem Tag
+- Aufgaben bleiben stehen, bis sie abgehakt sind. Termine gelten nur an ihrem Tag. Geburtstage sind von selbst Termine, umstellen geht in der Quest unter „Art“
 - Sprachsteuerung: Mikrofon anklicken und frei sprechen. Mikrofon wieder ausschalten schickt den Befehl ab. Eine KI (Claude, ChatGPT oder DeepSeek) versteht den Befehl und die Leiste führt ihn aus:
   „Trag am 18. Januar um 15 Uhr Friseur ein“, „Schreib ins Glossar unter Lisa, dass sie Tee mag“, „Lösch die Quest mit dem Keller“,
   „Führ mich zum Zahnarzt“, „Was steht morgen an?“. Jede Änderung lässt sich zurücknehmen.
@@ -16,6 +16,7 @@ zum Abhaken, mit Spracheingabe. Läuft mit dem in Windows enthaltenen PowerShell
 - Chronik: alles Erledigte nach Tagen sortiert und durchsuchbar
 - Quests mit Feldern für Wann, Wo und Wer, alles Weitere im freien Text. Jede eigene Glossar-Kategorie kann ein weiteres Feld werden,
   zum Beispiel „Werkzeug“ als „Womit“. Welche Felder zu sehen sind, lässt sich für jede Quest einzeln wählen.
+- Suche in Quests und Glossar. Im Glossar steht unter „Aktuell“, was bald in Quests vorkommt oder neu ist, dazu täglich wechselnde Einträge.
 - Glossar für Personen, Orte und Dinge. Einträge mit Adresse wie „Zuhause“ erscheinen auf der Minimap und gelten in Quests als Ort.
   Quests und Einträge verlinken aufeinander.
 - Gourmet-Event: jeden Monat regionale Lebensmittel der Saison als Bildkarten zum Probieren und Abhaken, mit Punkten, Stufen,

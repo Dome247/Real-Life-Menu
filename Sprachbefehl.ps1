@@ -26,7 +26,7 @@ function Get-BefehlsText([string]$befehl) {
         if ($getan.Count) { $e.erledigtAnTagen = $getan }
         if ($q.beendet) { $e.geloescht = $true }
         if ($q.bonus) { $e.bonus = $true }
-        if ($q.datum -and -not $q.wiederholung) { $e.termin = Test-Termin $q }
+        if ($q.datum) { $e.termin = Test-Termin $q }
         if ($q.notiz) { $e.text = & $kurz $q.notiz }
         [pscustomobject]$e
     })

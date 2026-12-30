@@ -51,5 +51,5 @@ Neue Aktionen müssen in beiden Dateien und im JSON-Schema stehen.
 Wetterregeln stehen in `Wetter.ps1`: Schwellen für heute in `Get-TagesHinweise`, für die nächsten Tage in `Get-AusblickHinweise`.
 
 Aufgaben (ohne Uhrzeit) bleiben jeden Tag stehen, bis sie abgehakt sind. Termine gelten nur an ihrem Tag: alles mit `-Zeit`,
-dazu Ereignisse ohne Uhrzeit wie Ausflug oder Feier mit `-Termin`. Verpasste Wiederholungen bleiben nicht stehen.
+alles Jährliche wie Geburtstage, dazu Ereignisse ohne Uhrzeit wie Ausflug oder Feier mit `-Termin`. `-Termin:$false` macht eine Aufgabe daraus. Verpasste Wiederholungen bleiben nicht stehen.
 Die `.ps1`-Dateien müssen UTF-8 **mit BOM** sein, sonst zerstört Windows PowerShell 5.1 die Umlaute.

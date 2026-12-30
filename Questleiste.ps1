@@ -215,6 +215,15 @@ function New-Menuepunkt($menue, [string]$text, $daten, [scriptblock]$klick) {
 }
 
 function Switch-Termin([string]$id, [bool]$an) { Invoke-Aktion { Edit-Quests { param($l) Set-Termin ($l | Where-Object { $_.id -eq $id }) $an } } }
+# Aufgabe oder Termin? Nach dem Abhaken neu fällige Quests und das Notizbuch haben keinen festen Tag.
+function Test-ArtWaehlbar($q) { [bool]($q.datum -and $q.wiederholung -ne 'nachErledigung') }
+function Add-ArtMenue($menue, $q) {
+    $ist = Test-Termin $q
+    foreach ($wahl in @($false, $(if ($q.wiederholung) { 'Aufgabe: an jedem ihrer Tage' } else { 'Aufgabe: bleibt stehen bis zum Abhaken' })), @($true, 'Termin: gilt nur an seinem Tag')) {
+        New-Menuepunkt $menue $wahl[1] @($q.id, $wahl[0]) { Switch-Termin $this.Tag[0] $this.Tag[1] }
+        $menue.Items[$menue.Items.Count - 1].IsChecked = $wahl[0] -eq $ist
+    }
+}
 function Set-QuestDatum([string]$id, [string]$datum) {
     Edit-Quests {
         param($l)
@@ -309,10 +318,10 @@ function New-Zeile($e, [bool]$naechster, [datetime]$zeilenTag) {
         $folgt = $q.id -eq $script:einst.verfolgt
         New-Menuepunkt $menue $(if ($folgt) { 'Nicht mehr verfolgen' } else { 'Auf der Minimap verfolgen' }) $(if ($folgt) { '' } else { $q.id }) { Set-Verfolgt $this.Tag; Update-Leiste }
         New-Menuepunkt $menue 'Tag im Kalender wählen' $q.id { Start-Planung $this.Tag }
-        if (-not $q.wiederholung -and -not $q.zeit) {
-            New-Menuepunkt $menue $(if ($q.termin) { 'Zur Aufgabe machen, bleibt bis zum Abhaken' } else { 'Zum Termin machen, nur an diesem Tag' }) @($q.id, (-not $q.termin)) { Switch-Termin $this.Tag[0] $this.Tag[1] }
-        }
         if (-not $q.wiederholung) { New-Menuepunkt $menue 'Ins Notizbuch legen' $q.id { $id = $this.Tag; Invoke-Aktion { Set-QuestDatum $id '' } } }
+    }
+    if (-not $e.fertig -and (Test-ArtWaehlbar $q)) {
+        $art = New-Object Windows.Controls.MenuItem; $art.Header = 'Art'; Add-ArtMenue $art $q; [void]$menue.Items.Add($art)
     }
     $wieder = New-Object Windows.Controls.MenuItem; $wieder.Header = 'Wiederholen'
     Add-WiederholMenue $wieder $q

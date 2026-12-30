@@ -56,12 +56,15 @@ function Edit-Quests([scriptblock]$Aenderung) {
         $questListe = New-Object 'System.Collections.Generic.List[object]'
         $glossarListe = New-Object 'System.Collections.Generic.List[object]'
         foreach ($eintrag in @(Get-Quests)) { $questListe.Add($eintrag) }
-        foreach ($eintrag in @(Get-Glossar)) { $glossarListe.Add($eintrag) }
+        $vorher = @{}
+        foreach ($eintrag in @(Get-Glossar)) { $glossarListe.Add($eintrag); $vorher[$eintrag.id] = ConvertTo-Json $eintrag -Compress }
         $kategorieListe = New-Object 'System.Collections.Generic.List[object]'
         foreach ($eintrag in @(Get-Kategorien)) { $kategorieListe.Add($eintrag) }
         $essListe = New-Object 'System.Collections.Generic.List[object]'
         foreach ($eintrag in @(Get-Gegessen)) { $essListe.Add($eintrag) }
         & $Aenderung $questListe $glossarListe $kategorieListe $essListe
+        # Neues und Geändertes merkt sich den Tag, das Glossar zeigt es zuerst.
+        foreach ($eintrag in $glossarListe) { if ((ConvertTo-Json $eintrag -Compress) -cne $vorher[$eintrag.id]) { $eintrag | Add-Member stand (ConvertTo-Tag (Get-Date)) -Force } }
         Write-Daten (ConvertTo-Json -InputObject ([pscustomobject]@{ quests = $questListe.ToArray(); glossar = $glossarListe.ToArray(); kategorien = $kategorieListe.ToArray(); gegessen = $essListe.ToArray() }) -Depth 6)
     }
 }
@@ -303,7 +306,9 @@ function Set-Wiederholung($q, [string]$art, [int]$abstand, [string]$ab) {
     if (-not $art) { $q.bis = '' }
 }
 # Löschen. Wurde eine Quest schon öfter erledigt, verschwindet sie überall, bleibt aber in der Chronik. Nochmal löschen entfernt sie auch dort.
-function Set-Termin($q, [bool]$an) { $q | Add-Member termin $an -Force }
+# Von selbst Termin: alles mit Uhrzeit und alles Jährliche wie Geburtstage. Gespeichert wird nur, was davon abweicht.
+function Test-TerminAuto($q) { [bool]($q.zeit -or $q.wiederholung -eq 'jaehrlich') }
+function Set-Termin($q, [bool]$an) { $q | Add-Member termin $(if ($an -ne (Test-TerminAuto $q)) { $an }) -Force }
 function Remove-Quest($liste, $q) {
     if (-not $q.beendet -and @($q.erledigtTage | Where-Object { $_ }).Count) { $q | Add-Member beendet $true -Force } else { [void]$liste.Remove($q) }
 }
@@ -330,8 +335,52 @@ function Test-SerieAmTag($q, [datetime]$tag) {
     return $false
 }
 
-# Termine gehören zu ihrem Tag: alles mit Uhrzeit und was als Termin markiert ist. Aufgaben bleiben stehen, bis sie abgehakt sind.
-function Test-Termin($q) { [bool]($q.zeit -or $q.termin) }
+# Termine gehören zu ihrem Tag, Aufgaben bleiben stehen, bis sie abgehakt sind. Die eigene Wahl geht vor.
+function Test-Termin($q) { if ($null -ne $q.termin) { [bool]$q.termin } else { Test-TerminAuto $q } }
+# --- Suche und Reihenfolge im Glossar ---
+# Alle Wörter müssen vorkommen, Groß- und Kleinschreibung und Akzente zählen nicht. 0 heißt kein Treffer, sonst je höher, desto besser.
+function Get-Trefferwert([string]$suche, [string]$titel, [string]$rest) {
+    $ci = $script:De.CompareInfo; $o = [Globalization.CompareOptions]'IgnoreCase, IgnoreNonSpace'; $wert = 0
+    foreach ($wort in @($suche -split '\s+' | Where-Object { $_ })) {
+        $i = $ci.IndexOf($titel, $wort, $o)
+        if ($i -eq 0) { $wert += 100 } elseif ($i -gt 0) { $wert += 10 } elseif ($ci.IndexOf($rest, $wort, $o) -ge 0) { $wert += 1 } else { return 0 }
+    }
+    $wert
+}
+# Was ist gerade wichtig? Zuerst Einträge, die in den nächsten 14 Tagen in einer Quest vorkommen, dann kürzlich Geändertes.
+# Liefert zu jeder ID rang (klein ist wichtig) und grund, Unwichtiges fehlt.
+function Get-GlossarRang($gl, $ql, [datetime]$heute) {
+    $h = ConvertTo-Tag $heute; $rang = @{}
+    $bald = @(foreach ($q in $ql) {
+        if ($q.beendet -or $q.erledigtAm -or -not $q.datum) { continue }
+        $tag = if (Test-FesteSerie $q) { Get-NaechsterTermin $q $heute.AddDays($(if (@($q.erledigtTage) -contains $h) { 1 } else { 0 })) }
+        elseif ([string]::CompareOrdinal($q.datum, $h) -ge 0) { ConvertFrom-Tag $q.datum }
+        elseif (-not $q.wiederholung -and (Test-Termin $q)) { $null } else { $heute }
+        if ($tag -and ($tag - $heute).Days -le 14) { [pscustomobject]@{ quest = $q; tag = $tag; tage = ($tag - $heute).Days } }
+    }) | Sort-Object tage, { $_.quest.zeit }
+    foreach ($g in $gl) {
+        $name = "(?i)(?<!\w)$([regex]::Escape($g.titel))(?!\w)"
+        $e = $bald | Where-Object { (Test-Bezug $_.quest $g.titel) -or ($g.titel.Length -gt 2 -and $_.quest.titel -match $name) } | Select-Object -First 1
+        if ($e) {
+            $wann = switch ($e.tage) { 0 { 'Heute' } 1 { 'Morgen' } default { $e.tag.ToString('ddd, d. MMM', $script:De) } }
+            $rang[$g.id] = [pscustomobject]@{ rang = $e.tage; grund = "$wann · $($e.quest.titel)" }
+        } elseif ($g.stand) {
+            $alter = [Math]::Max(0, ($heute - (ConvertFrom-Tag $g.stand)).Days)
+            if ($alter -le 14) { $rang[$g.id] = [pscustomobject]@{ rang = 20 + $alter; grund = 'Vor Kurzem geändert' } }
+        }
+    }
+    $rang
+}
+# Die Gruppe "Aktuell": bis zu 6 wichtige Einträge und 2 andere, die jeden Tag wechseln.
+function Get-Aktuelle($gl, $rang, [datetime]$heute) {
+    $gl = @($gl); if ($gl.Count -lt 8) { return }   # so wenig überblickt man auch so
+    $wichtig = @($gl | Where-Object { $rang[$_.id] } | Sort-Object { $rang[$_.id].rang }, titel | Select-Object -First 6)
+    foreach ($g in $wichtig) { [pscustomobject]@{ eintrag = $g; grund = $rang[$g.id].grund } }
+    $rest = @($gl | Where-Object { -not $rang[$_.id] } | Sort-Object titel); if (-not $rest.Count) { return }
+    $start = 2 * [int]($heute - [datetime]'2020-01-01').Days
+    foreach ($i in @(($start % $rest.Count), (($start + 1) % $rest.Count) | Select-Object -Unique)) { [pscustomobject]@{ eintrag = $rest[$i]; grund = 'Wieder mal ansehen' } }
+}
+
 # Was steht an einem Tag in der Leiste? Offene Aufgaben von früher stehen heute, mit -MitOffenen auch an allen Tagen danach.
 function Get-TagesQuests($quests, [datetime]$tag, [datetime]$heute, [switch]$MitOffenen) {
     $t = ConvertTo-Tag $tag; $h = ConvertTo-Tag $heute
