@@ -6,7 +6,7 @@ $script:befehlSchlange = New-Object System.Collections.Queue
 $script:letzterBefehl = ''
 $script:rueck = $null          # Stand vor dem letzten Befehl
 
-$script:BefehlSchema = '{"type":"object","properties":{"aktionen":{"type":"array","items":{"type":"object","properties":{"art":{"type":"string","enum":["quest_neu","quest_aendern","quest_fertig","quest_offen","quest_loeschen","glossar_neu","glossar_aendern","glossar_loeschen","verfolgen","startort","zeige","design","rueckgaengig"]},"id":{"type":"string"},"titel":{"type":"string"},"datum":{"type":"string"},"zeit":{"type":"string"},"ort":{"type":"string"},"text":{"type":"string"},"text_dazu":{"type":"string"},"kategorie":{"type":"string"},"bonus":{"type":"boolean"},"verfolgen":{"type":"boolean"},"wiederholung":{"type":"string","enum":["taeglich","werktags","woechentlich","monatlich","jaehrlich","nachErledigung","-"]},"abstand":{"type":"integer"},"bis":{"type":"string"},"seite":{"type":"string","enum":["quests","kalender","glossar","chronik","optionen","leiste"]},"design":{"type":"string","enum":[DESIGNS]},"muster":{"type":"string","enum":[MUSTER]}},"required":["art"]}},"antwort":{"type":"string"}},"required":["aktionen","antwort"]}'
+$script:BefehlSchema = '{"type":"object","properties":{"aktionen":{"type":"array","items":{"type":"object","properties":{"art":{"type":"string","enum":["quest_neu","quest_aendern","quest_fertig","quest_offen","quest_loeschen","glossar_neu","glossar_aendern","glossar_loeschen","verfolgen","startort","zeige","design","rueckgaengig"]},"id":{"type":"string"},"titel":{"type":"string"},"datum":{"type":"string"},"zeit":{"type":"string"},"ort":{"type":"string"},"wer":{"type":"string"},"text":{"type":"string"},"text_dazu":{"type":"string"},"kategorie":{"type":"string"},"bonus":{"type":"boolean"},"verfolgen":{"type":"boolean"},"wiederholung":{"type":"string","enum":["taeglich","werktags","woechentlich","monatlich","jaehrlich","nachErledigung","-"]},"abstand":{"type":"integer"},"bis":{"type":"string"},"seite":{"type":"string","enum":["quests","kalender","glossar","chronik","optionen","leiste"]},"design":{"type":"string","enum":[DESIGNS]},"muster":{"type":"string","enum":[MUSTER]}},"required":["art"]}},"antwort":{"type":"string"}},"required":["aktionen","antwort"]}'
 
 function Get-ClaudePfad {
     $c = Get-Command claude.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -23,14 +23,15 @@ function Get-BefehlsText([string]$befehl) {
         $getan = @(@($q.erledigtTage) + $q.erledigtAm | Where-Object { $_ -and [string]::CompareOrdinal($_, $grenze) -ge 0 } | Sort-Object -Unique)
         if (($q.erledigtAm -or $q.beendet) -and -not $getan.Count) { continue }
         $e = [ordered]@{ id = $q.id; titel = $q.titel }
-        foreach ($f in 'datum', 'zeit', 'ort', 'wiederholung', 'abstand', 'bis', 'erledigtAm') { if ($q.$f) { $e[$f] = $q.$f } }
+        foreach ($f in 'datum', 'zeit', 'ort', 'wer', 'wiederholung', 'abstand', 'bis', 'erledigtAm') { if ($q.$f) { $e[$f] = $q.$f } }
         if ($getan.Count) { $e.erledigtAnTagen = $getan }
         if ($q.beendet) { $e.geloescht = $true }
         if ($q.bonus) { $e.bonus = $true }
         if ($q.notiz) { $e.text = & $kurz $q.notiz }
         [pscustomobject]$e
     })
-    $glossar = @(foreach ($g in @(Get-Glossar)) { [pscustomobject]@{ id = $g.id; titel = $g.titel; kategorie = $g.kategorie; text = (& $kurz $g.text) } })
+    # Adressen besonderer Orte bleiben hier, Claude erfährt nur, dass es sie gibt.
+    $glossar = @(foreach ($g in @(Get-Glossar)) { [pscustomobject]@{ id = $g.id; titel = $g.titel; kategorie = $g.kategorie; adresse = $(if ($g.ort) { 'hinterlegt' } else { '' }); text = (& $kurz $g.text) } })
     @"
 JETZT: $($jetzt.ToString('dddd, yyyy-MM-dd HH:mm', $script:De))
 TAGE: $($tage -join ', ')
@@ -133,7 +134,8 @@ function Set-QuestFelder($q, $a) {
     if ($a.datum -eq '-') { $q.datum = ''; $q.zeit = ''; $q.wiederholung = ''; $q.bis = ''; $a = $a | Select-Object * -ExcludeProperty wiederholung } elseif ($a.datum) { $q.datum = Get-AktionsDatum $a.datum }
     if ($a.zeit -eq '-') { $q.zeit = '' } elseif ($a.zeit) { $q.zeit = Get-AktionsZeit $a.zeit }
     if ($a.bis -eq '-') { $q.bis = '' } elseif ($a.bis) { $q.bis = Get-AktionsDatum $a.bis }
-    foreach ($f in @('ort', 'ort'), @('text', 'notiz')) {
+    if ($a.wer -and -not $q.PSObject.Properties['wer']) { $q | Add-Member wer '' }
+    foreach ($f in @('ort', 'ort'), @('wer', 'wer'), @('text', 'notiz')) {
         $w = [string]$a.($f[0]); if ($w -eq '-') { $q.($f[1]) = '' } elseif ($w) { $q.($f[1]) = $w }
     }
     # Datum steht schon fest, die Wiederholung rechnet damit. Ein genannter Tag gilt auch nach dem Umstellen.
@@ -147,6 +149,11 @@ function Set-QuestFelder($q, $a) {
 function Set-GlossarFelder($g, $a) {
     if ($a.titel -and $a.titel -ne '-') { $g.titel = [string]$a.titel }
     if ($a.kategorie -and $a.kategorie -ne '-') { $g.kategorie = [string]$a.kategorie }
+    if ($a.ort) {
+        $adresse = switch -CaseSensitive ([string]$a.ort) { '-' { '' } 'STARTORT' { if (-not $script:einst.startort) { throw 'Dafür brauche ich erst einen Startort.' }; $script:einst.startort } default { $_ } }
+        $g | Add-Member ort $adresse -Force
+        if ($adresse -and $g.kategorie -eq 'Allgemein') { $g.kategorie = 'Besondere Orte' }
+    }
     if ($a.text -eq '-') { $g.text = '' } elseif ($a.text) { $g.text = [string]$a.text }
     if ($a.text_dazu) { $g.text = "$($g.text)`r`n$($a.text_dazu)".Trim() }
 }
@@ -172,18 +179,19 @@ function Invoke-Antwort($antwort, [string]$befehl) {
             # Alles oder nichts: Bei einem Fehler wird gar nichts gespeichert.
             Edit-Quests {
                 param($ql, $gl)
+                $personen = { param($quest) $n = @(Add-Personen $gl $quest.wer); if ($n) { $bericht.Add("Neu im Glossar: $($n -join ', ')") } }
                 foreach ($a in $datenArten) {
                     if ($a.art -eq 'quest_neu') {
                         if (-not $a.titel) { throw 'Da fehlt noch, was zu tun ist.' }
                         $x = New-Quest -Titel $a.titel; Set-QuestFelder $x $a; $ql.Add($x)
-                        $bericht.Add("Eingetragen: $($x.titel) ($(Get-TagText $x))"); $status.tag = $x.datum
+                        $bericht.Add("Eingetragen: $($x.titel) ($(Get-TagText $x))"); & $personen $x; $status.tag = $x.datum
                         if ($a.verfolgen) { $status.verfolgen = $x.id }
                         continue
                     }
                     if ($a.art -eq 'glossar_neu') {
                         if (-not $a.titel) { throw 'Für das Glossar fehlt noch ein Name.' }
                         $x = $gl | Where-Object { $_.titel -eq $a.titel } | Select-Object -First 1
-                        if ($x) { $x.text = "$($x.text)`r`n$($a.text)$($a.text_dazu)".Trim(); $bericht.Add("Im Glossar ergänzt: $($x.titel)") }
+                        if ($x) { $x.text = "$($x.text)`r`n$($a.text)$($a.text_dazu)".Trim(); Set-GlossarFelder $x ([pscustomobject]@{ ort = $a.ort }); $bericht.Add("Im Glossar ergänzt: $($x.titel)") }
                         else { $x = New-GlossarEintrag $a.titel 'Allgemein' ''; Set-GlossarFelder $x $a; $gl.Add($x); $bericht.Add("Ins Glossar geschrieben: $($x.titel)") }
                         continue
                     }
@@ -192,9 +200,9 @@ function Invoke-Antwort($antwort, [string]$befehl) {
                     if (-not $x) { throw 'Den passenden Eintrag habe ich nicht gefunden.' }
                     if ($x.beendet) { throw "»$($x.titel)« ist schon gelöscht." }
                     switch ($a.art) {
-                        'quest_aendern' { Set-QuestFelder $x $a; $bericht.Add("Geändert: $($x.titel) ($(Get-TagText $x))"); $status.tag = $x.datum }
+                        'quest_aendern' { Set-QuestFelder $x $a; $bericht.Add("Geändert: $($x.titel) ($(Get-TagText $x))"); & $personen $x; $status.tag = $x.datum }
                         'quest_loeschen' { Remove-Quest $ql $x; $bericht.Add("Gelöscht: $($x.titel)") }
-                        'glossar_aendern' { Set-GlossarFelder $x $a; $bericht.Add("Im Glossar geändert: $($x.titel)") }
+                        'glossar_aendern' { $alt = $x.titel; Set-GlossarFelder $x $a; Rename-Bezug $ql $x $alt; $bericht.Add("Im Glossar geändert: $($x.titel)") }
                         'glossar_loeschen' { [void]$gl.Remove($x); $bericht.Add("Aus dem Glossar gelöscht: $($x.titel)") }
                         default {
                             $tagX = if ($a.datum) { ConvertFrom-Tag (Get-AktionsDatum $a.datum) } else { $script:heute }

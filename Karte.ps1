@@ -49,13 +49,18 @@ function Get-OrtSchluessel([string]$text, $nahe) {
     $k
 }
 # Liefert den Ort, $null solange gesucht wird, oder einen Eintrag mit fehlt = $true.
-function Get-Ort([string]$text, $nahe) {
+# $genau: selbst eingetragene Adresse, dann ist jede Art von Treffer erlaubt.
+function Get-Ort([string]$text, $nahe, [switch]$genau) {
+    if ($text -match '^\s*(-?\d{1,2}[.,]\d+)\s*[,;\s]\s*(-?\d{1,3}[.,]\d+)\s*$') {
+        $m = $Matches; $lat = [double]::Parse($m[1].Replace(',', '.'), $script:Inv); $lon = [double]::Parse($m[2].Replace(',', '.'), $script:Inv)
+        return [pscustomobject]@{ name = [string]::Format($script:Inv, '{0:0.0000}, {1:0.0000}', $lat, $lon); lat = $lat; lon = $lon; flaeche = ''; radius = 0 }
+    }
     if (-not $script:orte) { Read-Orte }
-    $k = Get-OrtSchluessel $text $nahe
+    $k = (Get-OrtSchluessel $text $nahe) + $(if ($genau) { '|genau' })
     if ($script:orte.ContainsKey($k)) { return $script:orte[$k] }
     if (-not ($script:ortSchlange | Where-Object { $_.schluessel -eq $k }) -and -not $script:abrufe.ContainsKey("ort:$k") -and
         -not ($script:sperre["ort:$k"] -and (Get-Date) -lt $script:sperre["ort:$k"])) {
-        $script:ortSchlange.Enqueue(@{ schluessel = $k; text = $text.Trim(); nahe = $nahe; stufe = $(if ($nahe) { 'nahe' } else { 'land' }) })
+        $script:ortSchlange.Enqueue(@{ schluessel = $k; text = $text.Trim(); nahe = $nahe; genau = [bool]$genau; stufe = $(if ($nahe) { 'nahe' } else { 'land' }) })
         $kartenuhr.Start()
     }
     return $null
@@ -72,7 +77,7 @@ function Start-Ortsuche($o) {
 function Complete-Ortsuche($o, [string]$json) {
     $treffer = @(ConvertFrom-Json $json | ForEach-Object { $_ }) | Select-Object -First 1
     # Fern der Heimat nur Städte, Regionen und genaue Adressen annehmen, keine gleichnamigen Läden.
-    if ($treffer -and $o.stufe -ne 'nahe' -and $o.nahe -and $treffer.class -notin 'place', 'boundary', 'highway', 'building') { $treffer = $null }
+    if ($treffer -and -not $o.genau -and $o.stufe -ne 'nahe' -and $o.nahe -and $treffer.class -notin 'place', 'boundary', 'highway', 'building') { $treffer = $null }
     # Umgebung, dann eigenes Land, dann weltweit
     if (-not $treffer -and $o.stufe -ne 'welt') { $o.stufe = if ($o.stufe -eq 'nahe') { 'land' } else { 'welt' }; $script:ortSchlange.Enqueue($o); return }
     if (-not $treffer) { $script:orte[$o.schluessel] = [pscustomobject]@{ schluessel = $o.schluessel; fehlt = $true }; Save-Orte; return }
@@ -172,7 +177,7 @@ $kartenuhr.Add_Tick({
         Start-Ortsuche $script:ortSchlange.Dequeue()
     }
     if (-not $script:abrufe.Count -and -not $script:ortSchlange.Count) { $kartenuhr.Stop() }
-    if ($neu) { Update-Karte; Update-Wetter }
+    if ($neu) { Update-Karte; Update-Wetter; Update-OrtInfo }
 })
 
 # --- Zeichnen ---------------------------------------------------------------------------------------
@@ -205,8 +210,9 @@ function Update-Karte {
 
     # Verfolgte Quest zuerst, dann die Quests des gezeigten Tages
     $ziele = @(foreach ($q in $script:kartenQuests) {
-        if ($q.ort -match '(?i)^\s*(zu\s?hause|daheim|online|telefon)\s*$') { continue }
-        $o = Get-Ort $q.ort $heim
+        $b = Find-BesondererOrt $q.ort
+        if (-not $b -and ($q.ort -match '(?i)^\s*(online|telefon)\s*$' -or (Get-Ortskennung $q.ort) -eq 'zuhause')) { continue }
+        $o = if ($b) { Get-Ort $b.ort $heim -genau } else { Get-Ort $q.ort $heim }
         if ($o -and -not $o.fehlt) { @{ quest = $q; ort = $o; verfolgt = $q.id -eq $script:einst.verfolgt } }
         elseif ($q.id -eq $script:einst.verfolgt) { @{ quest = $q; ort = $null; verfolgt = $true; fehlt = [bool]$o.fehlt } }
     })
@@ -278,6 +284,19 @@ function Update-Karte {
     }
     [void]$ui.KarteBild.Children.Add($grund)
 
+    # Besondere Orte aus dem Glossar: kleine Kreise, nur im sichtbaren Ausschnitt
+    [void](Find-BesondererOrt 'x')
+    foreach ($b in $script:besondereOrte) {
+        $ort = Get-Ort $b.ort $heim -genau
+        if (-not $ort -or $ort.fehlt -or (Get-Entfernung $heim.lat $heim.lon $ort.lat $ort.lon) -lt 40) { continue }
+        $p = $dreher.Transform((& $lage $ort.lat $ort.lon))
+        if ([Math]::Sqrt([Math]::Pow($p.X - $r, 2) + [Math]::Pow($p.Y - $r, 2)) -gt $r - 8) { continue }
+        $kreis = New-Object Windows.Shapes.Ellipse; $kreis.Width = 11; $kreis.Height = 11; $kreis.StrokeThickness = 2.5; $kreis.ToolTip = $b.titel
+        $kreis.SetResourceReference([Windows.Shapes.Shape]::FillProperty, 'HinterFest'); $kreis.SetResourceReference([Windows.Shapes.Shape]::StrokeProperty, 'Schrift')
+        [Windows.Controls.Canvas]::SetLeft($kreis, $p.X - 5.5); [Windows.Controls.Canvas]::SetTop($kreis, $p.Y - 5.5)
+        [void]$ui.KarteBild.Children.Add($kreis)
+    }
+
     foreach ($ziel in ($ziele | Sort-Object { $_.verfolgt })) {
         if (-not $ziel.ort) { continue }
         $p = $dreher.Transform((& $lage $ziel.ort.lat $ziel.ort.lon))
@@ -296,19 +315,30 @@ function Update-Karte {
     [Windows.Controls.Canvas]::SetLeft($ui.KarteNord, $n.X); [Windows.Controls.Canvas]::SetTop($ui.KarteNord, $n.Y)
 
     $ui.KarteInfo.Text = if ($route) { "$($aktiv.quest.titel): $(Format-Strecke $route.meter), $(if ($route.minuten -ge 60) { "$([Math]::Floor($route.minuten / 60)) Std. $($route.minuten % 60) Min." } else { "$($route.minuten) Min." }) $(if ($route.art -eq 'foot') { 'zu Fuß' } else { 'mit dem Auto' })" }
+    elseif ($aktiv.ort -and (Get-Entfernung $heim.lat $heim.lon $aktiv.ort.lat $aktiv.ort.lon) -lt 40) { "$($aktiv.quest.titel): direkt am Startort" }
     elseif ($aktiv.ort) { "$($aktiv.quest.titel): $(Format-Strecke (Get-Entfernung $heim.lat $heim.lon $aktiv.ort.lat $aktiv.ort.lon)) Luftlinie" }
     elseif ($aktiv.fehlt) { "Ort »$($aktiv.quest.ort)« nicht gefunden" }
     elseif ($aktiv) { 'Ort wird gesucht …' }
-    else { Get-KurzName $heim.name }
+    else { Get-KurzName $heim.name $script:einst.startort }
     $ui.KarteInfo.Visibility = if ($ui.KarteInfo.Text) { 'Visible' } else { 'Collapsed' }
 }
 
 # "Göttingen, Landkreis Göttingen, Niedersachsen, Deutschland" -> "Göttingen, Niedersachsen, Deutschland"
-function Get-KurzName([string]$name) {
+# $gesucht: der eingegebene Text. Ein Lokal im selben Haus wird nur genannt, wenn danach gesucht wurde.
+function Get-KurzName([string]$name, [string]$gesucht) {
     $t = @($name -split '\s*,\s*' | Where-Object { $_ -and $_ -notmatch '^\d{4,5}$|^(Landkreis|Kreis|Regierungsbezirk)\b' })
     # Adresse: "5, Hauptstraße, Altstadt, Göttingen, ..." -> "Hauptstraße 5, Göttingen"
-    if ($t.Count -ge 5 -and $t[0] -match '^\d+\s*[a-zA-Z]?$') { return "$($t[1]) $($t[0]), $($t[-3])" }
+    $stadt = if ($t.Count -ge 5) { if ($t[-2] -in 'Berlin', 'Hamburg') { $t[-2] } else { $t[-3] } }
+    if ($stadt -and $t[0] -match '^\d+\s*[a-zA-Z]?$') { return "$($t[1]) $($t[0]), $stadt" }
+    if ($stadt -and $t.Count -ge 6 -and $t[1] -match '^\d+\s*[a-zA-Z]?$') {
+        return $(if ($gesucht.IndexOf($t[0], [StringComparison]::CurrentCultureIgnoreCase) -ge 0) { "$($t[0]), " }) + "$($t[2]) $($t[1]), $stadt"
+    }
     if ($t.Count -le 3) { $t -join ', ' } else { "$($t[0]), $($t[-2]), $($t[-1])" }
 }
 function Set-Verfolgt([string]$id) { $script:einst.verfolgt = $id; Save-Einstellungen; $script:buchStand = '' }
-function Set-Startort([string]$ort) { $script:einst.startort = $ort.Trim(); Save-Einstellungen; $script:sperre.Clear() }
+# Ein besonderer Ort wie "Zuhause" wird durch seine Adresse ersetzt.
+function Set-Startort([string]$ort) {
+    $b = Find-BesondererOrt $ort
+    $script:einst.startort = $(if ($b) { $b.ort } else { $ort.Trim() });
+    Save-Einstellungen; $script:sperre.Clear()
+}

@@ -9,11 +9,11 @@ BEREICHE
 - Glossar: Nachschlagewerk für Wissen über Personen, Orte und Dinge. Keine Aufgaben.
 
 AKTIONEN (Feld "art")
-- quest_neu: titel, dazu datum, zeit, ort, text, bonus, wiederholung, abstand, bis, verfolgen. Für das Notizbuch datum weglassen.
+- quest_neu: titel, dazu datum, zeit, ort, wer, text, bonus, wiederholung, abstand, bis, verfolgen. Für das Notizbuch datum weglassen.
 - quest_aendern: id und nur die Felder, die sich ändern. Ins Notizbuch legen: datum "-".
 - quest_fertig / quest_offen: id. Bei Wiederholungen zusätzlich datum des betroffenen Tages.
 - quest_loeschen: id.
-- glossar_neu: titel, kategorie (z. B. Personen, Orte, Dinge), text.
+- glossar_neu: titel, kategorie, text, ort (Adresse). Kategorien: "Besondere Personen", "Besondere Orte", "Dinge" oder eine schon vorhandene.
 - glossar_aendern: id und geänderte Felder.
 - glossar_loeschen: id.
 - verfolgen: id der Quest, die auf der Minimap verfolgt wird. Ohne id: Verfolgung beenden.
@@ -21,6 +21,12 @@ AKTIONEN (Feld "art")
 - zeige: seite (quests, kalender, glossar, chronik, optionen oder leiste), optional datum.
 - design: design und/oder muster.
 - rueckgaengig: letzte Änderung zurücknehmen.
+
+WO UND WER
+- Besonderer Ort: Glossareintrag mit Adresse, z. B. "Mein Zuhause ist in der Lindenstraße 5 in Göttingen" ergibt glossar_neu mit titel "Zuhause", kategorie "Besondere Orte", ort "Lindenstraße 5, Göttingen". Gibt es den Eintrag schon, glossar_aendern. Soll der Startort oder aktuelle Standort als besonderer Ort gespeichert werden, ist ort genau "STARTORT".
+- Bei Quests gilt: Nennt der Befehl einen Ort, dessen Glossareintrag eine hinterlegte Adresse hat, ist ort genau dessen titel ("bei mir daheim" wird "Zuhause", "bei Lisa" wird "Lisa").
+- wer: beteiligte Personen einer Quest, Namen mit Komma getrennt, ohne "ich". "Kino mit Jonas und Lisa" ergibt titel "Kino", wer "Jonas, Lisa". Nur Namen oder Bezeichnungen wie "Mama", keine Berufe oder Firmen. wer ersetzt die bisherigen Namen, beim Ergänzen also alle nennen. Schreibweise wie im Glossar.
+- Personen aus wer kommen von selbst ins Glossar, dafür keine eigene Aktion. glossar_neu nur, wenn etwas über sie gesagt wird.
 
 WIEDERHOLUNG
 - taeglich, werktags, woechentlich, monatlich, jaehrlich: fest nach Kalender ab datum. Geburtstage und Jahrestage sind jaehrlich, datum ist der nächste Termin, Titel z. B. "Geburtstag Lisa".

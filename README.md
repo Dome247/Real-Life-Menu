@@ -14,7 +14,9 @@ zum Abhaken, mit Spracheingabe. Läuft mit dem in Windows enthaltenen PowerShell
 - Klick auf eine Quest öffnet sie im Questbuch, Klick auf die Raute davor hakt sie ab
 - Wiederholungen: täglich bis jährlich (Geburtstage), in eigenen Abständen wie „alle 3 Wochen“ oder „drei Tage nach dem Abhaken wieder“, zum Beispiel fürs Blumengießen
 - Chronik: alles Erledigte nach Tagen sortiert und durchsuchbar
-- Glossar für Personen, Orte und Dinge
+- Quests mit Feldern für Wann, Wo und Wer, alles Weitere im freien Text
+- Glossar für Personen, Orte und Dinge. Einträge mit Adresse wie „Zuhause“ erscheinen auf der Minimap und gelten in Quests als Ort.
+  Quests und Einträge verlinken aufeinander.
 - Monatskalender: Tag anklicken, Quests ansehen, abhaken und eintragen
 - Wetter am Startort: Temperatur, Luftfeuchte, Wind und passende Kleidung. Hinweise erscheinen, wenn sie zählen: Regen oder
   Temperatursturz am selben Tag, Sturm bis zu sechs Tage vorher, dazu amtliche Warnungen des Deutschen Wetterdienstes.
@@ -39,8 +41,8 @@ von Windows. Ohne Claude trägt die Leiste nur einfache Sätze wie „morgen 14:
 ## Datenschutz
 
 - Gesprochenes wandelt Microsoft in Text um.
-- Befehle gehen zusammen mit Quests und Glossar an Claude und verbrauchen das Kontingent des eigenen Kontos.
-- Startort und Orte der Quests gehen für Karte, Ortssuche und Routen an Dienste von OpenStreetMap, aber nie Titel oder Notizen.
+- Befehle gehen zusammen mit Quests und Glossar (ohne hinterlegte Adressen) an Claude und verbrauchen das Kontingent des eigenen Kontos.
+- Startort, Orte der Quests und Adressen aus dem Glossar gehen für Karte, Ortssuche und Routen an Dienste von OpenStreetMap, aber nie Titel oder Notizen.
   Ohne Startort bleiben Minimap und Wetter aus und fragen nichts ab.
 - Fürs Wetter geht der auf etwa einen Kilometer gerundete Startort an Open-Meteo und Bright Sky. Bei Sprachbefehlen bekommt Claude
   auch die Wetterwerte, aber nicht den Startort.

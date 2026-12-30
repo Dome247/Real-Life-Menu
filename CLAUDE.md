@@ -25,7 +25,9 @@ Persönliche Daten liegen in `~\Questleiste-Daten`, nie im Repo. Keine echten Qu
 - Bonusquests (Freiwilliges, Belohnungen) mit `-Bonus`; sie haben eine eigene Rubrik und zählen nicht im Fortschritt.
 - Ohne `-Datum` landet die Aufgabe im Notizbuch (langfristig, nicht aktiv). Längere Notizen kommen in `-Notiz`.
 - `glossar` mit Titel legt einen Eintrag an oder ergänzt ihn, ohne Titel zeigt es alle. Wissen gehört ins Glossar, Aufgaben sind Quests.
-- `-Ort` füllt die Minimap: nur echte Orte, Adressen oder Gebiete.
+- `-Ort` füllt die Minimap: nur echte Orte, Adressen, Gebiete oder der Name eines besonderen Orts aus dem Glossar.
+- Besonderer Ort: `glossar -Titel 'Zuhause' -Kategorie 'Besondere Orte' -Ort 'Lindenstraße 5, Göttingen'`.
+- `-Wer 'Lisa, Jonas'` nennt beteiligte Personen; neue kommen von selbst ins Glossar unter „Besondere Personen“.
 - Vor dem Eintragen das heutige Datum prüfen und `liste` ansehen, um Doppeltes zu vermeiden.
 - Aus einer Erzählung jede Aufgabe einzeln eintragen, kurze Titel. Uhrzeiten nicht erfinden.
   Ist bei einem Termin Tag oder Uhrzeit unklar, das Klare eintragen und kurz nachfragen.

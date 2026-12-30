@@ -274,6 +274,7 @@ function New-Zeile($e, [bool]$naechster, [datetime]$zeilenTag) {
     if ($q.wiederholung -eq 'nachErledigung' -and $e.fertig -and [string]::CompareOrdinal($q.datum, (ConvertTo-Tag $script:heute)) -gt 0) { $unten += 'wieder am ' + (ConvertFrom-Tag $q.datum).ToString('ddd, d. MMM', $script:De) }
     if (-not $e.fertig -and -not $q.wiederholung -and $q.datum -and [string]::CompareOrdinal($q.datum, (ConvertTo-Tag $script:heute)) -lt 0) { $unten += 'von ' + (ConvertFrom-Tag $q.datum).ToString('ddd, d. MMM', $script:De) }
     if ($q.ort) { $unten += $q.ort }
+    if ($q.wer) { $unten += $q.wer }
     if ($q.notiz) { $unten += Get-ErsteZeile $q.notiz }
     if ($unten) { [void]$inhalt.Children.Add((New-Text ($unten -join ' · ') 'Leise' 12.5)) }
     # Nur das Symbol hakt ab, der Text öffnet die Quest im Questbuch.

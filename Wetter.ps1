@@ -26,7 +26,7 @@ function Save-WetterSpeicher {
 function Start-Wetterabruf($heim) {
     $ort = Get-WetterOrt $heim
     if (-not $script:wetter -or $script:wetter.ort -ne $ort) {
-        $script:wetter = @{ ort = $ort; zeit = [datetime]::MinValue; warnzeit = [datetime]::MinValue; daten = $null; warnungen = @(); vorhersage = ''; warntext = ''; deutsch = $heim.name -match 'Deutschland\s*$' }
+        $script:wetter = @{ ort = $ort; zeit = [datetime]::MinValue; warnzeit = [datetime]::MinValue; daten = $null; warnungen = @(); vorhersage = ''; warntext = ''; deutsch = $heim.name -match 'Deutschland\s*$|^-?\d+\.\d+, ' }
         Read-WetterSpeicher $ort
     }
     $lat, $lon = $ort.Split(','); $alt = (Get-Date).AddMinutes(-15)

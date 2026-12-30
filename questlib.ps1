@@ -59,14 +59,45 @@ function Restore-Daten([string]$Vorher, [string]$Nachher) {
     }
 }
 
-function New-GlossarEintrag([string]$Titel, [string]$Kategorie, [string]$Text) {
-    [pscustomobject]@{ id = [guid]::NewGuid().ToString('N').Substring(0, 6); titel = $Titel; kategorie = $(if ($Kategorie) { $Kategorie } else { 'Allgemein' }); text = $Text }
+function New-GlossarEintrag([string]$Titel, [string]$Kategorie, [string]$Text, [string]$Ort) {
+    [pscustomobject]@{ id = [guid]::NewGuid().ToString('N').Substring(0, 6); titel = $Titel; kategorie = $(if ($Kategorie) { $Kategorie } else { 'Allgemein' }); text = $Text; ort = $Ort }
+}
+
+# --- Personen und Orte aus dem Glossar ---
+# "Lisa, Jonas und Tom" -> einzelne Namen
+function Get-Namen([string]$wer) { @($wer -split '\s*[,;&]\s*|\s+und\s+' | ForEach-Object { $_.Trim() } | Where-Object { $_ } | Select-Object -Unique) }
+# Legt fehlende Personen an und liefert die neuen Namen. Gibt es den Namen schon, egal in welcher Kategorie, bleibt er.
+function Add-Personen($gl, [string]$wer) {
+    foreach ($n in (Get-Namen $wer)) {
+        if (-not ($gl | Where-Object { $_.titel -eq $n })) { $gl.Add((New-GlossarEintrag $n 'Besondere Personen' '')); $n }
+    }
+}
+# Vergleichsform eines Ortsnamens: "zu Hause", "daheim" und "Zuhause" sind dasselbe, ebenso "bei Lisa" und "Lisa".
+function Get-Ortskennung([string]$text) {
+    $t = $text.Trim().ToLower() -replace '^(?:nach|zu|zum|zur|bei|beim|im|in|am|an)\s+', '' -replace '^(?:meinem|mein|meiner|meine|der|dem|den)\s+', '' -replace '[^\w]', ''
+    if ($t -in 'hause', 'zuhause', 'daheim', 'mir') { 'zuhause' } else { $t }
+}
+function Find-BesondererOrt([string]$text) {
+    if (-not $text.Trim()) { return }
+    # Wird bei jedem Zeichnen der Karte gebraucht, deshalb nur nach Änderungen neu lesen.
+    $stand = [IO.File]::GetLastWriteTimeUtc($script:QuestDatei).Ticks
+    if ($script:ortsStand -ne $stand) { $script:besondereOrte = @(Get-Glossar | Where-Object { $_.ort }); $script:ortsStand = $stand }
+    $k = Get-Ortskennung $text
+    $script:besondereOrte | Where-Object { (Get-Ortskennung $_.titel) -eq $k } | Select-Object -First 1
+}
+# Wird ein Eintrag umbenannt, ziehen die Quests mit.
+function Rename-Bezug($ql, $eintrag, [string]$alt) {
+    if ($eintrag.titel -ceq $alt) { return }
+    foreach ($q in $ql) {
+        if ($q.wer -and (Get-Namen $q.wer) -contains $alt) { $q.wer = (@(Get-Namen $q.wer | ForEach-Object { if ($_ -eq $alt) { $eintrag.titel } else { $_ } }) -join ', ') }
+        if ($eintrag.ort -and $q.ort -and (Get-Ortskennung $q.ort) -eq (Get-Ortskennung $alt)) { $q.ort = $eintrag.titel }
+    }
 }
 function New-Quest {
-    param([string]$Titel, [string]$Datum, [string]$Zeit, [string]$Ort, [string]$Notiz, [string]$Wiederholung, [string]$Bis, [bool]$Bonus, [int]$Abstand)
+    param([string]$Titel, [string]$Datum, [string]$Zeit, [string]$Ort, [string]$Notiz, [string]$Wiederholung, [string]$Bis, [bool]$Bonus, [int]$Abstand, [string]$Wer)
     [pscustomobject]@{
         id = [guid]::NewGuid().ToString('N').Substring(0, 6)
-        titel = $Titel; datum = $Datum; zeit = $Zeit; ort = $Ort; notiz = $Notiz
+        titel = $Titel; datum = $Datum; zeit = $Zeit; ort = $Ort; wer = $Wer; notiz = $Notiz
         wiederholung = $Wiederholung; bis = $Bis; bonus = $Bonus; abstand = $Abstand
         erledigtAm = ''; erledigtTage = @()
     }
