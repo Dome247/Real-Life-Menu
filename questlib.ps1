@@ -1,0 +1,203 @@
+﻿# Gemeinsame Funktionen für quest.ps1 (Befehle) und Questleiste.ps1 (Fenster).
+# Daten: quests.json im selben Ordner (für Tests über $env:QUEST_DATEI umlenkbar).
+
+$script:QuestDatei = if ($env:QUEST_DATEI) { $env:QUEST_DATEI } else { Join-Path $PSScriptRoot 'quests.json' }
+$script:Utf8 = New-Object System.Text.UTF8Encoding($false)
+$script:De = [Globalization.CultureInfo]::GetCultureInfo('de-DE')
+$script:Inv = [Globalization.CultureInfo]::InvariantCulture
+
+function ConvertTo-Tag([datetime]$d) { $d.ToString('yyyy-MM-dd', $script:Inv) }
+function ConvertFrom-Tag([string]$s) { [datetime]::ParseExact($s, 'yyyy-MM-dd', $script:Inv) }
+
+function Get-Quests {
+    if (-not (Test-Path -LiteralPath $script:QuestDatei)) { return }
+    $text = [IO.File]::ReadAllText($script:QuestDatei, $script:Utf8)
+    if (-not $text.Trim()) { throw "quests.json ist leer. Letzter Stand liegt in quests.json.bak" }
+    foreach ($q in (ConvertFrom-Json $text).quests) { $q }
+}
+
+# Lädt, ändert und speichert unter einer Sperre, damit Fenster und Befehle sich nicht überschreiben.
+# Der Block bekommt die Liste (List[object]) als Argument und ändert sie direkt.
+function Edit-Quests([scriptblock]$Aenderung) {
+    $m = New-Object System.Threading.Mutex($false, 'Local\QuestleisteDaten')
+    $frei = $false
+    try {
+        try { $frei = $m.WaitOne(5000) } catch [System.Threading.AbandonedMutexException] { $frei = $true }
+        if (-not $frei) { throw 'Die Aufgabenliste ist gerade gesperrt. Bitte nochmal versuchen.' }
+        $liste = New-Object 'System.Collections.Generic.List[object]'
+        foreach ($eintrag in @(Get-Quests)) { $liste.Add($eintrag) }
+        & $Aenderung $liste
+        $json = ConvertTo-Json -InputObject ([pscustomobject]@{ quests = $liste.ToArray() }) -Depth 6
+        $tmp = "$($script:QuestDatei).tmp"
+        [IO.File]::WriteAllText($tmp, $json, $script:Utf8)
+        if (Test-Path -LiteralPath $script:QuestDatei) {
+            [IO.File]::Replace($tmp, $script:QuestDatei, "$($script:QuestDatei).bak")
+        } else { [IO.File]::Move($tmp, $script:QuestDatei) }
+    } finally {
+        if ($frei) { $m.ReleaseMutex() }
+        $m.Dispose()
+    }
+}
+
+function New-Quest {
+    param([string]$Titel, [string]$Datum, [string]$Zeit, [string]$Ort, [string]$Notiz, [string]$Wiederholung, [string]$Bis, [bool]$Bonus)
+    [pscustomobject]@{
+        id = [guid]::NewGuid().ToString('N').Substring(0, 6)
+        titel = $Titel; datum = $Datum; zeit = $Zeit; ort = $Ort; notiz = $Notiz
+        wiederholung = $Wiederholung; bis = $Bis; bonus = $Bonus
+        erledigtAm = ''; erledigtTage = @()
+    }
+}
+
+function Test-SerieAmTag($q, [datetime]$tag) {
+    $start = ConvertFrom-Tag $q.datum
+    if ($tag -lt $start) { return $false }
+    if ($q.bis -and $tag -gt (ConvertFrom-Tag $q.bis)) { return $false }
+    switch ($q.wiederholung) {
+        'taeglich'     { return $true }
+        'werktags'     { return ($tag.DayOfWeek -notin 'Saturday', 'Sunday') }
+        'woechentlich' { return ($tag.DayOfWeek -eq $start.DayOfWeek) }
+        'monatlich'    { return ($tag.Day -eq [Math]::Min($start.Day, [datetime]::DaysInMonth($tag.Year, $tag.Month))) }
+    }
+    return $false
+}
+
+# Was steht an einem Tag in der Leiste? Offenes von früher wandert automatisch auf heute.
+function Get-TagesQuests($quests, [datetime]$tag, [datetime]$heute) {
+    $t = ConvertTo-Tag $tag; $h = ConvertTo-Tag $heute
+    $nr = 0
+    $treffer = foreach ($q in $quests) {
+        $nr++
+        $fertig = $false; $bereich = $null
+        if ($q.wiederholung) {
+            if (Test-SerieAmTag $q $tag) {
+                $fertig = @($q.erledigtTage) -contains $t
+                $bereich = if ($q.zeit) { 'Termine' } else { 'Aufgaben' }
+            }
+        } elseif ($q.erledigtAm) {
+            $zeigen = if ([string]::CompareOrdinal($q.datum, $q.erledigtAm) -gt 0) { $q.datum } else { $q.erledigtAm }
+            if ($zeigen -eq $t) { $fertig = $true; $bereich = if ($q.zeit) { 'Termine' } else { 'Aufgaben' } }
+        } elseif (-not $q.datum) {
+            if ($t -eq $h) { $bereich = 'Irgendwann' }
+        } elseif ($q.datum -eq $t -and [string]::CompareOrdinal($t, $h) -ge 0) {
+            $bereich = if ($q.zeit) { 'Termine' } else { 'Aufgaben' }
+        } elseif ($t -eq $h -and [string]::CompareOrdinal($q.datum, $h) -lt 0) {
+            $bereich = 'Noch offen'
+        }
+        if ($q.bonus -and $bereich -and $bereich -ne 'Irgendwann') { $bereich = 'Bonusquests' }
+        if ($bereich) { [pscustomobject]@{ quest = $q; bereich = $bereich; fertig = $fertig; nr = $nr } }
+    }
+    $treffer | Sort-Object @{ e = { [array]::IndexOf(@('Noch offen', 'Termine', 'Aufgaben', 'Bonusquests', 'Irgendwann'), $_.bereich) } },
+        @{ e = { if ($_.bereich -eq 'Noch offen') { $_.quest.datum } else { '' } } }, @{ e = { $_.quest.zeit } }, @{ e = { $_.fertig } }, nr
+}
+
+function Set-QuestFertig([string]$Id, [bool]$Fertig, [datetime]$Tag) {
+    Edit-Quests {
+        param($liste)
+        $q = $liste | Where-Object { $_.id -eq $Id }
+        if (-not $q) { throw "Keine Quest mit der ID $Id gefunden." }
+        if ($q.wiederholung) {
+            $t = ConvertTo-Tag $Tag
+            $tage = @(@($q.erledigtTage) | Where-Object { $_ -and $_ -ne $t })
+            if ($Fertig) { $tage += $t }
+            $q.erledigtTage = $tage
+        } else { $q.erledigtAm = if ($Fertig) { ConvertTo-Tag (Get-Date) } else { '' } }
+    }
+}
+
+# --- Freitext (getippt oder diktiert) in Quests zerlegen -------------------------------------------
+# "Heute Quest Fahrrad putzen und Pflanzen umtopfen, dann Bonusquest Eis essen"
+$script:Wochentage = 'sonntag', 'montag', 'dienstag', 'mittwoch', 'donnerstag', 'freitag', 'samstag'
+$script:Zahlwort = @{ eins = 1; ein = 1; zwei = 2; drei = 3; vier = 4; 'fünf' = 5; sechs = 6; sieben = 7; acht = 8; neun = 9; zehn = 10; elf = 11; 'zwölf' = 12 }
+
+function Split-Freitext([string]$Text) {
+    $wt = $script:Wochentage -join '|'
+    $t = " $Text "
+    # "Quest" beginnt immer etwas Neues. B/N = Bonus/normal, Mehrzahl gilt bis zur nächsten Ansage.
+    $t = [regex]::Replace($t, '(?i)\b(?:(bonus|normale|neue|haupt)[\s-]*)?quest(s)?\b\s*[:.,]?', {
+        param($m)
+        $art = if ($m.Groups[1].Value -eq 'bonus') { 'B' } else { 'N' }
+        if ($m.Groups[2].Success) { $art += '+' }
+        "`n[$art] "
+    })
+    $t = $t -replace '(?i)(?<=[a-zäöüß])(?<!\b(?:dr|prof|st|nr|str|ca|bzw))[.!?;]+(?=\s)', "`n"
+    $t = $t -replace '(?i)[,\s]\s*(?:und\s+)?(?:dann|danach|außerdem|ausserdem)\s', "`n"
+    # "und"/Komma trennt nur nach einem Verb, einer Uhrzeit oder einem Tag, damit "Milch und Brot kaufen" ganz bleibt.
+    $t = $t -creplace "(?<=\b[a-zäöüß]+(?:en|ern|eln|un)|[Uu]hr|\d:\d\d|\b[Aa]m (?i:$wt))(?:\s*,\s*(?:und\s+)?|\s+und\s+)", "`n"
+    $t = $t -replace "(?i),\s*(?:und\s+)?(?=(?:heute|morgen|übermorgen|am\s+(?:$wt)|$wt|jeden)\s)", "`n"
+    $t -split "`n"
+}
+
+function ConvertFrom-Freitext([string]$Text, [datetime]$Standardtag) {
+    $wt = $script:Wochentage -join '|'
+    $zahl = '\d{1,2}|' + ($script:Zahlwort.Keys -join '|')
+    $heute = (Get-Date).Date; $tag = $Standardtag.Date
+    if ($tag -lt $heute) { $tag = $heute }
+    $art = 'N'
+    $ergebnis = foreach ($teil in (Split-Freitext $Text)) {
+        $rest = " $($teil.Trim()) "; $zeit = ''; $ort = ''; $notiz = ''; $serie = ''; $eigenerTag = $null
+        if ($rest -match '^ \[(B\+?|N\+?)\]') { $art = $Matches[1]; $rest = $rest.Substring($Matches[0].Length) }
+        if ($rest -match '^(.*\S)\s+@\s*(.+?)\s*$') { $rest = "$($Matches[1]) "; $ort = $Matches[2] }
+
+        # Tag
+        if ($rest -match "(?i)\s(?:(jeden\s+tag|täglich)|(?:jeden\s+($wt)))(?=[\s,])") {
+            $rest = $rest.Replace($Matches[0], ' '); $eigenerTag = $heute
+            if ($Matches[2]) {
+                $serie = 'woechentlich'
+                $eigenerTag = $heute.AddDays(([array]::IndexOf($script:Wochentage, $Matches[2].ToLower()) - [int]$heute.DayOfWeek + 7) % 7)
+            } else { $serie = 'taeglich' }
+        } elseif ($rest -match '(?i)(?<!\bam|\bjeden)\s(übermorgen|heute|morgen)(?=[\s,])') {
+            $tag = $heute.AddDays(@{ heute = 0; morgen = 1; 'übermorgen' = 2 }[$Matches[1].ToLower()])
+            $i = $rest.IndexOf($Matches[0]); $rest = $rest.Remove($i, $Matches[0].Length)
+            if ($rest.Substring($i) -match '(?i)^\s(früh|morgen|vormittag|mittag|nachmittag|abend)(?=\s)') {
+                $notiz = $script:De.TextInfo.ToTitleCase($Matches[1].ToLower()); $rest = $rest.Remove($i, $Matches[0].Length)
+            }
+        } elseif ($rest -match "(?i)(?:\sam|^)\s+(?:nächsten\s+)?($wt)(?=[\s,])") {
+            $diff = ([array]::IndexOf($script:Wochentage, $Matches[1].ToLower()) - [int]$heute.DayOfWeek + 7) % 7
+            if ($diff -eq 0) { $diff = 7 }
+            $tag = $heute.AddDays($diff); $rest = $rest.Replace($Matches[0], ' ')
+        } elseif ($rest -match '(?i)\s(?:am\s+)?(\d{1,2})\.\s?(\d{1,2})\.(\d{4})?(?=[\s,])') {
+            $treffer = $Matches[0]; $mitJahr = [bool]$Matches[3]
+            $jahr = if ($mitJahr) { [int]$Matches[3] } else { $heute.Year }
+            try { $d = New-Object datetime $jahr, ([int]$Matches[2]), ([int]$Matches[1]) } catch { throw 'Dieses Datum gibt es nicht.' }
+            if (-not $mitJahr -and $d -lt $heute) { $d = $d.AddYears(1) }
+            $tag = $d; $rest = $rest.Replace($treffer, ' ')
+        }
+
+        # Uhrzeit
+        $h = -1; $min = 0
+        if ($rest -match '(?i)\s(?:um\s+)?([01]?\d|2[0-3]):([0-5]\d)(?:\s*uhr)?(?=[\s,])' -or
+            $rest -match '(?i)\s(?:um\s+)?([01]?\d|2[0-3])\.([0-5]\d)\s*uhr(?=[\s,])' -or
+            $rest -match '(?i)\s(?:um\s+)?([01]?\d|2[0-3])\s*uhr\s+([0-5]\d)(?=[\s,])') {
+            $m = $Matches; $h = [int]$m[1]; $min = [int]$m[2]
+        } elseif ($rest -match "(?i)\s(?:um\s+)?(halb|viertel\s+vor|viertel\s+nach)\s+($zahl)(?:\s*uhr)?(?=[\s,])" -or
+            $rest -match "(?i)\s(?:um\s+)?()($zahl)\s*uhr(?=[\s,])") {
+            $m = $Matches
+            $h = if ($m[2] -match '^\d') { [int]$m[2] } else { $script:Zahlwort[$m[2].ToLower()] }
+            # "halb drei" und "um 3 Uhr" meinen tagsüber den Nachmittag
+            if ($h -ge 1 -and $h -le 4) { $h += 12 }
+            if ($m[1] -match 'nach') { $min = 15 }
+            elseif ($m[1]) { $h--; $min = if ($m[1] -match 'vor') { 45 } else { 30 } }
+        }
+        if ($h -ge 0 -and $h -le 23) {
+            $rest = $rest.Replace($m[0], ' ')
+            if ($notiz -in 'Nachmittag', 'Abend' -and $h -lt 12) { $h += 12 }
+            $zeit = '{0:00}:{1:00}' -f $h, $min; $notiz = ''
+        }
+
+        # Füllwörter am Anfang weg, dann ersten Buchstaben groß
+        $titel = ($rest -replace '\s+', ' ').Trim(' ', ',', '.', ':', '!', '?', '-')
+        do {
+            $vorher = $titel
+            $titel = $titel -replace '(?i)^(?:also|und|dann|danach|auch|noch|dazu|außerdem|bitte|okay|äh|ähm|ich\s+(?:muss|möchte|will|soll|werde|habe)|(?:muss|möchte|will|soll)\s+ich|habe\s+ich)(?=[\s,.]|$)[\s,.]*', ''
+        } while ($titel -ne $vorher)
+        if (-not $titel) { continue }
+        $titel = $titel.Substring(0, 1).ToUpper() + $titel.Substring(1)
+
+        $datum = if ($null -ne $eigenerTag) { $eigenerTag } else { $tag }
+        New-Quest -Titel $titel -Datum (ConvertTo-Tag $datum) -Zeit $zeit -Ort $ort -Notiz $notiz -Wiederholung $serie -Bonus ($art -like 'B*')
+        if ($art -notlike '*+') { $art = 'N' }
+    }
+    if (-not $ergebnis) { throw 'Da fehlt noch, was zu tun ist.' }
+    $ergebnis
+}
