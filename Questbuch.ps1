@@ -207,6 +207,18 @@ function Show-Buch([string]$seite) {
     [void]$script:buch.Activate()
 }
 
+# Öffnet eine Quest groß im Questbuch, Erledigtes in der Chronik.
+function Show-Quest([string]$id) {
+    $q = Get-Quests | Where-Object { $_.id -eq $id }
+    if (-not $q) { return }
+    $gruppe = Get-Gruppe $q
+    if ($gruppe -eq 'Erledigt') { $script:chronikSuche = ''; Show-Buch 'Chronik' }
+    else { $script:eingeklappt[$gruppe] = $false; Show-Buch 'Quests' }
+    Open-Eintrag $id
+    $ziel = $bu.Eintraege.Children | Where-Object { $_.Tag -eq $id } | Select-Object -First 1
+    if ($ziel) { $ziel.UpdateLayout(); $ziel.BringIntoView() }
+}
+
 function Set-Monat([datetime]$tag) { $script:monat = $tag.Date.AddDays(1 - $tag.Day) }
 
 function Set-Seite([string]$seite) {
@@ -355,7 +367,10 @@ function Update-Liste {
             $titel = New-Text $m.titel $(if ($m.bonus) { 'Bonus' } else { 'Schrift' })
             [void]$s.Children.Add($titel)
             $unten = if ($istChronik) { @($m.zeit, $m.ort, (Get-ErsteZeile ([string]$m.notiz))) | Where-Object { $_ } }
-            elseif ($gruppe -eq 'Wiederkehrend') { @($(if ($m.wiederholung -eq 'nachErledigung') { "ab $((ConvertFrom-Tag $m.datum).ToString('ddd, d. MMM', $script:De))" }), (Get-WiederholText $m), $(if ($m.wiederholung -eq 'nachErledigung') { } elseif ($m.wiederholung -eq 'jaehrlich') { (ConvertFrom-Tag $m.datum).ToString('d. MMMM', $script:De) } else { $m.zeit })) | Where-Object { $_ } }
+            elseif ($gruppe -eq 'Wiederkehrend') {
+                $n = if ($m.wiederholung -eq 'nachErledigung') { ConvertFrom-Tag $m.datum } elseif ($m.wiederholung -in 'monatlich', 'jaehrlich' -or $m.abstand -gt 1) { Get-NaechsterTermin $m $script:heute }
+                @($(if ($n) { $n.ToString('ddd, d. MMM', $script:De) }), $m.zeit, (Get-WiederholText $m)) | Where-Object { $_ }
+            }
             elseif ($quests) {
                 @($(if ($m.id -eq $script:einst.verfolgt) { 'Verfolgt' }), $(if ($m.datum) { Get-TagText $m }), $m.ort, $(if (-not $m.datum) { Get-ErsteZeile ([string]$m.notiz) })) | Where-Object { $_ }
             } else { Get-ErsteZeile ([string]$m.text) }
@@ -386,10 +401,15 @@ function Update-Liste {
         $bu.KVerfolgen.Content = if ($eintrag.id -eq $script:einst.verfolgt) { 'Nicht mehr verfolgen' } else { 'Auf der Minimap verfolgen' }
         $bu.FWieder.Content = (Get-WiederholText $eintrag) + ' …'
         $am = if ($eintrag.datum) { (ConvertFrom-Tag $eintrag.datum).ToString('ddd, d. MMM yyyy', $script:De) }
+        if ((Test-FesteSerie $eintrag)) {
+            # Heute schon erledigt? Dann zählt der Termin danach.
+            $n = Get-NaechsterTermin $eintrag $script:heute.AddDays($(if (@($eintrag.erledigtTage) -contains $heuteText) { 1 } else { 0 }))
+            $am = if ($n) { "Nächstes Mal: $($n.ToString('ddd, d. MMM yyyy', $script:De))" } else { 'Serie beendet' }
+        }
         $male = @($eintrag.erledigtTage | Where-Object { $_ }).Count
         $bu.FTag.Text = $(if ($eintrag.erledigtAm) { "Erledigt am $((ConvertFrom-Tag $eintrag.erledigtAm).ToString('ddd, d. MMM yyyy', $script:De))" }
             elseif ($eintrag.beendet) { 'Gelöscht' } elseif (-not $am) { 'Ohne Tag' }
-            elseif ($eintrag.wiederholung -eq 'nachErledigung') { "Wieder dran: $am" } elseif ($eintrag.wiederholung) { "Seit $am" } else { $am }) + $(if ($male) { " · $male-mal erledigt" })
+            elseif ($eintrag.wiederholung -eq 'nachErledigung') { "Wieder dran: $am" } else { $am }) + $(if ($male) { " · $male-mal erledigt" })
     }
     if (-not $script:geaendert) {
         # Nur bei echtem Unterschied setzen, sonst springt beim Schreiben der Cursor.

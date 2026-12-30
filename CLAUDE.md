@@ -20,6 +20,7 @@ Persönliche Daten liegen in `~\Questleiste-Daten`, nie im Repo. Keine echten Qu
 ```
 
 - Wiederholung: `taeglich`, `werktags`, `woechentlich`, `monatlich`, `jaehrlich` (Geburtstage); Ende mit `-Bis`.
+  Mit `-Abstand 3` nur jedes dritte Mal ab `-Datum`: `woechentlich -Abstand 3` heißt alle 3 Wochen.
   `nachErledigung` mit `-Abstand 3`: kommt 3 Tage nach dem Abhaken wieder. `chronik` zeigt alles Erledigte.
 - Bonusquests (Freiwilliges, Belohnungen) mit `-Bonus`; sie haben eine eigene Rubrik und zählen nicht im Fortschritt.
 - Ohne `-Datum` landet die Aufgabe im Notizbuch (langfristig, nicht aktiv). Längere Notizen kommen in `-Notiz`.

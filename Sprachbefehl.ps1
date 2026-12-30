@@ -137,10 +137,8 @@ function Set-QuestFelder($q, $a) {
         $w = [string]$a.($f[0]); if ($w -eq '-') { $q.($f[1]) = '' } elseif ($w) { $q.($f[1]) = $w }
     }
     # Datum steht schon fest, die Wiederholung rechnet damit. Ein genannter Tag gilt auch nach dem Umstellen.
-    if ($a.wiederholung -or ($a.abstand -and $q.wiederholung -eq 'nachErledigung')) {
-        $tagVorher = $q.datum
-        Set-Wiederholung $q $(if ($a.wiederholung -eq '-') { '' } elseif ($a.wiederholung) { $a.wiederholung } else { $q.wiederholung }) ([int]$a.abstand)
-        if ($a.datum) { $q.datum = $tagVorher }
+    if ($a.wiederholung -or ($a.abstand -and $q.wiederholung)) {
+        Set-Wiederholung $q $(if ($a.wiederholung -eq '-') { '' } elseif ($a.wiederholung) { $a.wiederholung } else { $q.wiederholung }) ([int]$a.abstand) $(if ($a.datum) { $q.datum })
     }
     if ($a.text_dazu) { $q.notiz = "$($q.notiz)`r`n$($a.text_dazu)".Trim() }
     if ($null -ne $a.bonus) { $q | Add-Member bonus ([bool]$a.bonus) -Force }

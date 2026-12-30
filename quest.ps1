@@ -7,7 +7,7 @@ param(
     [string]$Ort, [string]$Notiz,
     [string]$Kategorie, # nur für glossar
     [ValidateSet('', 'taeglich', 'werktags', 'woechentlich', 'monatlich', 'jaehrlich', 'nachErledigung')][string]$Wiederholung,
-    [int]$Abstand,    # für nachErledigung: Tage bis zum nächsten Mal
+    [int]$Abstand,    # nachErledigung: Tage bis zum nächsten Mal. Sonst: jede wievielte Woche, jeder wievielte Monat, ...
     [switch]$Bonus,   # bei aendern auch -Bonus:$false
     [string]$Bis      # letzter Tag einer Serie, yyyy-MM-dd
 )
@@ -39,7 +39,7 @@ switch ($Befehl) {
             foreach ($f in 'Titel', 'Datum', 'Zeit', 'Ort', 'Notiz', 'Bis') {
                 if ($neu.ContainsKey($f)) { $q.($f.ToLower()) = $neu[$f] }
             }
-            if ($neu.ContainsKey('Wiederholung')) { Set-Wiederholung $q $Wiederholung $Abstand }
+            if ($neu.ContainsKey('Wiederholung') -or $neu.ContainsKey('Abstand')) { Set-Wiederholung $q $(if ($neu.ContainsKey('Wiederholung')) { $Wiederholung } else { $q.wiederholung }) $Abstand $Datum }
             if ($neu.ContainsKey('Bonus')) { $q | Add-Member bonus ([bool]$neu['Bonus']) -Force }
             if ($q.wiederholung -and -not $q.datum) { throw 'Eine Wiederholung braucht ein Startdatum.' }
         }

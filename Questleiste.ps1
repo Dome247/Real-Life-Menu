@@ -7,6 +7,7 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
 . (Join-Path $PSScriptRoot 'Karte.ps1')
 . (Join-Path $PSScriptRoot 'Wetter.ps1')
 . (Join-Path $PSScriptRoot 'Questbuch.ps1')
+. (Join-Path $PSScriptRoot 'Wiederholung.ps1')
 . (Join-Path $PSScriptRoot 'Sprachbefehl.ps1')
 
 # Nur eine Leiste gleichzeitig: ein zweiter Start holt die laufende nach vorn.
@@ -40,29 +41,38 @@ if (-not $neuErstellt -and -not $Bild) { [void]$signal.Set(); return }
       </Setter.Value></Setter>
     </Style>
     <Style x:Key="Quest" TargetType="CheckBox">
-      <Setter Property="Foreground" Value="{DynamicResource Schrift}"/><Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Cursor" Value="Hand"/><Setter Property="VerticalAlignment" Value="Top"/>
       <Setter Property="Template"><Setter.Value>
         <ControlTemplate TargetType="CheckBox">
-          <Border x:Name="zeile" Background="Transparent" CornerRadius="4" Padding="6,6">
+          <Border x:Name="feld" Background="Transparent" CornerRadius="4" Width="32" Height="32">
             <Grid>
-              <Grid.ColumnDefinitions><ColumnDefinition Width="28"/><ColumnDefinition/></Grid.ColumnDefinitions>
               <Border x:Name="raute" Width="13" Height="13" BorderBrush="{DynamicResource Akzent}" BorderThickness="1.5" Background="Transparent"
-                      HorizontalAlignment="Left" VerticalAlignment="Top" Margin="3,4,0,0" RenderTransformOrigin="0.5,0.5">
+                      HorizontalAlignment="Left" VerticalAlignment="Top" Margin="9,10,0,0" RenderTransformOrigin="0.5,0.5">
                 <Border.RenderTransform><RotateTransform Angle="45"/></Border.RenderTransform>
               </Border>
               <TextBlock x:Name="haken" Text="&#xE73E;" FontFamily="Segoe MDL2 Assets" FontSize="15" Foreground="{DynamicResource Fertig}"
-                         Margin="2,3,0,0" Visibility="Collapsed"/>
-              <ContentPresenter x:Name="inhalt" Grid.Column="1"/>
+                         Margin="8,9,0,0" Visibility="Collapsed"/>
             </Grid>
           </Border>
           <ControlTemplate.Triggers>
-            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="zeile" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
-            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="zeile" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="feld" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="feld" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
             <Trigger Property="IsChecked" Value="True">
               <Setter TargetName="raute" Property="Visibility" Value="Collapsed"/>
               <Setter TargetName="haken" Property="Visibility" Value="Visible"/>
-              <Setter TargetName="inhalt" Property="Opacity" Value="0.55"/>
             </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value></Setter>
+    </Style>
+    <Style x:Key="QuestText" TargetType="Button">
+      <Setter Property="Foreground" Value="{DynamicResource Schrift}"/><Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template"><Setter.Value>
+        <ControlTemplate TargetType="Button">
+          <Border x:Name="feld" Background="Transparent" CornerRadius="4" Padding="4,6,6,6"><ContentPresenter/></Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="feld" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="feld" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value></Setter>
@@ -225,7 +235,7 @@ function Add-WiederholMenue($menue, $q) {
         Invoke-Aktion { Edit-Quests { param($l) Set-Wiederholung ($l | Where-Object { $_.id -eq $id }) $art $ab } } }
     foreach ($w in @('Einmalig', ''), @('Täglich', 'taeglich'), @('Werktags', 'werktags'), @('Wöchentlich', 'woechentlich'), @('Monatlich', 'monatlich'), @('Jährlich, z. B. Geburtstage', 'jaehrlich')) {
         New-Menuepunkt $menue $w[0] @($q.id, $w[1], 0) $wahl
-        $menue.Items[$menue.Items.Count - 1].IsChecked = [string]$q.wiederholung -eq $w[1]
+        $menue.Items[$menue.Items.Count - 1].IsChecked = [string]$q.wiederholung -eq $w[1] -and [int]$q.abstand -le 1
     }
     $nach = New-Object Windows.Controls.MenuItem; $nach.Header = 'Nach dem Abhaken wieder in'; $nach.IsChecked = $q.wiederholung -eq 'nachErledigung'
     foreach ($n in 1, 2, 3, 4, 5, 7, 10, 14, 30) {
@@ -233,6 +243,8 @@ function Add-WiederholMenue($menue, $q) {
         $nach.Items[$nach.Items.Count - 1].IsChecked = $q.wiederholung -eq 'nachErledigung' -and $q.abstand -eq $n
     }
     [void]$menue.Items.Add($nach)
+    New-Menuepunkt $menue 'Eigener Abstand, z. B. alle 3 Wochen …' $q.id { Show-Wiederholung $this.Tag }
+    $menue.Items[$menue.Items.Count - 1].IsChecked = (Test-FesteSerie $q) -and $q.abstand -gt 1
 }
 
 function New-Zeile($e, [bool]$naechster, [datetime]$zeilenTag) {
@@ -262,9 +274,16 @@ function New-Zeile($e, [bool]$naechster, [datetime]$zeilenTag) {
     if ($q.wiederholung -eq 'nachErledigung' -and $e.fertig -and [string]::CompareOrdinal($q.datum, (ConvertTo-Tag $script:heute)) -gt 0) { $unten += 'wieder am ' + (ConvertFrom-Tag $q.datum).ToString('ddd, d. MMM', $script:De) }
     if (-not $e.fertig -and -not $q.wiederholung -and $q.datum -and [string]::CompareOrdinal($q.datum, (ConvertTo-Tag $script:heute)) -lt 0) { $unten += 'von ' + (ConvertFrom-Tag $q.datum).ToString('ddd, d. MMM', $script:De) }
     if ($q.ort) { $unten += $q.ort }
-    if ($q.notiz) { $unten += Get-ErsteZeile $q.notiz; $box.ToolTip = $q.notiz }
+    if ($q.notiz) { $unten += Get-ErsteZeile $q.notiz }
     if ($unten) { [void]$inhalt.Children.Add((New-Text ($unten -join ' · ') 'Leise' 12.5)) }
-    $box.Content = $inhalt
+    # Nur das Symbol hakt ab, der Text öffnet die Quest im Questbuch.
+    $oeffnen = New-Object Windows.Controls.Button
+    $oeffnen.Style = $fenster.FindResource('QuestText'); $oeffnen.Content = $inhalt; $oeffnen.Tag = $q.id
+    if ($e.fertig) { $oeffnen.Opacity = 0.55 }
+    [Windows.Automation.AutomationProperties]::SetName($oeffnen, "$($q.titel) öffnen")
+    $oeffnen.Add_Click({ Show-Quest $this.Tag })
+    $zeile = New-Object Windows.Controls.DockPanel
+    [void]$zeile.Children.Add($box); [void]$zeile.Children.Add($oeffnen)
 
     $umschalten = {
         $id = $this.Tag[0]; $am = $this.Tag[1]; $fertig = [bool]$this.IsChecked
@@ -295,8 +314,8 @@ function New-Zeile($e, [bool]$naechster, [datetime]$zeilenTag) {
     New-Menuepunkt $menue $(if ($q.wiederholung) { 'Quest mit Wiederholung löschen' } else { 'Löschen' }) @($q.id, $q.titel) {
         Remove-MitFrage $this.Tag[0] $this.Tag[1]
     }
-    $box.ContextMenu = $menue
-    $box
+    $zeile.ContextMenu = $menue
+    $zeile
 }
 
 function Add-TagesListe($ziel, $eintraege, [datetime]$tag, [string]$naechsteId) {
@@ -348,7 +367,7 @@ function Update-Leiste {
         $bald = @(foreach ($i in 1..14) {
             $d = $script:heute.AddDays($i)
             foreach ($e in @(Get-TagesQuests $alle $d $script:heute)) {
-                if (-not $e.fertig -and $e.quest.wiederholung -in '', $null, 'jaehrlich') { "$($d.ToString('ddd, d. MMM', $script:De))  $($e.quest.zeit) $($e.quest.titel)" -replace '\s{3,}', '  ' }
+                if (-not $e.fertig -and ($e.quest.wiederholung -in '', $null, 'jaehrlich' -or ($e.quest.wiederholung -in 'woechentlich', 'monatlich' -and $e.quest.abstand -gt 1))) { "$($d.ToString('ddd, d. MMM', $script:De))  $($e.quest.zeit) $($e.quest.titel)" -replace '\s{3,}', '  ' }
             }
         }) | Select-Object -First 3
         if ($bald) {

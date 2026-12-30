@@ -24,7 +24,8 @@ AKTIONEN (Feld "art")
 
 WIEDERHOLUNG
 - taeglich, werktags, woechentlich, monatlich, jaehrlich: fest nach Kalender ab datum. Geburtstage und Jahrestage sind jaehrlich, datum ist der nächste Termin, Titel z. B. "Geburtstag Lisa".
-- nachErledigung mit abstand (Tage): kommt so viele Tage nach dem Abhaken wieder. Richtig für "alle zwei, drei Tage", "alle paar Tage" (3) und Haushalt ohne festen Tag. Bei einer Spanne die größere Zahl nehmen. Ohne genannten Tag ist datum heute.
+- Mit abstand gilt der Rhythmus nur jedes n-te Mal: "alle drei Wochen" ist woechentlich mit abstand 3, "jede zweite Woche" und "alle 14 Tage" woechentlich mit abstand 2, "alle zwei Monate" monatlich mit abstand 2. datum ist der erste Termin, nur wenn ein Tag genannt ist: bei "jede zweite Woche samstags" der nächste Samstag aus TAGE, nicht der übernächste.
+- nachErledigung mit abstand (Tage): kommt so viele Tage nach dem Abhaken wieder. Richtig für "alle zwei, drei Tage", "alle paar Tage" (3) und Haushalt ohne festen Tag. Ebenso, wenn ausdrücklich ab dem Abhaken oder Erledigen gezählt wird: "drei Wochen nach dem Erledigen" ist abstand 21. Bei einer Spanne die größere Zahl nehmen. Ohne genannten Tag ist datum heute.
 - "Einmalig" oder "nicht mehr wiederholen": wiederholung "-".
 - "Setz mir das heute auf die Liste": Gibt es die Quest schon, quest_aendern mit datum heute, auch wenn sie erst später wiederkäme. Nur bei fester Serie oder ohne passenden Eintrag quest_neu.
 - Erledigte Quests stehen mit ihren Tagen in erledigtAm und erledigtAnTagen (letzte 14 Tage). Für Älteres die Chronik zeigen.

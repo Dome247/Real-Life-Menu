@@ -11,7 +11,8 @@ zum Abhaken, mit Spracheingabe. Läuft mit dem in Windows enthaltenen PowerShell
   „Trag am 18. Januar um 15 Uhr Friseur ein“, „Schreib ins Glossar unter Lisa, dass sie Tee mag“, „Lösch die Quest mit dem Keller“,
   „Führ mich zum Zahnarzt“, „Was steht morgen an?“. Jede Änderung lässt sich zurücknehmen.
 - Questbuch im Stil von Rollenspielen: aktive, geplante und wiederkehrende Quests, dazu ein Notizbuch für ruhende
-- Wiederholungen: täglich bis jährlich (Geburtstage) oder „drei Tage nach dem Abhaken wieder“, zum Beispiel fürs Blumengießen
+- Klick auf eine Quest öffnet sie im Questbuch, Klick auf die Raute davor hakt sie ab
+- Wiederholungen: täglich bis jährlich (Geburtstage), in eigenen Abständen wie „alle 3 Wochen“ oder „drei Tage nach dem Abhaken wieder“, zum Beispiel fürs Blumengießen
 - Chronik: alles Erledigte nach Tagen sortiert und durchsuchbar
 - Glossar für Personen, Orte und Dinge
 - Monatskalender: Tag anklicken, Quests ansehen, abhaken und eintragen
@@ -61,6 +62,7 @@ Deutschen Wetterdienst über [Bright Sky](https://brightsky.dev/). Karten © Ope
 |---|---|
 | `Questleiste.ps1` | Die Leiste |
 | `Questbuch.ps1` | Fenster mit Quests, Kalender, Glossar und Optionen |
+| `Wiederholung.ps1` | Fenster für eigene Abstände |
 | `Sprachbefehl.ps1`, `sprachbefehl.txt` | Befehle mit Claude verstehen und ausführen |
 | `Karte.ps1` | Minimap, Ortssuche und Routen |
 | `Wetter.ps1` | Wetterwerte, Kleidung und Hinweise |

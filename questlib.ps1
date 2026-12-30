@@ -73,28 +73,58 @@ function New-Quest {
 }
 
 # Zwei Arten von Wiederholung:
-# - feste Serien (taeglich ... jaehrlich) stehen an ihren Kalendertagen, Verpasstes wandert nicht mit
+# - feste Serien (taeglich ... jaehrlich) stehen an ihren Kalendertagen, Verpasstes wandert nicht mit.
+#   "abstand" 3 heißt jede dritte Woche (Monat, ...) ab datum, 0 oder 1 jedes Mal.
 # - nachErledigung: datum ist die nächste Fälligkeit. Nach dem Abhaken kommt die Quest nach "abstand" Tagen wieder.
 $script:Wiederholungen = 'taeglich', 'werktags', 'woechentlich', 'monatlich', 'jaehrlich', 'nachErledigung'
 function Test-FesteSerie($q) { [bool]($q.wiederholung -and $q.wiederholung -ne 'nachErledigung') }
 function Get-WiederholText($q) {
+    $n = [int]$q.abstand
+    if ($n -gt 1) {
+        switch ($q.wiederholung) { 'taeglich' { return "alle $n Tage" } 'woechentlich' { return "alle $n Wochen" } 'monatlich' { return "alle $n Monate" } 'jaehrlich' { return "alle $n Jahre" } }
+    }
     switch ($q.wiederholung) {
         'taeglich' { 'täglich' } 'werktags' { 'werktags' } 'woechentlich' { 'wöchentlich' } 'monatlich' { 'monatlich' } 'jaehrlich' { 'jährlich' }
-        'nachErledigung' { if ($q.abstand -eq 1) { 'am Tag nach dem Abhaken wieder' } else { "$($q.abstand) Tage nach dem Abhaken wieder" } }
+        'nachErledigung' { if ($n -eq 1) { 'am Tag nach dem Abhaken wieder' } elseif ($n -eq 7) { '1 Woche nach dem Abhaken wieder' } elseif ($n % 7 -eq 0) { "$($n / 7) Wochen nach dem Abhaken wieder" } else { "$n Tage nach dem Abhaken wieder" } }
         default { 'einmalig' }
     }
 }
-function Set-Wiederholung($q, [string]$art, [int]$abstand) {
+# Erster Tag einer festen Serie ab $ab, oder nichts, wenn sie vorher endet.
+function Get-NaechsterTermin($q, [datetime]$ab) {
+    $start = ConvertFrom-Tag $q.datum; $n = [Math]::Max(1, [int]$q.abstand); $ab = $ab.Date
+    $tag = $start
+    if ($start -lt $ab) {
+        switch ($q.wiederholung) {
+            { $_ -in 'taeglich', 'woechentlich' } { $s = $n * $(if ($_ -eq 'taeglich') { 1 } else { 7 }); $tag = $start.AddDays([Math]::Ceiling(($ab - $start).Days / $s) * $s) }
+            { $_ -in 'monatlich', 'jaehrlich' } {
+                $s = $n * $(if ($_ -eq 'monatlich') { 1 } else { 12 })
+                $i = [Math]::Floor((($ab.Year - $start.Year) * 12 + $ab.Month - $start.Month) / $s)
+                do { $tag = $start.AddMonths($i * $s); $i++ } while ($tag -lt $ab)
+            }
+        }
+    }
+    if ($q.wiederholung -eq 'werktags') { if ($tag -lt $ab) { $tag = $ab }; while ($tag.DayOfWeek -in 'Saturday', 'Sunday') { $tag = $tag.AddDays(1) } }
+    if (-not $q.bis -or $tag -le (ConvertFrom-Tag $q.bis)) { $tag }
+}
+# $ab legt den ersten Tag fest. Ohne ihn bleibt der bisherige Rhythmus so weit wie möglich erhalten.
+function Set-Wiederholung($q, [string]$art, [int]$abstand, [string]$ab) {
     if ($art -and $art -notin $script:Wiederholungen) { throw "Die Wiederholung '$art' kenne ich nicht." }
+    if ($abstand -lt 0 -or $abstand -gt 999) { throw 'Der Abstand muss zwischen 1 und 999 liegen.' }
     if ($art -eq 'nachErledigung' -and $abstand -lt 1) { throw 'Nach wie vielen Tagen soll die Quest wiederkommen?' }
-    $h = ConvertTo-Tag (Get-Date)
+    if ($art -in '', 'werktags' -or ($abstand -eq 1 -and $art -ne 'nachErledigung')) { $abstand = 0 }
+    $heute = (Get-Date).Date; $h = ConvertTo-Tag $heute
     if ($q.erledigtAm) { $q.erledigtTage = @(@($q.erledigtTage) | Where-Object { $_ -and $_ -ne $q.erledigtAm }) + $q.erledigtAm; $q.erledigtAm = '' }
-    # Vom Serienanfang auf heute springen, sonst gälte eine lange laufende Serie danach als überfällig.
-    if (-not $q.datum -or ((Test-FesteSerie $q) -and $art -in '', 'nachErledigung' -and [string]::CompareOrdinal($q.datum, $h) -lt 0)) { $q.datum = $h }
-    $q.wiederholung = $art; $q | Add-Member abstand $(if ($art -eq 'nachErledigung') { $abstand } else { 0 }) -Force
+    if ($ab) { $q.datum = $ab }
+    elseif (-not $q.datum) { $q.datum = $h }
+    elseif ((Test-FesteSerie $q) -and [string]::CompareOrdinal($q.datum, $h) -lt 0) {
+        # Vom Serienanfang auf heute springen, sonst gälte eine lange laufende Serie danach als überfällig.
+        if ($art -in '', 'nachErledigung') { $q.datum = $h }
+        # Neuer Abstand zählt ab dem nächsten Termin, nicht ab einem längst vergangenen.
+        elseif ($abstand -ne [int]$q.abstand) { $n = Get-NaechsterTermin $q $heute; if ($n) { $q.datum = ConvertTo-Tag $n } }
+    }
+    $q.wiederholung = $art; $q | Add-Member abstand $abstand -Force
     if (-not $art) { $q.bis = '' }
 }
-
 # Löschen. Wurde eine Quest schon öfter erledigt, verschwindet sie überall, bleibt aber in der Chronik. Nochmal löschen entfernt sie auch dort.
 function Remove-Quest($liste, $q) {
     if (-not $q.beendet -and @($q.erledigtTage | Where-Object { $_ }).Count) { $q | Add-Member beendet $true -Force } else { [void]$liste.Remove($q) }
@@ -111,12 +141,13 @@ function Test-SerieAmTag($q, [datetime]$tag) {
     $start = ConvertFrom-Tag $q.datum
     if ($tag -lt $start) { return $false }
     if ($q.bis -and $tag -gt (ConvertFrom-Tag $q.bis)) { return $false }
+    $n = [Math]::Max(1, [int]$q.abstand); $monate = ($tag.Year - $start.Year) * 12 + $tag.Month - $start.Month
     switch ($q.wiederholung) {
-        'taeglich'     { return $true }
+        'taeglich'     { return ($tag - $start).Days % $n -eq 0 }
         'werktags'     { return ($tag.DayOfWeek -notin 'Saturday', 'Sunday') }
-        'woechentlich' { return ($tag.DayOfWeek -eq $start.DayOfWeek) }
-        'monatlich'    { return ($tag.Day -eq [Math]::Min($start.Day, [datetime]::DaysInMonth($tag.Year, $tag.Month))) }
-        'jaehrlich'    { return ($tag.Month -eq $start.Month -and $tag.Day -eq [Math]::Min($start.Day, [datetime]::DaysInMonth($tag.Year, $tag.Month))) }
+        'woechentlich' { return ($tag - $start).Days % (7 * $n) -eq 0 }
+        'monatlich'    { return ($monate % $n -eq 0 -and $tag.Day -eq [Math]::Min($start.Day, [datetime]::DaysInMonth($tag.Year, $tag.Month))) }
+        'jaehrlich'    { return ($monate % (12 * $n) -eq 0 -and $tag.Day -eq [Math]::Min($start.Day, [datetime]::DaysInMonth($tag.Year, $tag.Month))) }
     }
     return $false
 }
@@ -134,8 +165,8 @@ function Get-TagesQuests($quests, [datetime]$tag, [datetime]$heute) {
             if ($offenHeute -or ($q.datum -eq $t -and [string]::CompareOrdinal($t, $h) -gt 0)) { $bereich = if ($q.zeit) { 'Termine' } else { 'Aufgaben' } }
             elseif (@($q.erledigtTage) -contains $t) { $fertig = $true; $bereich = if ($q.zeit) { 'Termine' } else { 'Aufgaben' } }
         } elseif ($q.wiederholung) {
-            if (Test-SerieAmTag $q $tag) {
-                $fertig = @($q.erledigtTage) -contains $t
+            $fertig = @($q.erledigtTage) -contains $t   # Erledigtes bleibt stehen, auch wenn der Rhythmus später geändert wurde
+            if ($fertig -or (Test-SerieAmTag $q $tag)) {
                 $bereich = if ($q.zeit) { 'Termine' } else { 'Aufgaben' }
             }
         } elseif ($q.erledigtAm) {
@@ -210,6 +241,10 @@ function ConvertFrom-Freitext([string]$Text, [datetime]$Standardtag) {
             $serie = 'nachErledigung'
             $abstand = if ($Matches[1] -match '^\d') { [int]$Matches[1] } else { $script:Zahlwort[$Matches[1].ToLower()] }
             $rest = $rest -replace "(?i)\salle\s+($zahl)\s+tage(?=[\s,])", ' '
+        } elseif ($rest -match "(?i)\salle\s+($zahl)\s+(wochen|monate|jahre)(?=[\s,])") {
+            $m = $Matches; $serie = @{ wochen = 'woechentlich'; monate = 'monatlich'; jahre = 'jaehrlich' }[$m[2].ToLower()]
+            $abstand = if ($m[1] -match '^\d') { [int]$m[1] } else { $script:Zahlwort[$m[1].ToLower()] }
+            $rest = $rest.Replace($m[0], ' ')
         } elseif ($rest -match '(?i)\s(?:jedes\s+jahr|jährlich)(?=[\s,])') { $serie = 'jaehrlich'; $rest = $rest.Replace($Matches[0], ' ') }
         $ohneTag = $art -like 'L*'
         if ($rest -match '(?i)\s(?:irgendwann(?:\s+mal)?|langfristig|(?:ins|fürs|für\s+das)\s+notizbuch)(?=[\s,.:])') { $ohneTag = $true; $rest = $rest.Replace($Matches[0], ' ') }
