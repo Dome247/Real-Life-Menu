@@ -118,25 +118,56 @@ function Get-Weltpunkt([double]$lat, [double]$lon, [int]$z) {
 function Format-Strecke([double]$m) { if ($m -lt 950) { (L "{0} m" $([Math]::Round($m / 10) * 10)) } else { ($m / 1000).ToString($(if ($m -lt 20000) { '0.0' } else { '0' }), $script:Kultur) + (L ' km') } }
 
 # --- Route ------------------------------------------------------------------------------------------
-function Get-Route($von, $nach) {
+function Get-RouteSchluessel($von, $nach) {
     $luft = Get-Entfernung $von.lat $von.lon $nach.lat $nach.lon
-    if ($luft -lt 30 -or $luft -gt 1500000) { return $null }
-    $art = if ($luft -lt 2500) { 'foot' } else { 'car' }
-    $strecke = [string]::Format($script:Inv, '{0:0.00000},{1:0.00000};{2:0.00000},{3:0.00000}', $von.lon, $von.lat, $nach.lon, $nach.lat)
-    $k = "$art|$strecke"
-    if ($script:routen.ContainsKey($k)) { return $script:routen[$k] }
-    Start-Abruf "route:$k" "https://routing.openstreetmap.de/routed-$art/route/v1/driving/${strecke}?overview=full&geometries=geojson" 'route' @{ schluessel = $k; art = $art }
+    if ($luft -lt 30 -or $luft -gt 1500000) { return }
+    [string]::Format($script:Inv, '{0}|{1:0.00000},{2:0.00000};{3:0.00000},{4:0.00000}', $(if ($luft -lt 2500) { 'foot' } else { 'car' }), $von.lon, $von.lat, $nach.lon, $nach.lat)
+}
+# Berechnete Wege bleiben gespeichert, das schont den Dienst, und das Handy bekommt sie fertig mit.
+$script:wegspeicher = $null
+function Get-Wegspeicher {
+    if ($null -eq $script:wegspeicher) {
+        $script:wegspeicher = @{}
+        try { foreach ($w in (ConvertFrom-Json ([IO.File]::ReadAllText("$($script:KartenOrdner)\routen.json", $script:Utf8))).routen) { if ((Get-Date) -lt ([datetime]$w.am).AddDays(120)) { $script:wegspeicher[[string]$w.k] = $w } } } catch { }
+    }
+    $script:wegspeicher
+}
+function Save-Wegspeicher {
+    [void][IO.Directory]::CreateDirectory($script:KartenOrdner); $alle = @((Get-Wegspeicher).Values | Sort-Object { $_.am } -Descending | Select-Object -First 400)
+    [IO.File]::WriteAllText("$($script:KartenOrdner)\routen.json", (ConvertTo-Json @{ routen = $alle } -Depth 4 -Compress), $script:Utf8)
+}
+# Nur nachsehen, nicht berechnen lassen
+function Get-RouteGemerkt([string]$k) {
+    if (-not $k) { return }; if ($script:routen.ContainsKey($k)) { return $script:routen[$k] }
+    $w = (Get-Wegspeicher)[$k]; if (-not $w) { return }
+    $z = [Questleiste.Weg]::Lies([string]$w.linie); $p = @(for ($i = 0; $i + 1 -lt $z.Length; $i += 2) { , @($z[($i + 1)], $z[$i]) })
+    $script:routen[$k] = New-Route $p $w.meter $w.minuten $w.art; $script:routen[$k]
+}
+function New-Route($punkte, $meter, $minuten, $art) {
+    $welt = @(foreach ($q in $punkte) { $s = [Math]::Sin($q[1] * [Math]::PI / 180); , @((($q[0] + 180) / 360), (0.5 - [Math]::Log((1 + $s) / (1 - $s)) / (4 * [Math]::PI))) })
+    @{ punkte = $punkte; welt = $welt; meter = [double]$meter; minuten = [int]$minuten; art = [string]$art }
+}
+function Get-Route($von, $nach, [switch]$still) {
+    $k = Get-RouteSchluessel $von $nach; if (-not $k) { return $null }
+    $da = Get-RouteGemerkt $k; if ($da) { return $da }
+    $t = $k.Split('|')
+    Start-Abruf "route:$k" "https://routing.openstreetmap.de/routed-$($t[0])/route/v1/driving/$($t[1])?overview=full&geometries=geojson" 'route' @{ schluessel = $k; art = $t[0]; still = [bool]$still }
     return $null
 }
+function Get-RouteText($route) { "$(Format-Strecke $route.meter), $(if ($route.minuten -ge 60) { (L "{0} Std. {1} Min." $([Math]::Floor($route.minuten / 60)) $($route.minuten % 60)) } else { (L "{0} Min." $($route.minuten)) }) $(if ($route.art -eq 'foot') { (L 'zu Fuß') } else { (L 'mit dem Auto') })" }
 function Complete-Route($d, [string]$json) {
     $r = (ConvertFrom-Json $json).routes | Select-Object -First 1
     if (-not $r) { throw (L 'Keine Route') }
-    $p = $r.geometry.coordinates
-    $schritt = [Math]::Max(1, [Math]::Ceiling($p.Count / 1500))
-    # Der Anfang bleibt genau, denn nur er liegt sicher auf der Karte.
-    $punkte = @(for ($i = 0; $i -lt $p.Count; $i += $(if ($i -lt 500) { 1 } else { $schritt })) { , @([double]$p[$i][0], [double]$p[$i][1]) }) + , @([double]$p[-1][0], [double]$p[-1][1])
-    $welt = @(foreach ($q in $punkte) { $s = [Math]::Sin($q[1] * [Math]::PI / 180); , @((($q[0] + 180) / 360), (0.5 - [Math]::Log((1 + $s) / (1 - $s)) / (4 * [Math]::PI))) })
-    $script:routen[$d.schluessel] = @{ punkte = $punkte; welt = $welt; meter = [double]$r.distance; minuten = [Math]::Ceiling($r.duration / 60); art = $d.art }
+    $p = $r.geometry.coordinates; $lat = New-Object double[] $p.Count; $lon = New-Object double[] $p.Count
+    for ($i = 0; $i -lt $p.Count; $i++) { $lon[$i] = $p[$i][0]; $lat[$i] = $p[$i][1] }
+    (Get-Wegspeicher)[$d.schluessel] = [pscustomobject]@{ k = $d.schluessel; art = $d.art; meter = [Math]::Round([double]$r.distance); minuten = [int][Math]::Ceiling($r.duration / 60); linie = [Questleiste.Weg]::Packe($lat, $lon, 600); am = (Get-Date).ToString('s') }
+    Save-Wegspeicher
+}
+# Das Ziel der Route darf auch ein Ort oder eine Person aus dem Glossar sein. Für die Karte sieht es dann aus wie eine Quest.
+function Get-Glossarziel {
+    if (-not $script:einst.verfolgt) { return }
+    $g = Get-Glossar | Where-Object { $_.id -eq $script:einst.verfolgt -and $_.ort } | Select-Object -First 1
+    if ($g) { [pscustomobject]@{ id = [string]$g.id; titel = [string]$g.titel; ort = [string]$g.ort; bonus = $false; glossar = $g } }
 }
 
 # --- Kacheln ----------------------------------------------------------------------------------------
@@ -184,7 +215,7 @@ $kartenuhr.Add_Tick({
     foreach ($k in @($script:abrufe.Keys)) {
         $a = $script:abrufe[$k]
         if (-not $a.aufgabe.IsCompleted) { continue }
-        $script:abrufe.Remove($k); $neu = $true
+        $script:abrufe.Remove($k); if (-not ($a.art -eq 'route' -and $a.daten.still)) { $neu = $true }
         try {
             if ($a.aufgabe.IsFaulted -or $a.aufgabe.IsCanceled) { throw (L 'Download fehlgeschlagen') }
             switch ($a.art) {
@@ -243,7 +274,7 @@ function Update-Karte {
 
     # Verfolgte Quest zuerst, dann die Quests des gezeigten Tages
     $ziele = @(foreach ($q in $script:kartenQuests) {
-        $wohin = Get-Zielort $q; $b = Find-BesondererOrt $wohin
+        $wohin = Get-Zielort $q; $b = if ($q.glossar) { $q.glossar } else { Find-BesondererOrt $wohin }
         if (-not $b -and (Test-OhneOrt $wohin)) { continue }
         $o = if ($b) { Get-GlossarOrt $b $heim } else { Get-Ort $wohin $heim }
         if ($o -and -not $o.fehlt) { @{ quest = $q; ort = $o; verfolgt = $q.id -eq $script:einst.verfolgt } }
@@ -290,7 +321,7 @@ function Update-Karte {
     # Besondere Orte aus dem Glossar: kleine Kreise, nur im sichtbaren Ausschnitt
     [void](Find-BesondererOrt 'x')
     # Adressen aus Handy-Kontakten werden nicht alle online gesucht, nur wenn eine Quest dorthin führt.
-    foreach ($b in @($script:besondereOrte | Where-Object { $_.quelle -ne 'kontakt' })) {
+    foreach ($b in @($script:besondereOrte | Where-Object { $_.quelle -ne 'kontakt' -and -not (Test-KarteAus $_.kategorie $_.id) })) {
         $ort = Get-GlossarOrt $b $heim
         if (-not $ort -or $ort.fehlt -or (Get-Entfernung $heim.lat $heim.lon $ort.lat $ort.lon) -lt 40) { continue }
         $p = $dreher.Transform((& $lage $ort.lat $ort.lon))
@@ -318,7 +349,7 @@ function Update-Karte {
     $n = $dreher.Transform((New-Object Windows.Point $r, 1))
     [Windows.Controls.Canvas]::SetLeft($ui.KarteNord, $n.X); [Windows.Controls.Canvas]::SetTop($ui.KarteNord, $n.Y)
 
-    $ui.KarteInfo.Text = if ($route) { "$($aktiv.quest.titel): $(Format-Strecke $route.meter), $(if ($route.minuten -ge 60) { (L "{0} Std. {1} Min." $([Math]::Floor($route.minuten / 60)) $($route.minuten % 60)) } else { (L "{0} Min." $($route.minuten)) }) $(if ($route.art -eq 'foot') { (L 'zu Fuß') } else { (L 'mit dem Auto') })" }
+    $ui.KarteInfo.Text = if ($route) { "$($aktiv.quest.titel): $(Get-RouteText $route)" }
     elseif ($aktiv.ort -and (Get-Entfernung $heim.lat $heim.lon $aktiv.ort.lat $aktiv.ort.lon) -lt 40) { (L "{0}: direkt am Startort" $($aktiv.quest.titel)) }
     elseif ($aktiv.ort) { (L "{0}: {1} Luftlinie" $($aktiv.quest.titel) $(Format-Strecke (Get-Entfernung $heim.lat $heim.lon $aktiv.ort.lat $aktiv.ort.lon))) }
     elseif ($aktiv.fehlt) { (L "Ort »{0}« nicht gefunden" $(Get-Zielort $aktiv.quest)) }

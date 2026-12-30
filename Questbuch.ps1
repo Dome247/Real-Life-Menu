@@ -184,6 +184,7 @@ $script:BuchXaml = @'
           <DockPanel Margin="0,0,18,0">
             <TextBlock DockPanel.Dock="Top" Text="Auf der Karte finden" Foreground="{DynamicResource Leise}" FontSize="12.5" Margin="0,0,0,4"/>
             <TextBox x:Name="WSuche" DockPanel.Dock="Top" Margin="0,0,0,8" AutomationProperties.Name="Auf der Karte finden"/>
+            <ScrollViewer DockPanel.Dock="Top" MaxHeight="150" VerticalScrollBarVisibility="Auto" Margin="0,0,0,4"><WrapPanel x:Name="WFilter"/></ScrollViewer>
             <StackPanel x:Name="WHandyFeld" DockPanel.Dock="Bottom" Margin="0,10,0,0">
               <TextBlock x:Name="WHandyInfo" Foreground="{DynamicResource Leise}" FontSize="12.5" TextWrapping="Wrap" Margin="0,0,0,8"/>
               <Button x:Name="WHandy" Style="{StaticResource Flach}" HorizontalAlignment="Left"/>
@@ -583,7 +584,7 @@ function Update-Liste {
     if ($wort -and -not $alle.Count) { [void]$bu.Eintraege.Children.Add((New-Text (L "Nichts gefunden zu »{0}«." $wort) 'Leise')) }
     $bu.FeldLeer.Text = if ($istChronik) { $(if ($chronik.Count) { (L 'Hier steht alles, was du erledigt hast, nach Tagen sortiert.') } elseif ($script:chronikSuche) { (L 'Dazu gibt es nichts in der Chronik.') } else { (L 'Noch leer. Sobald du eine Quest abhakst, steht sie hier.') }) } elseif ($quests) { (L 'Wähle links eine Quest. Ins Notizbuch kommen Quests ohne Tag, die gerade ruhen.') } else { (L 'Im Glossar hältst du fest, was du über Personen, Orte und Dinge wissen willst. Schreib links einen Namen und drück Enter, oder sag zum Beispiel: »Schreib ins Glossar unter Lisa, dass sie keine Erdnüsse verträgt.« Mit einer Adresse wird ein Eintrag zum besonderen Ort, zum Beispiel Zuhause.') }
     if (-not $eintrag) { return }
-    Update-QuestBildfeld $(if ($quests) { $eintrag })
+    Update-QuestBildfeld $eintrag (-not $quests)
     $bu.FQuest.Visibility = if ($quests) { 'Visible' } else { 'Collapsed' }
     $bu.FGlossar.Visibility = if ($quests) { 'Collapsed' } else { 'Visible' }
     $offeneQuest = $quests -and -not $eintrag.erledigtAm -and -not $eintrag.beendet

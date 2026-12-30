@@ -38,7 +38,7 @@ Persönliche Daten liegen in `~\Questleiste-Daten`, nie im Repo. Keine echten Qu
 
 ## Verhalten
 
-Quest-Symbole: `symbole\<name>.jpg`, 160 x 160, gleicher Grund, Stichworte in `symbole\stichworte.json`. Logos über ChatGPT laufen über `Start-Zeichnung` in `Questbild.ps1`.
+Quest-Symbole: `symbole\<name>.jpg`, 160 x 160, gleicher Grund, Stichworte in `symbole\stichworte.json`. Logos über ChatGPT laufen über `Start-Zeichnung` in `Questbild.ps1`. Das Fenster zum Ändern mit Vorschlägen steht in `Bildauswahl.ps1`; Namen von Personen gehen dabei nie an ChatGPT (`Get-Bildthema`).
 
 Bilder fürs Gourmet-Event: `saison\bilder\<name>.jpg`, 200 x 200, Grund `#180F0C`. Der Dateiname ist der Name in Kleinbuchstaben ohne Umlaute.
 
@@ -52,9 +52,9 @@ Neue Aktionen müssen in beiden Dateien und im JSON-Schema stehen.
 Jeder Text im Fenster läuft über `L 'deutscher Text' werte` (Platzhalter `{0}`) und muss in alle Dateien in `sprachen\`. Danach `sprachen\pruefen.ps1` ausführen.
 Gespeichert werden immer die deutschen Kennungen (Kategorien, Lebensmittel, Gruppen), übersetzt wird nur die Anzeige mit `Get-Anzeige`, zurück mit `Get-Kennung`. Datumsformate laufen auch über `L`, die Kultur ist `$script:Kultur`.
 
-Karte: Rohkacheln kommen von OpenFreeMap (nie von `tile.openstreetmap.org`, dort ist Mitnehmen verboten). `Kartenmaler.cs` (nur C# 5) und `handy\web\karte.js` zeichnen nach denselben Regeln aus `kartenstil.txt`, Änderungen immer in beiden. Das Kartenpaket fürs Handy lädt nur auf Knopfdruck, höchstens 3.000 Kacheln und 50 MB, vier Anfragen zugleich. Der Hinweis „© OpenMapTiles © OpenStreetMap“ muss auf jeder Karte stehen.
+Karte: Rohkacheln kommen von OpenFreeMap (nie von `tile.openstreetmap.org`, dort ist Mitnehmen verboten). `Kartenmaler.cs` (nur C# 5) und `handy\web\karte.js` zeichnen nach denselben Regeln aus `kartenstil.txt`, Änderungen immer in beiden. Das Kartenpaket fürs Handy lädt nur auf Knopfdruck, höchstens 3.000 Kacheln und 50 MB, vier Anfragen zugleich. Dabei werden auch Routen vorausberechnet (höchstens 150, eine Anfrage pro Sekunde), gespeichert in `routen.json`; gepackt mit `Weg` in `Kartenmaler.cs`, gelesen mit `Karte.weg` am Handy. Das Ziel (`verfolgt`) kann eine Quest oder ein Glossareintrag sein. Der Hinweis „© OpenMapTiles © OpenStreetMap“ muss auf jeder Karte stehen.
 
-Auf der Karte stehen von den Quests nur aktive: heute dran und offen, dazu die verfolgte. Regel in `Weltkarte.ps1` (`aktiv`) und `handy\web\app.js` (`kartenZiele`), Änderungen immer in beiden. Einträge mit `quelle` = `google` kommen aus `Rezension.ps1`; `lage` hält Koordinaten und die Adresse, zu der sie gehören.
+Auf der Karte stehen von den Quests nur aktive: heute dran und offen, dazu die verfolgte. Regel in `Weltkarte.ps1` (`aktiv`) und `handy\web\app.js` (`kartenZiele`), Änderungen immer in beiden. Ausgeblendetes (`Test-KarteAus` am PC, `zeigt` am Handy) merkt sich jedes Gerät für sich. Einträge mit `quelle` = `google` kommen aus `Rezension.ps1`; `lage` hält Koordinaten und die Adresse, zu der sie gehören.
 
 Wetterregeln stehen in `Wetter.ps1`: Schwellen für heute in `Get-TagesHinweise`, für die nächsten Tage in `Get-AusblickHinweise`.
 

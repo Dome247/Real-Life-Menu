@@ -35,23 +35,29 @@ function Get-KartenEintraege {
             $o = Get-QuestOrt $q $heim; if ($o.ohne) { continue }
             $fertig = (Get-Gruppe $q) -eq 'Erledigt'
             $unter = @($(if ($q.datum) { (ConvertFrom-Tag $q.datum).ToString((L 'ddd, d. MMM'), $script:Kultur) + $(if ($q.zeit) { " $($q.zeit)" }) }), $wohin) -join ' · '
-            @{ id = [string]$q.id; art = 'quest'; titel = [string]$q.titel; unter = $unter.Trim(' ', '·'); suche = "$($q.titel) $wohin $($q.wer) $($q.notiz)"; ort = $o; bild = Get-BildName $q; farbe = $(if ($q.bonus) { 'Bonus' } else { 'Akzent' }); fertig = $fertig; aktiv = -not $fertig -and ($heute[[string]$q.id] -or $q.id -eq $script:einst.verfolgt); verfolgt = $q.id -eq $script:einst.verfolgt; kontakt = $false; text = "$($q.ort)|$($q.wer)" }
+            @{ id = [string]$q.id; art = 'quest'; filter = $(if ($q.bonus) { '*Bonusquests' } else { '*Quests' }); titel = [string]$q.titel; unter = $unter.Trim(' ', '·'); suche = "$($q.titel) $wohin $($q.wer) $($q.notiz)"; ort = $o; bild = Get-BildName $q; farbe = $(if ($q.bonus) { 'Bonus' } else { 'Akzent' }); fertig = $fertig; aktiv = -not $fertig -and ($heute[[string]$q.id] -or $q.id -eq $script:einst.verfolgt); verfolgt = $q.id -eq $script:einst.verfolgt; kontakt = $false; text = "$($q.ort)|$($q.wer)" }
         }
         foreach ($g in @(Get-Glossar | Where-Object { $_.ort })) {
             # Adressen aus Handy-Kontakten werden erst gesucht, wenn du sie in der Liste anklickst.
             $o = if ($g.quelle -eq 'kontakt') { Get-OrtGemerkt $g.ort $heim } else { Get-GlossarOrt $g $heim }; $sterne = Get-SterneText $g
-            @{ id = [string]$g.id; art = 'glossar'; titel = [string]$g.titel; unter = "$(if ($sterne) { "$sterne · " })$(Get-Anzeige $g.kategorie) · $($g.ort)"; rezension = $(if ($sterne) { ([string]$g.text).Trim() }); suche = "$($g.titel) $($g.kategorie) $($g.ort) $($g.text)"; ort = $o; bild = Get-GlossarBild $g $kl; farbe = 'Schrift'; fertig = $false; aktiv = $true; verfolgt = $false; kontakt = $g.quelle -eq 'kontakt'; adresse = [string]$g.ort; text = [string]$g.ort }
+            @{ id = [string]$g.id; art = 'glossar'; filter = [string]$g.kategorie; titel = [string]$g.titel; unter = "$(if ($sterne) { "$sterne · " })$(Get-Anzeige $g.kategorie) · $($g.ort)"; rezension = $(if ($sterne) { ([string]$g.text).Trim() }); suche = "$($g.titel) $($g.kategorie) $($g.ort) $($g.text)"; ort = $o; bild = Get-GlossarBild $g $kl; farbe = 'Schrift'; fertig = $false; aktiv = $true; verfolgt = $g.id -eq $script:einst.verfolgt; kontakt = $g.quelle -eq 'kontakt'; adresse = [string]$g.ort; text = [string]$g.ort }
         }
     )
     foreach ($e in $script:weltEintraege) { if ($e.ort -and -not $e.ort.fehlt) { $p = Get-Weltpunkt $e.ort.lat $e.ort.lon 0; $e.x = $p.X / 256; $e.y = $p.Y / 256 } }
     $script:weltStand = $stand
     $script:weltEintraege
 }
+# Ausgeblendetes: ganze Gruppen (Kategorie, *Quests, *Bonusquests) und einzelne Einträge
+function Test-KarteAus([string]$gruppe, [string]$id) { $gruppe -in $script:einst.karteAus -or $id -in $script:einst.karteWeg }
+function Switch-KarteAus([string]$liste, [string]$wert) {
+    $da = @($script:einst[$liste] | Where-Object { $_ }); $script:einst[$liste] = [string[]]@(if ($wert -in $da) { $da | Where-Object { $_ -ne $wert } } else { $da + $wert })
+    $script:welt.wahl = @(); Save-Einstellungen; Update-Weltkarte; Update-Karte
+}
 # Von den Quests stehen nur die aktiven auf der Karte, dazu alle Orte und Personen. Die Suche findet auch den Rest.
 function Get-Kartentreffer {
     $worte = @((ConvertTo-Suchform $script:welt.suche).Trim() -split ' ' | Where-Object { $_ })
     @(foreach ($e in Get-KartenEintraege) {
-        if (-not $worte.Count) { if ($e.aktiv -or $e.id -in $script:welt.wahl) { $e }; continue }
+        if (-not $worte.Count) { if (($e.aktiv -and -not (Test-KarteAus $e.filter $e.id)) -or $e.id -in $script:welt.wahl) { $e }; continue }
         $t = ConvertTo-Suchform $e.suche; if (-not @($worte | Where-Object { -not $t.Contains($_) }).Count) { $e }
     })
 }
@@ -166,7 +172,7 @@ function Update-Weltkarte {
         if ($heim) { $p = Get-Weltpunkt $heim.lat $heim.lon 0; Set-Weltmitte ($p.X / 256) ($p.Y / 256) }
         elseif (@($treffer | Where-Object { $null -ne $_.x }).Count) { Show-Weltausschnitt $treffer }
     }
-    Update-Weltliste $treffer
+    Update-Weltfilter; Update-Weltliste $treffer
     $bu.WLeer.Visibility = if ($script:welt.x -lt 0) { 'Visible' } else { 'Collapsed' }
     $f = $bu.WBild; $f.Children.Clear(); $f.RenderTransform = $null
     if ($script:welt.x -lt 0) { return }
@@ -185,7 +191,8 @@ function Update-Weltkarte {
             if ($script:kachelNamen["$z-$kx-$ty"]) { $namen.AddRange($script:kachelNamen["$z-$kx-$ty"]) }
         }
     }
-    $aktiv = $treffer | Where-Object { $_.verfolgt -and $null -ne $_.x } | Select-Object -First 1
+    # Die Route bleibt, auch wenn das Zeichen am Ziel ausgeblendet ist.
+    $aktiv = Get-KartenEintraege | Where-Object { $_.verfolgt -and $null -ne $_.x } | Select-Object -First 1
     foreach ($e in $treffer) { if ($null -ne $e.x) { Add-Kartenform $f $e.ort $e.farbe $lage } }
     if ($heim -and $aktiv) { $route = Get-Route $heim $aktiv.ort; if ($route) { Add-Kartenweg $f $route $n $ax $ay } }
     $belegt = New-Object 'System.Collections.Generic.List[Windows.Rect]'; $zeichen = New-Object Collections.ArrayList
@@ -209,6 +216,23 @@ function Update-Weltkarte {
 }
 
 # --- Liste, Auswahl und Bedienung ---
+# Ein Schalter je Gruppe, dazu einer, der einzeln Ausgeblendetes zurückholt
+$script:weltFilter = ''
+function Update-Weltfilter {
+    $gruppen = @(Get-KartenEintraege | Where-Object { $_.aktiv } | Group-Object { $_.filter } | Sort-Object { if ($_.Name[0] -eq '*') { 0 } else { 1 } }, { $_.Name -ne '*Quests' }, Name)
+    $weg = @(Get-KartenEintraege | Where-Object { $_.id -in $script:einst.karteWeg }).Count
+    $stand = "$(@($gruppen | ForEach-Object { "$($_.Name)=$($_.Count)" }) -join '|')|$($script:einst.karteAus -join ',')|$weg"
+    if ($stand -ceq $script:weltFilter -and ($bu.WFilter.Children.Count -or -not $gruppen.Count)) { return }; $script:weltFilter = $stand; $bu.WFilter.Children.Clear()
+    foreach ($g in $gruppen) {
+        $aus = $g.Name -in $script:einst.karteAus; $name = if ($g.Name -eq '*Quests') { (L 'Quests') } elseif ($g.Name -eq '*Bonusquests') { (L 'Bonusquests') } else { Get-Anzeige $g.Name }
+        $s = New-Object Windows.Controls.StackPanel; $s.Orientation = 'Horizontal'
+        $z = New-Text ([string][char]$(if ($aus) { 0xED1A } else { 0xE7B3 })) $(if ($aus) { 'Leise' } else { 'Akzent' }) 13; $z.FontFamily = 'Segoe MDL2 Assets'; $z.VerticalAlignment = 'Center'; $z.Margin = '0,0,6,0'; [void]$s.Children.Add($z)
+        [void]$s.Children.Add((New-Text "$name $($g.Count)" $(if ($aus) { 'Leise' } else { 'Schrift' }) 13))
+        $k = New-FlachKnopf '' $g.Name { Switch-KarteAus 'karteAus' $this.Tag }; $k.Content = $s; $k.Padding = '8,4'; $k.Margin = '0,0,6,6'; Set-Rahmen $k (-not $aus)
+        [Windows.Automation.AutomationProperties]::SetName($k, $(if ($aus) { (L '{0}, ausgeblendet' $name) } else { (L '{0}, sichtbar' $name) })); [void]$bu.WFilter.Children.Add($k)
+    }
+    if ($weg) { $k = New-FlachKnopf (L 'Einzeln Ausgeblendete zeigen: {0}' $weg) $null { $script:einst.karteWeg = @(); Save-Einstellungen; Update-Weltkarte; Update-Karte }; $k.Padding = '8,4'; $k.Margin = '0,0,6,6'; $k.FontSize = 13; [void]$bu.WFilter.Children.Add($k) }
+}
 # Beim Schieben und Zoomen bleibt die Liste, wie sie ist. Das Neubauen kostet bei vielen Orten am meisten.
 $script:weltListe = ''
 function Update-Weltliste($treffer) {
@@ -228,7 +252,7 @@ function Update-Weltliste($treffer) {
         [Windows.Automation.AutomationProperties]::SetName($k, "$($e.titel), $unter"); [void]$bu.WListe.Children.Add($k)
     }
     if ($da.Count -gt 80) { [void]$bu.WListe.Children.Add((New-Text (L '{0} weitere findest du über die Suche.' ($da.Count - 80)) 'Leise' 12.5)) }
-    if (-not $da.Count) { [void]$bu.WListe.Children.Add((New-Text $(if ($script:welt.suche.Trim()) { (L 'Nichts gefunden zu »{0}«.' $script:welt.suche.Trim()) } else { (L 'Noch nichts mit Ort. Trag bei einer Quest einen Ort ein oder im Glossar eine Adresse, dann erscheint sie hier.') }) 'Leise')) }
+    if (-not $da.Count) { [void]$bu.WListe.Children.Add((New-Text $(if ($script:welt.suche.Trim()) { (L 'Nichts gefunden zu »{0}«.' $script:welt.suche.Trim()) } elseif (@(Get-KartenEintraege | Where-Object { $_.aktiv }).Count) { (L 'Alles ausgeblendet. Mit den Schaltern oben holst du es zurück.') } else { (L 'Noch nichts mit Ort. Trag bei einer Quest einen Ort ein oder im Glossar eine Adresse, dann erscheint sie hier.') }) 'Leise')) }
 }
 function Show-Karteneintrag($e) {
     if (-not $e.ort -and $e.kontakt) { [void](Get-Ort $e.adresse (Get-Heim) -genau) }
@@ -252,22 +276,25 @@ function Update-Weltinfo {
         $d = New-Object Windows.Controls.DockPanel; $d.Margin = '0,4,0,4'
         $w = New-Object Windows.Controls.StackPanel; $w.Orientation = 'Horizontal'; $w.VerticalAlignment = 'Center'; [Windows.Controls.DockPanel]::SetDock($w, 'Right')
         $k = New-FlachKnopf (L 'Öffnen') $e { if ($this.Tag.art -eq 'quest') { Show-Quest $this.Tag.id } else { Show-Glossar $this.Tag.id } }; $k.Margin = '8,0,0,0'; [void]$w.Children.Add($k)
-        if ($e.art -eq 'quest' -and -not $e.fertig) { $k = New-FlachKnopf $(if ($e.verfolgt) { (L 'Nicht mehr verfolgen') } else { (L 'Verfolgen') }) $e { Set-Verfolgt $(if ($this.Tag.verfolgt) { '' } else { $this.Tag.id }); Update-Leiste; Update-Weltkarte }; $k.Margin = '8,0,0,0'; [void]$w.Children.Add($k) }
-        $k = New-FlachKnopf (L 'Symbol …') $e.id { Show-Symbolmenue $this }; $k.Margin = '8,0,0,0'; [void]$w.Children.Add($k); [void]$d.Children.Add($w)
+        if ($null -ne $e.x -and -not $e.fertig) { $k = New-FlachKnopf $(if ($e.verfolgt) { (L 'Route beenden') } else { (L 'Route hierhin') }) $e { Switch-Route $this.Tag }; $k.Margin = '8,0,0,0'; [void]$w.Children.Add($k) }
+        $k = New-FlachKnopf $(if ($e.id -in $script:einst.karteWeg) { (L 'Einblenden') } else { (L 'Ausblenden') }) $e.id { Switch-KarteAus 'karteWeg' $this.Tag }; $k.Margin = '8,0,0,0'; [void]$w.Children.Add($k)
+        $k = New-FlachKnopf (L 'Bild ändern …') $e.id { Show-Bildfenster $this.Tag }; $k.Margin = '8,0,0,0'; [void]$w.Children.Add($k); [void]$d.Children.Add($w)
         $b = New-Bildfeld (Get-Symbolbild $e.bild) 46 $(if ($e.art -eq 'glossar') { 23 } else { 5 }); $b.Margin = '0,0,12,0'; [void]$d.Children.Add($b)
         $s = New-Object Windows.Controls.StackPanel; $s.VerticalAlignment = 'Center'; $t = New-Text $e.titel 'Schrift' 15.5; $t.FontWeight = 'SemiBold'; [void]$s.Children.Add($t)
-        $weit = if ($heim -and $null -ne $e.x) { $m = Get-Entfernung $heim.lat $heim.lon $e.ort.lat $e.ort.lon; if ($m -ge 40) { ' · ' + (L '{0} Luftlinie' (Format-Strecke $m)) } }
+        $route = if ($e.verfolgt -and $heim -and $null -ne $e.x) { Get-RouteGemerkt (Get-RouteSchluessel $heim $e.ort) }
+        $weit = if ($route) { ' · ' + (Get-RouteText $route) } elseif ($heim -and $null -ne $e.x) { $m = Get-Entfernung $heim.lat $heim.lon $e.ort.lat $e.ort.lon; if ($m -ge 40) { ' · ' + (L '{0} Luftlinie' (Format-Strecke $m)) } }
         [void]$s.Children.Add((New-Text "$($e.unter)$weit" 'Leise' 12.5))
         if ($e.rezension) { $kurz = if ($e.rezension.Length -gt 280) { $e.rezension.Substring(0, 280).TrimEnd() + ' …' } else { $e.rezension }; $r = New-Text $kurz 'Schrift' 13; $r.Margin = '0,3,0,0'; [void]$s.Children.Add($r) }
         [void]$d.Children.Add($s); [void]$bu.WInfoListe.Children.Add($d)
     }
 }
-function Show-Symbolmenue($knopf) {
-    $m = New-Object Windows.Controls.ContextMenu; $script:symbolKnopf = $knopf
-    New-Menuepunkt $m (L 'Symbol wählen …') $knopf.Tag { Show-Symbolauswahl $this.Tag $script:symbolKnopf }
-    New-Menuepunkt $m (L 'Eigenes Bild …') $knopf.Tag { Select-QuestBild $this.Tag }
-    if ((Get-QuestBilder)[$knopf.Tag]) { New-Menuepunkt $m (L 'Zurücksetzen') $knopf.Tag { Set-QuestBild $this.Tag ''; Update-Buch } }
-    $m.PlacementTarget = $knopf; $m.Placement = 'Top'; $m.IsOpen = $true
+# Wie in einem Spiel: Ziel wählen, dann führt die Route auf der Minimap und auf der großen Karte dorthin.
+function Switch-Route($e) {
+    $heim = Get-Heim
+    if (-not $e.verfolgt -and -not $heim) { Show-Meldung (L 'Leg zuerst deinen Startort fest, dort beginnt die Route.'); Set-Seite 'Optionen'; [void]$bu.Startort.Focus(); return }
+    Set-Verfolgt $(if ($e.verfolgt) { '' } else { $e.id }); $script:welt.wahl = @($e.id)
+    if (-not $e.verfolgt) { $p = Get-Weltpunkt $heim.lat $heim.lon 0; Show-Weltausschnitt @(@{ x = $p.X / 256; y = $p.Y / 256 }, $e) }
+    Update-Leiste; Update-Weltkarte
 }
 function Switch-Weltstufe([int]$um, $punkt) {
     $z = [Math]::Max(3, [Math]::Min(18, $script:welt.z + $um)); if ($z -eq $script:welt.z -or $script:welt.x -lt 0) { return }
@@ -326,7 +353,16 @@ function Register-KartenKlicks {
 # Das Handy ist nie online, die Karte rund um alles Eingetragene kommt deshalb beim Abgleich mit. Geladen wird nur auf Knopfdruck
 # und in Grenzen, so verlangt es OpenFreeMap: höchstens 3.000 Kacheln und 50 MB auf einmal, vier Anfragen zugleich.
 $script:PaketKacheln = 2500; $script:PaketMenge = 45MB
-function Get-Paketkacheln($punkte, $route) {
+# Wohin das Handy Wege mitbekommt: alles, was auf seiner Karte steht, höchstens 150. Adressen aus Handy-Kontakten nur, wenn sie das Ziel sind.
+$script:PaketWege = 150
+function Get-Wegziele {
+    $heim = Get-Heim; if (-not $heim) { return }; $da = @{}
+    foreach ($e in (Get-KartenEintraege | Where-Object { $null -ne $_.x -and -not $_.fertig -and ($_.verfolgt -or -not $_.kontakt) } | Sort-Object { -not $_.verfolgt }, { $_.art -ne 'quest' }, { Get-Entfernung $heim.lat $heim.lon $_.ort.lat $_.ort.lon })) {
+        if ($da.Count -ge $script:PaketWege) { break }
+        $k = Get-RouteSchluessel $heim $e.ort; if ($k -and -not $da[$k]) { $da[$k] = 1; @{ schluessel = $k; ort = $e.ort } }
+    }
+}
+function Get-Paketkacheln($punkte, $routen) {
     $da = New-Object 'System.Collections.Generic.HashSet[string]'; $liste = New-Object 'System.Collections.Generic.List[object]'
     $dazu = { param($z, $x, $y) $m = [int][Math]::Pow(2, $z); if ($y -lt 0 -or $y -ge $m) { return }; $x = (($x % $m) + $m) % $m; if ($da.Add("$z-$x-$y") -and $liste.Count -lt $script:PaketKacheln) { $liste.Add(@($z, $x, $y)) } }
     $erster = $true
@@ -337,7 +373,7 @@ function Get-Paketkacheln($punkte, $route) {
         }
         $erster = $false
     }
-    if ($route) { foreach ($w in $route.welt) { $k = "12-$([int][Math]::Floor($w[0] * 4096))-$([int][Math]::Floor($w[1] * 4096))"; if (-not $da.Contains($k)) { $t = $k.Split('-'); & $dazu 12 ([int]$t[1]) ([int]$t[2]) } } }
+    foreach ($route in $routen) { foreach ($w in $route.welt) { $k = "12-$([int][Math]::Floor($w[0] * 4096))-$([int][Math]::Floor($w[1] * 4096))"; if (-not $da.Contains($k)) { $t = $k.Split('-'); & $dazu 12 ([int]$t[1]) ([int]$t[2]) } } }
     , $liste
 }
 function Get-Paketpunkte {
@@ -347,7 +383,7 @@ function Get-Paketpunkte {
     , $punkte
 }
 function Get-Paketstand {
-    if ($null -eq $script:paketStand) { $script:paketStand = @{ stand = ''; kacheln = @() }; try { if (Test-Path -LiteralPath $script:PaketDatei) { $j = ConvertFrom-Json ([IO.File]::ReadAllText("$($script:KartenOrdner)\handy.json", $script:Utf8)); $script:paketStand = @{ stand = [string]$j.stand; kacheln = @($j.kacheln) } } } catch { } }
+    if ($null -eq $script:paketStand) { $script:paketStand = @{ stand = ''; kacheln = @(); ohne = @() }; try { if (Test-Path -LiteralPath $script:PaketDatei) { $j = ConvertFrom-Json ([IO.File]::ReadAllText("$($script:KartenOrdner)\handy.json", $script:Utf8)); $script:paketStand = @{ stand = [string]$j.stand; kacheln = @($j.kacheln); ohne = @($j.ohne) } } } catch { } }
     $script:paketStand
 }
 # Wie viele Einträge liegen außerhalb der Karte, die das Handy schon hat?
@@ -355,6 +391,7 @@ function Get-Paketluecken {
     $da = New-Object 'System.Collections.Generic.HashSet[string]' (, [string[]]@((Get-Paketstand).kacheln))
     @(Get-Paketpunkte | ForEach-Object { $_ } | ForEach-Object { "14-$([int][Math]::Floor($_[0] * 16384))-$([int][Math]::Floor($_[1] * 16384))" } | Where-Object { -not $da.Contains($_) }).Count
 }
+function Get-Wegluecken { $ohne = @((Get-Paketstand).ohne); @(Get-Wegziele | Where-Object { -not (Get-Wegspeicher)[$_.schluessel] -and $_.schluessel -notin $ohne }).Count }
 function Update-Handykarte {
     if (-not $script:buch) { return }
     $bu.WHandyFeld.Visibility = if ($script:einst.handy -and (Test-Path -LiteralPath $script:HandyApk)) { 'Visible' } else { 'Collapsed' }
@@ -362,15 +399,15 @@ function Update-Handykarte {
     $stand = Get-Paketstand; $fehlen = Get-Paketluecken
     $bu.WHandy.Content = if ($stand.stand) { (L 'Karte fürs Handy auffrischen') } else { (L 'Karte fürs Handy laden') }
     $bu.WHandyInfo.Text = if ($script:paketFehler) { $script:paketFehler } elseif (-not $stand.stand) { (L 'Das Handy ist nie online. Lade hier die Karte rund um deine Orte, beim nächsten Abgleich kommt sie mit.') }
-    elseif ($fehlen) { (L 'Orte ohne Karte auf dem Handy: {0}' $fehlen) } else { (L 'Alle deine Orte sind dabei. Die Karte kommt beim Abgleich aufs Handy.') }
+    elseif ($fehlen) { (L 'Orte ohne Karte auf dem Handy: {0}' $fehlen) } elseif ($wege = Get-Wegluecken) { (L 'Orte ohne Route auf dem Handy: {0}' $wege) } else { (L 'Alle deine Orte sind dabei. Die Karte kommt beim Abgleich aufs Handy.') }
 }
 function Start-Kartenpaket {
     $script:paketFehler = ''; $punkte = Get-Paketpunkte
     if (-not $punkte.Count) { $script:paketFehler = (L 'Dafür braucht es einen Startort oder Einträge mit Ort.'); Update-Handykarte; return }
-    $heim = Get-Heim; $z = Get-KartenEintraege | Where-Object { $_.verfolgt -and $null -ne $_.x } | Select-Object -First 1
-    $liste = Get-Paketkacheln $punkte $(if ($heim -and $z) { Get-Route $heim $z.ort })
-    $offen = New-Object System.Collections.Queue; foreach ($k in $liste) { $offen.Enqueue($k) }
-    $script:paket = @{ anzahl = $liste.Count; fertig = 0; offen = $offen; liste = $liste; laeuft = @{}; menge = 0; fehler = 0; seit = Get-Date }
+    # Erst die Wege, dann die Karte, denn sie soll auch entlang der Wege reichen.
+    $wege = New-Object System.Collections.Queue; foreach ($w in @(Get-Wegziele)) { if (-not (Get-Wegspeicher)[$w.schluessel]) { $wege.Enqueue($w) } }
+    $liste = Get-Paketkacheln $punkte @(); $offen = New-Object System.Collections.Queue
+    $script:paket = @{ anzahl = $liste.Count + $wege.Count; fertig = 0; wege = $wege; weg = $null; wegZeit = [datetime]::MinValue; ohne = @(); offen = $offen; punkte = $punkte; liste = $liste; laeuft = @{}; menge = 0; fehler = 0; seit = Get-Date }
     Update-Handykarte; $paketuhr.Start()
 }
 function Stop-Kartenpaket { $paketuhr.Stop(); $script:paket = $null; Update-Handykarte }
@@ -379,6 +416,20 @@ $paketuhr.Interval = [timespan]::FromMilliseconds(150)
 $paketuhr.Add_Tick({
     $p = $script:paket; if (-not $p) { $paketuhr.Stop(); return }
     try {
+        if ($p.wege) {
+            if ($p.weg) {
+                $k = $p.weg.schluessel; if ($script:abrufe.ContainsKey("route:$k")) { return }
+                if (-not (Get-Wegspeicher)[$k]) { $p.ohne += $k }; $p.weg = $null; $p.fertig++
+                if ($p.ohne.Count -gt 5 -and $p.ohne.Count -eq $p.fertig) { $p.ohne = @(); $p.wege.Clear() }   # Dienst nicht erreichbar, dann ohne Wege
+            }
+            if ($p.wege.Count) {
+                # Der Routendienst erlaubt höchstens eine Anfrage pro Sekunde.
+                if (((Get-Date) - $p.wegZeit).TotalSeconds -lt 1.3) { return }
+                $p.weg = $p.wege.Dequeue(); $p.wegZeit = Get-Date; [void](Get-Route (Get-Heim) $p.weg.ort -still)
+                if ($script:buch) { $bu.WHandyInfo.Text = (L 'Karte wird geladen: {0} von {1}' $p.fertig $p.anzahl) }; return
+            }
+            $p.wege = $null; $p.liste = Get-Paketkacheln $p.punkte @(Get-Wegziele | ForEach-Object { Get-RouteGemerkt $_.schluessel }); foreach ($k in $p.liste) { $p.offen.Enqueue($k) }; $p.anzahl = $p.fertig + $p.liste.Count; $p.seit = Get-Date
+        }
         foreach ($k in @($p.laeuft.Keys)) {
             $datei = Get-RohkachelDatei $k
             if (Test-Path -LiteralPath $datei) { $p.menge += (Get-Item -LiteralPath $datei).Length; $p.fertig++; $p.laeuft.Remove($k) }
@@ -398,13 +449,14 @@ function Save-Kartenpaket($p) {
     $namen = @(foreach ($k in $p.liste) { $n = $k -join '-'; if (Test-Path -LiteralPath (Get-RohkachelDatei $n)) { $n } })
     $stand = [guid]::NewGuid().ToString('N')
     [Questleiste.Maler]::Packe($script:KartenOrdner + '\roh', [string[]]$namen, $stand, $script:PaketDatei)
-    [IO.File]::WriteAllText("$($script:KartenOrdner)\handy.json", (ConvertTo-Json @{ stand = $stand; kacheln = $namen } -Compress), $script:Utf8)
-    $script:paketStand = @{ stand = $stand; kacheln = $namen }
+    [IO.File]::WriteAllText("$($script:KartenOrdner)\handy.json", (ConvertTo-Json @{ stand = $stand; kacheln = $namen; ohne = @($p.ohne) } -Compress), $script:Utf8)
+    $script:paketStand = @{ stand = $stand; kacheln = $namen; ohne = @($p.ohne) }
 }
-# Was die App zum Zeichnen braucht: Orte aller Einträge, Startort und Route zur verfolgten Quest
+# Was die App zum Zeichnen braucht: Orte aller Einträge mit dem Weg dorthin, Startort und Route zum gewählten Ziel
 function Get-HandyKartendaten {
     $heim = Get-Heim; $f = { param($w) [Math]::Round([double]$w, 5) }; $orte = @{}
-    foreach ($e in Get-KartenEintraege) { if ($null -ne $e.x) { $orte[$e.id] = @{ lat = & $f $e.ort.lat; lon = & $f $e.ort.lon; bild = $e.bild; flaeche = [string]$e.ort.flaeche; radius = [int]$e.ort.radius; text = $e.text } } }
+    foreach ($e in Get-KartenEintraege) { if ($null -ne $e.x) { $orte[$e.id] = @{ lat = & $f $e.ort.lat; lon = & $f $e.ort.lon; bild = $e.bild; flaeche = [string]$e.ort.flaeche; radius = [int]$e.ort.radius; text = $e.text }
+        $k = if ($heim) { Get-RouteSchluessel $heim $e.ort }; $w = if ($k) { (Get-Wegspeicher)[$k] }; if ($w) { $orte[$e.id].weg = @{ linie = [string]$w.linie; text = Get-RouteText $w } } } }
     $aus = @{ orte = $orte; zoom = [int]$script:einst.zoom }
     if ($heim) { $aus.heim = @{ lat = & $f $heim.lat; lon = & $f $heim.lon } }
     $z = Get-KartenEintraege | Where-Object { $_.verfolgt -and $null -ne $_.x } | Select-Object -First 1

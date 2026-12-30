@@ -18,6 +18,7 @@ Set-Sprache $gewaehlt
 . (Join-Path $PSScriptRoot 'Gourmetspiel.ps1')
 . (Join-Path $PSScriptRoot 'Ki.ps1')
 . (Join-Path $PSScriptRoot 'Questbild.ps1')
+. (Join-Path $PSScriptRoot 'Bildauswahl.ps1')
 . (Join-Path $PSScriptRoot 'Sprachbefehl.ps1')
 . (Join-Path $PSScriptRoot 'Diktat.ps1')
 . (Join-Path $PSScriptRoot 'Rezension.ps1')
@@ -385,7 +386,7 @@ function Update-Leiste {
     $naechster = if ($abstand -eq 0) { $eintraege | Where-Object { $_.bereich -eq 'Termine' -and -not $_.fertig -and $_.quest.zeit -gt $uhr } | Select-Object -First 1 }
     Add-TagesListe $ui.Liste $eintraege $script:tag $naechster.quest.id
 
-    $script:kartenQuests = @($alle | Where-Object { $_.id -eq $script:einst.verfolgt -and -not $_.erledigtAm -and -not $_.beendet -and (Get-Zielort $_) }) +
+    $script:kartenQuests = @(Get-Glossarziel) + @($alle | Where-Object { $_.id -eq $script:einst.verfolgt -and -not $_.erledigtAm -and -not $_.beendet -and (Get-Zielort $_) }) +
         @($eintraege | Where-Object { -not $_.fertig -and $_.quest.id -ne $script:einst.verfolgt -and (Get-Zielort $_.quest) } | ForEach-Object { $_.quest })
     Update-Karte
     Update-Wetter

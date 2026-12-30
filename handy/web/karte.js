@@ -107,6 +107,12 @@ const Karte = (() => {
     return aus;
   }
 
+  // Gepackter Weg vom PC (Encoded Polyline, 5 Stellen), siehe Weg in Kartenmaler.cs. Liefert "lat,lon lat,lon".
+  function weg(text) {
+    const aus = [], w = [0, 0]; let i = 0;
+    while (i < text.length) { for (const k of [0, 1]) { let v = 0, s = 0, c; do { c = text.charCodeAt(i++) - 63; v |= (c & 31) << s; s += 5; } while (c >= 32 && i < text.length); w[k] += v & 1 ? ~(v >> 1) : v >> 1; } aus.push(`${w[0] / 1e5},${w[1] / 1e5}`); }
+    return aus.join(' ');
+  }
   // --- Ansicht ---
   const punkt = (lat, lon) => { const s = Math.sin(lat * Math.PI / 180); return [(lon + 180) / 360, .5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)]; };
   function meter(a, b) { const r = Math.PI / 180, s = Math.sin((b.lat - a.lat) * r / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin((b.lon - a.lon) * r / 2) ** 2; return 12742000 * Math.asin(Math.sqrt(s)); }
@@ -146,5 +152,5 @@ const Karte = (() => {
       g.save(); g.translate(x, y); g.rotate(n.winkel); g.lineWidth = 3; g.strokeStyle = n.art === 'wasser' ? '#B9D0D0' : '#F3EAD0'; g.strokeText(n.text, 0, 0); g.fillStyle = n.art === 'wasser' ? '#24474D' : '#3B2A18'; g.fillText(n.text, 0, 0); g.restore();
     }
   }
-  return { punkt, meter, male, vergiss: () => { roh.clear(); bilder.clear(); }, GROESSE };
+  return { punkt, meter, male, weg, vergiss: () => { roh.clear(); bilder.clear(); }, GROESSE };
 })();

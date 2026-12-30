@@ -100,7 +100,7 @@ function dauer(zeit) {
 function questZeile(q, am, fertig, naechster) {
   const kurz = t => datum(t, KURZ), offen = !fertig && !q.wiederholung && q.datum && q.datum < heute && !Logik.istTermin(q);
   const unter = [naechster && dauer(q.zeit), fertig && q.wiederholung === 'nachErledigung' && q.datum > heute && L('wieder am ') + kurz(q.datum), offen && L('seit ') + kurz(q.datum), ...angaben(q), ersteZeile(q.notiz)].filter(Boolean).join(' · ');
-  const verfolgt = !fertig && daten.aussehen && daten.aussehen.verfolgt === q.id;
+  const verfolgt = !fertig && zielId() === q.id;
   const raute = el('button', { klasse: 'raute', role: 'checkbox', 'aria-checked': String(fertig), 'aria-label': q.titel, onclick: () => { if (aendern(d => { const x = d.quests.find(y => y.id === q.id); if (x) Logik.setzeFertig(x, !fertig, am || heute, heute); })) zeichnen(); } }, el('i'));
   return el('div', { klasse: 'quest' + (fertig ? ' fertig' : '') }, raute,
     el('button', { klasse: 'eintrag', onclick: () => questBlatt(q) }, el('span', {}, q.zeit && el('em', { text: q.zeit }), verfolgt && zeichen('ziel'), el('b', { text: q.titel }), unter && el('small', { text: unter }))));
@@ -118,7 +118,7 @@ function zeigeHinweis(text, knopf, tun) {
 }
 
 // --- Zeichen ---
-const PFADE = { zurueck: 'M15 5l-7 7 7 7', vor: 'M9 5l7 7-7 7', heute: 'M4 11l8-7 8 7M6 10v10h12V10', kalender: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M8 14h.01M12 14h.01M16 14h.01M8 17h.01M12 17h.01', buch: 'M6 4h12v16H7a2 2 0 0 1 0-4h11M5 18V6a2 2 0 0 1 2-2M9 8h6', zu: 'M6 6l12 12M18 6L6 18', plus: 'M12 5v14M5 12h14', minus: 'M5 12h14', alles: 'M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7',
+const PFADE = { zurueck: 'M15 5l-7 7 7 7', vor: 'M9 5l7 7-7 7', heute: 'M4 11l8-7 8 7M6 10v10h12V10', kalender: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M8 14h.01M12 14h.01M16 14h.01M8 17h.01M12 17h.01', buch: 'M6 4h12v16H7a2 2 0 0 1 0-4h11M5 18V6a2 2 0 0 1 2-2M9 8h6', zu: 'M6 6l12 12M18 6L6 18', plus: 'M12 5v14M5 12h14', minus: 'M5 12h14', auge: 'M2 12c4-7 16-7 20 0-4 7-16 7-20 0zM12 9.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5', augezu: 'M2 12c4-7 16-7 20 0-4 7-16 7-20 0zM4 20L20 4', alles: 'M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7',
   auf: 'M6 9l6 6 6-6', haken: 'M5 12.500l5 5 9-11', ziel: 'M12 13V4l5 2.5L12 9M7 12l-3 8h16l-3-8', info: 'M12 3a9 9 0 1 0 .01 0M12 11v5M12 8h.01', warnung: 'M12 4l9 16H3zM12 10v4M12 17h.01',
   '☀': 'M12 8a4 4 0 1 0 .01 0M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2', '☽': 'M19 15A8 8 0 1 1 9 5a7 7 0 0 0 10 10z', '⛅': 'M8 4v2M3 8l2 1M14 5l-1 2M6 11a3 3 0 0 1 5-3M7 19h10a4 4 0 0 0 0-8 5 5 0 0 0-9-.500A4 4 0 0 0 7 19z', '☁': 'M7 18h10a4 4 0 0 0 0-8 5 5 0 0 0-10 0 4 4 0 0 0 0 8z',
   '⚡': 'M13 2L5 14h6l-1 8 9-13h-6z', '❄': 'M12 2v20M3.500 7l17 10M20.500 7l-17 10M9 3l3 3 3-3M9 21l3-3 3 3', '☔': 'M12 7v13a2 2 0 0 1-4 0M3 14a9 8 0 0 1 18 0zM7 2v2M12 1v2M17 2v2' };
@@ -138,6 +138,16 @@ function wetterFeld() {
   return [el('div', { klasse: 'wetter' }, zeichen(x.bild), el('b', { text: x.grad }), el('span', {}, x.text, el('small', { text: x.werte + (Date.now() - stand > 3600000 ? L(' · Stand {0}', wann) : '') }))),
     ...(frisch ? [w.anziehen && el('p', { klasse: 'klein', text: w.anziehen }), ...[].concat(w.hinweise || []).map(h => el('p', { klasse: 'klein warn' + h.stufe }, zeichen(h.stufe >= 2 ? 'warnung' : 'info'), el('span', { text: h.text })))] : [])];
 }
+// Das Ziel der Route: am PC gewählt oder hier am Handy. Was zuletzt am PC geändert wurde, gilt nach dem Abgleich.
+const pcZiel = () => (daten.aussehen || {}).verfolgt || '';
+const zielId = () => daten.ziel && daten.ziel.pc === pcZiel() ? daten.ziel.id : pcZiel();
+const setzeZiel = id => aendern(d => { d.ziel = { id, pc: pcZiel() }; });
+// Den genauen Weg rechnet der PC vor. Fehlt er noch, zeigt eine gerade Linie die Richtung.
+function wegZu(e) {
+  const k = kartenDaten(); if (!e || !e.ort || !k.heim) return {}; const w = e.ort.weg, m = Karte.meter(k.heim, e.ort);
+  if (w && w.linie) return { linie: Karte.weg(w.linie), text: w.text };
+  return m < 40 ? { text: L('direkt am Startort') } : { linie: `${k.heim.lat},${k.heim.lon} ${e.ort.lat},${e.ort.lon}`, text: L('{0} Luftlinie', strecke(m)), grob: true };
+}
 const kartenDaten = () => (daten.aussehen && daten.aussehen.karte) || {};
 const farbe = n => getComputedStyle(document.documentElement).getPropertyValue('--' + n).trim();
 // Blickrichtung aus dem Kompass: Die Minimap dreht sich mit, oben ist, wohin das Handy zeigt.
@@ -146,16 +156,18 @@ window.richtung = grad => { blick = grad; if (drehe) drehe(); };
 const KR = 110;   // Radius der Minimap
 function karteFeld() {
   const k = kartenDaten(); drehe = null; if (tag !== heute) return [];
-  const q = daten.quests.find(x => x.id === k.quest), da = q && !q.erledigtAm && !q.beendet, auf = () => zeigeKarte(da ? q.id : '');
-  const info = (da || !k.quest) && k.info && el(da ? 'button' : 'p', { klasse: 'karteninfo', text: k.info, onclick: da ? () => questBlatt(q) : null });
+  // Ohne Karte vom PC bleibt das Bild mit seiner Zeile darunter.
+  const q = k.quest && k.quest === zielId() && daten.quests.find(x => x.id === k.quest && !x.erledigtAm && !x.beendet), ziel = kartenZiele(true).find(e => e.verfolgt) || (q && { id: q.id, art: 'quest', titel: q.titel, eintrag: q }), weg = wegZu(ziel), auf = () => zeigeKarte(ziel ? ziel.id : '');
+  const text = ziel ? weg.text ? `${ziel.titel}: ${weg.text}` : ziel.id === k.quest ? k.info : ziel.titel : !k.quest && k.info;
+  const info = text && el(ziel ? 'button' : 'p', { klasse: 'karteninfo', text, onclick: ziel ? () => ziel.art === 'quest' ? questBlatt(ziel.eintrag) : glossarBlatt(ziel.eintrag) : null });
   const n = el('i', { text: 'N' }), scheibe = el('div', { klasse: 'scheibe' }), feld = el('button', { klasse: 'minimap', 'aria-label': L('Große Karte öffnen'), onclick: auf }, scheibe, n);
   let nord = 0, ziele = [];
   if (k.heim && speicher.kartenStand()) {
-    const m = Karte.punkt(k.heim.lat, k.heim.lon), z = Math.min(16, k.zoom || 14), welt = 256 * 2 ** z, c = el('canvas'), sicht = kartenZiele(true).filter(e => e.art === 'quest');
-    const strecke = da && k.route; Karte.male(c, 2 * KR, 2 * KR, { x: m[0], y: m[1], z }, { flaechen: sicht.filter(e => e.ort.flaeche || e.ort.radius).map(e => ({ ...e.ort, farbe: farbe(e.bonus ? 'bonus' : 'akzent') })), route: strecke, akzent: farbe('akzent'), rand: farbe('hinten') });
+    const m = Karte.punkt(k.heim.lat, k.heim.lon), z = Math.min(16, k.zoom || 14), welt = 256 * 2 ** z, c = el('canvas'), sicht = kartenZiele(true).filter(e => e.ort);
+    const linie = weg.linie; Karte.male(c, 2 * KR, 2 * KR, { x: m[0], y: m[1], z }, { flaechen: sicht.filter(e => e.ort.flaeche || e.ort.radius).map(e => ({ ...e.ort, farbe: farbe(e.bonus ? 'bonus' : 'akzent') })), route: linie, akzent: farbe('akzent'), rand: farbe('hinten') });
     scheibe.append(c);
     // Ohne Kompass liegt wie am PC der Anfang der Route oben.
-    if (strecke) { const p = strecke.split(' ').map(t => t.split(',').map(Number)), b = p.find(x => Karte.meter(k.heim, { lat: x[0], lon: x[1] }) > 150) || p[p.length - 1], w = Karte.punkt(b[0], b[1]); nord = -Math.atan2(w[0] - m[0], m[1] - w[1]) * 180 / Math.PI; }
+    if (linie) { const p = linie.split(' ').map(t => t.split(',').map(Number)), b = p.find(x => Karte.meter(k.heim, { lat: x[0], lon: x[1] }) > 150) || p[p.length - 1], w = Karte.punkt(b[0], b[1]); nord = -Math.atan2(w[0] - m[0], m[1] - w[1]) * 180 / Math.PI; }
     ziele = sicht.map(e => { const s = el('b', { klasse: 'zeiger' + (e.bonus ? ' bonus' : '') + (e.verfolgt ? ' ziel' : '') }); feld.append(s); return [s, (e.x - m[0]) * welt, (e.y - m[1]) * welt, e.ort.flaeche || e.ort.radius]; });
     const NS = 'http://www.w3.org/2000/svg', pfeil = document.createElementNS(NS, 'svg'), w = document.createElementNS(NS, 'path'); pfeil.setAttribute('viewBox', '0 0 24 24'); pfeil.setAttribute('class', 'ich'); w.setAttribute('d', 'M12 2l8 19-8-4.500L4 21z'); pfeil.append(w); feld.append(pfeil);
   } else if (k.bild) { scheibe.append(el('img', { src: k.bild, alt: '' })); if (k.nord) nord = Math.atan2(k.nord[0] - .5, .5 - k.nord[1]) * 180 / Math.PI; }
@@ -174,7 +186,7 @@ function karteFeld() {
 }
 // Alles Eingetragene mit Ort. Am Handy Geändertes bekommt seinen Punkt erst beim nächsten Abgleich, außer der Ort steht im Glossar.
 function kartenZiele(nurHeute) {
-  const k = kartenDaten(), orte = k.orte || {}, jetzt = new Set(Logik.tagesQuests(daten.quests, heute, heute).filter(e => !e.fertig).map(e => e.quest.id)), aus = [], verfolgt = (daten.aussehen || {}).verfolgt;
+  const k = kartenDaten(), orte = k.orte || {}, jetzt = new Set(Logik.tagesQuests(daten.quests, heute, heute).filter(e => !e.fertig).map(e => e.quest.id)), aus = [], verfolgt = zielId();
   const gleich = (o, e, art) => o && (o.text === undefined || o.text === (art === 'quest' ? [e.ort || '', e.wer || ''].join('|') : e.ort || '')) ? o : null;
   const glossar = new Map(daten.glossar.map(g => [g.titel.trim().toLowerCase(), g])), dazu = (e, art, ort, mehr) => { const p = ort && Karte.punkt(ort.lat, ort.lon); aus.push({ id: e.id, art, titel: e.titel, eintrag: e, ort, x: p && p[0], y: p && p[1], ...mehr }); };
   for (const q of daten.quests) {
@@ -183,9 +195,9 @@ function kartenZiele(nurHeute) {
     if (!ort) for (const n of q.ort ? [q.ort] : (q.wer || '').split(/[,;&]/)) { const g = glossar.get(n.trim().toLowerCase()); if (g && g.ort) { ort = gleich(orte[g.id], g, 'glossar'); wo = wo || g.titel; if (ort) break; } }
     if (!ort && !q.ort) continue;
     const fertig = !!q.erledigtAm || !!q.beendet; if (nurHeute && (fertig || !ort)) continue;
-    dazu(q, 'quest', ort, { bonus: q.bonus, fertig, aktiv: !fertig && (jetzt.has(q.id) || q.id === verfolgt), verfolgt: q.id === verfolgt, bild: bildQuelle(bildName(q)), unter: [q.datum && datum(q.datum, KURZ) + (q.zeit ? ' ' + q.zeit : ''), wo || q.wer].filter(Boolean).join(' · '), suche: [q.titel, q.ort, q.wer, q.notiz].join(' ') });
+    dazu(q, 'quest', ort, { gruppe: q.bonus ? '*Bonusquests' : '*Quests', bonus: q.bonus, fertig, aktiv: !fertig && (jetzt.has(q.id) || q.id === verfolgt), verfolgt: q.id === verfolgt, bild: bildQuelle(bildName(q)), unter: [q.datum && datum(q.datum, KURZ) + (q.zeit ? ' ' + q.zeit : ''), wo || q.wer].filter(Boolean).join(' · '), suche: [q.titel, q.ort, q.wer, q.notiz].join(' ') });
   }
-  if (!nurHeute) for (const g of daten.glossar) if (g.ort) { const o = gleich(orte[g.id], g, 'glossar'); dazu(g, 'glossar', o, { aktiv: true, rezension: sterneText(g) && (g.text || '').trim(), bild: bildQuelle((orte[g.id] || {}).bild || 'reise'), unter: [sterneText(g), anzeige(g.kategorie), g.ort].filter(Boolean).join(' · '), suche: [g.titel, anzeige(g.kategorie), g.ort, g.text].join(' ') }); }
+  for (const g of daten.glossar) if (g.ort && (!nurHeute || g.id === verfolgt)) { const o = gleich(orte[g.id], g, 'glossar'); dazu(g, 'glossar', o, { gruppe: g.kategorie, aktiv: true, verfolgt: g.id === verfolgt, rezension: sterneText(g) && (g.text || '').trim(), bild: bildQuelle((orte[g.id] || {}).bild || 'reise'), unter: [sterneText(g), anzeige(g.kategorie), g.ort].filter(Boolean).join(' · '), suche: [g.titel, anzeige(g.kategorie), g.ort, g.text].join(' ') }); }
   return aus;
 }
 // --- Eigene Bewertungen: "sterne" 1 bis 5 am Glossareintrag, wie in Rezension.ps1 am PC ---
@@ -200,7 +212,15 @@ function seiteKarte() {
   if (!speicher.kartenStand()) return [el('p', { klasse: 'leise', text: L('Die Karte kommt per Kabel vom PC. Lade sie dort im Questbuch unter »Karte« für das Handy und schließ es danach an.') })];
   const flaeche = el('div', { klasse: 'welt' }), c = el('canvas'), zeichenFeld = el('div', { klasse: 'zeichenfeld' }), info = el('div', { klasse: 'weltinfo' }), liste = el('div', { klasse: 'weltliste', hidden: true });
   const heim = k.heim && Karte.punkt(k.heim.lat, k.heim.lon), masse = () => [flaeche.clientWidth, flaeche.clientHeight];
-  const passend = () => mitOrt.filter(e => welt.suche ? passt(welt.suche, e.suche) : e.aktiv || welt.wahl.includes(e.id));
+  // Was ausgeblendet ist, merkt sich jedes Gerät für sich.
+  const auswahl = () => ({ aus: [], weg: [], ...(daten.kartenwahl || {}) }), zeigt = e => { const w = auswahl(); return e.aktiv && !w.aus.includes(e.gruppe) && !w.weg.includes(e.id); };
+  const schalte = (liste, wert) => { if (aendern(d => { const w = d.kartenwahl = { aus: [], weg: [], ...(d.kartenwahl || {}) }; w[liste] = wert === null ? [] : w[liste].includes(wert) ? w[liste].filter(x => x !== wert) : [...w[liste], wert]; })) { welt.wahl = []; neu(); zeigeFilter(); } };
+  const filter = el('div', { klasse: 'weltfilter' }), zeigeFilter = () => {
+    const w = auswahl(), da = mitOrt.filter(e => e.aktiv), weg = alle.filter(e => w.weg.includes(e.id)).length, namen = { '*Quests': L('Quests'), '*Bonusquests': L('Bonusquests') };
+    const gruppen = [...new Set(da.map(e => e.gruppe))].sort((a, b) => (a[0] === '*' ? 0 : 1) - (b[0] === '*' ? 0 : 1) || (a === '*Quests' ? -1 : b === '*Quests' ? 1 : a.localeCompare(b)));
+    filter.replaceChildren(...gruppen.map(g => el('button', { 'aria-pressed': String(!w.aus.includes(g)), onclick: () => schalte('aus', g) }, zeichen(w.aus.includes(g) ? 'augezu' : 'auge'), el('span', { text: `${namen[g] || anzeige(g)} ${da.filter(e => e.gruppe === g).length}` }))), ...(weg ? [el('button', { text: L('Einzeln Ausgeblendete zeigen: {0}', weg), onclick: () => schalte('weg', null) })] : []));
+  };
+  const passend = () => mitOrt.filter(e => welt.suche ? passt(welt.suche, e.suche) : zeigt(e) || welt.wahl.includes(e.id));
   const ausschnitt = p => { if (!p.length) return; const [b, h] = masse(), x = p.map(e => e.x), y = p.map(e => e.y), x0 = Math.min(...x), x1 = Math.max(...x), y0 = Math.min(...y), y1 = Math.max(...y); let z = 15; while (z > 3 && ((x1 - x0) * 256 * 2 ** z > b - 80 || (y1 - y0) * 256 * 2 ** z > h - 120)) z--; Object.assign(welt, { x: (x0 + x1) / 2, y: (y0 + y1) / 2, z }); };
   const gruppen = n => { const aus = []; for (const e of passend().sort((a, b) => welt.wahl.includes(b.id) - welt.wahl.includes(a.id) || !!b.verfolgt - !!a.verfolgt || (a.art === 'quest' ? 0 : 1) - (b.art === 'quest' ? 0 : 1) || a.titel.localeCompare(b.titel))) { const g = aus.find(g => Math.abs(g[0].x - e.x) * n < 34 && Math.abs(g[0].y - e.y) * n < 38); if (g) g.push(e); else aus.push([e]); } return aus; };
   const waehle = g => { const weit = Math.max(...g.map(e => Math.max(Math.abs(e.x - g[0].x), Math.abs(e.y - g[0].y)))) * 256 * 2 ** 18; if (g.length > 1 && weit > 40 && welt.z < 18) { const z = welt.z; welt.wahl = []; ausschnitt(g); welt.z = Math.min(18, Math.max(welt.z, z + 1)); } else welt.wahl = g.map(e => e.id); neu(); };
@@ -210,14 +230,18 @@ function seiteKarte() {
     for (const g of gruppen(n)) { const x = g[0].x * n - ax, y = g[0].y * n - ay, an = g.some(e => welt.wahl.includes(e.id)), s = an || g[0].verfolgt ? 54 : 44; if (x < -30 || y < -10 || x > b + 30 || y > h + 60) continue;
       zeichen.push(el('button', { klasse: 'ortszeichen ' + g[0].art + (g[0].bonus ? ' bonus' : '') + (an ? ' an' : '') + (g[0].fertig ? ' ab' : ''), 'aria-label': g[0].titel, style: `left:${x - s / 2}px;top:${y - s - 7}px;--s:${s}px`, onclick: () => waehle(g) }, ladeBild(g[0].bild, 'symbole/aufgabe.jpg'), g.length > 1 && el('i', { text: g.length }))); belegt.push([x - s / 2, y - s - 7, x + s / 2, y]); }
     if (heim) { const x = heim[0] * n - ax, y = heim[1] * n - ay; zeichen.unshift(el('span', { klasse: 'ichpunkt', style: `left:${x}px;top:${y}px` })); belegt.push([x - 14, y - 14, x + 14, y + 14]); }
-    const da = Karte.male(c, b, h, welt, { flaechen: passend().filter(e => e.ort.flaeche || e.ort.radius).map(e => ({ ...e.ort, farbe: farbe(e.bonus ? 'bonus' : 'akzent') })), route: k.route, akzent: farbe('akzent'), rand: farbe('hinten'), namen: !schnell, belegt });
+    const da = Karte.male(c, b, h, welt, { flaechen: passend().filter(e => e.ort.flaeche || e.ort.radius).map(e => ({ ...e.ort, farbe: farbe(e.bonus ? 'bonus' : 'akzent') })), route: wegZu(alle.find(e => e.verfolgt && !e.fertig)).linie, akzent: farbe('akzent'), rand: farbe('hinten'), namen: !schnell, belegt });
     zeichenFeld.replaceChildren(...zeichen); vorher = { ...welt }; c.style.transform = zeichenFeld.style.transform = '';
     flaeche.classList.toggle('leerekarte', !da);
   };
+  const fuehre = e => {
+    if (!setzeZiel(e.verfolgt ? '' : e.id)) return; const mit = !e.verfolgt; welt.wahl = [e.id]; if (mit) ausschnitt([{ x: heim[0], y: heim[1] }, e]); gehe('Karte');
+    if (mit && wegZu(e).grob) zeigeHinweis(L('Den genauen Weg rechnet dein PC aus: dort auf der Karte fürs Handy laden, dann abgleichen. Bis dahin zeigt die Linie die Richtung.'));
+  };
   const neu = () => { runde++; male(); const da = alle.filter(e => welt.wahl.includes(e.id)); info.hidden = !da.length;
-    info.replaceChildren(...da.map(e => el('button', { klasse: 'eintrag buchzeile' + (e.bonus ? ' bonus' : ''), onclick: () => e.art === 'quest' ? questBlatt(e.eintrag) : glossarBlatt(e.eintrag) }, ladeBild(e.bild, 'symbole/aufgabe.jpg', e.art), el('span', {}, el('b', { text: e.titel }), el('small', { text: [e.unter, k.heim && e.ort && Karte.meter(k.heim, e.ort) >= 40 && L('{0} Luftlinie', strecke(Karte.meter(k.heim, e.ort)))].filter(Boolean).join(' · ') }), e.rezension && el('span', { klasse: 'rezension', text: e.rezension.length > 280 ? e.rezension.slice(0, 280).trimEnd() + ' …' : e.rezension }))))); };
+    info.replaceChildren(...da.map(e => el('div', { klasse: 'weltzeile' }, el('button', { klasse: 'eintrag buchzeile' + (e.bonus ? ' bonus' : ''), onclick: () => e.art === 'quest' ? questBlatt(e.eintrag) : glossarBlatt(e.eintrag) }, ladeBild(e.bild, 'symbole/aufgabe.jpg', e.art), el('span', {}, el('b', { text: e.titel }), el('small', { text: [e.unter, k.heim && e.ort && Karte.meter(k.heim, e.ort) >= 40 && (wegZu(e).text)].filter(Boolean).join(' · ') }), e.rezension && el('span', { klasse: 'rezension', text: e.rezension.length > 280 ? e.rezension.slice(0, 280).trimEnd() + ' …' : e.rezension }))), symbolKnopf(auswahl().weg.includes(e.id) ? 'auge' : 'augezu', auswahl().weg.includes(e.id) ? L('Einblenden') : L('Ausblenden'), () => schalte('weg', e.id)), k.heim && e.ort && !e.fertig && el('button', { klasse: 'knopf' + (e.verfolgt ? '' : ' voll'), text: e.verfolgt ? L('Route beenden') : L('Route hierhin'), onclick: () => fuehre(e) })))); };
   const stufe = (um, px, py) => { const [b, h] = masse(), z = Math.max(3, Math.min(18, welt.z + um)), dx = px === undefined ? 0 : px - b / 2, dy = py === undefined ? 0 : py - h / 2, a = 256 * 2 ** welt.z, n = 256 * 2 ** z; welt.x += dx / a - dx / n; welt.y = Math.min(1, Math.max(0, welt.y + dy / a - dy / n)); welt.z = z; };
-  const zeigeListe = () => { liste.hidden = !welt.suche && document.activeElement !== feld; if (liste.hidden) return; const da = alle.filter(e => welt.suche ? passt(welt.suche, e.suche) : e.aktiv).sort((a, b) => !!b.verfolgt - !!a.verfolgt || !!a.fertig - !!b.fertig || a.titel.localeCompare(b.titel, kultur()));
+  const zeigeListe = () => { liste.hidden = !welt.suche && document.activeElement !== feld; if (liste.hidden) return; const da = alle.filter(e => welt.suche ? passt(welt.suche, e.suche) : zeigt(e)).sort((a, b) => !!b.verfolgt - !!a.verfolgt || !!a.fertig - !!b.fertig || a.titel.localeCompare(b.titel, kultur()));
     runde++; liste.replaceChildren(...(da.length ? da.slice(0, 60).map(e => el('button', { klasse: 'eintrag buchzeile' + (e.bonus ? ' bonus' : ''), onclick: () => { feld.blur(); feld.value = welt.suche = ''; welt.wahl = [e.id]; if (e.ort) { welt.x = e.x; welt.y = e.y; welt.z = e.ort.flaeche || e.ort.radius ? 12 : Math.max(15, Math.round(welt.z)); } liste.hidden = true; neu(); } }, ladeBild(e.bild, 'symbole/aufgabe.jpg', e.art), el('span', {}, el('b', { text: e.titel }), el('small', { text: e.ort ? e.unter : L('Kommt mit dem nächsten Abgleich auf die Karte') })))) : [el('p', { klasse: 'leise', text: welt.suche ? L('Nichts gefunden zu »{0}«.', welt.suche) : L('Noch nichts mit Ort. Trag bei einer Quest einen Ort ein oder im Glossar eine Adresse, dann erscheint sie hier.') })])); };
   const feld = el('input', { type: 'search', placeholder: L('Auf der Karte finden'), 'aria-label': L('Auf der Karte finden'), value: welt.suche, oninput: e => { welt.suche = e.target.value.trim(); welt.wahl = []; zeigeListe(); neu(); }, onfocus: () => zeigeListe(), onblur: () => setTimeout(zeigeListe, 200) });
   // Ein Finger schiebt, zwei Finger zoomen. Beim Ziehen wird das Bild nur bewegt, gezeichnet wird höchstens einmal je Bildwechsel.
@@ -235,7 +259,8 @@ function seiteKarte() {
   flaeche.append(c, zeichenFeld, el('p', { klasse: 'kartenquelle', text: '© OpenMapTiles © OpenStreetMap' }), el('div', { klasse: 'weltknoepfe' }, symbolKnopf('plus', L('Näher ran'), () => { stufe(1); neu(); }), symbolKnopf('minus', L('Weiter weg'), () => { stufe(-1); neu(); }),
     heim && symbolKnopf('heute', L('Zum Startort'), () => { Object.assign(welt, { x: heim[0], y: heim[1], z: Math.max(14, Math.round(welt.z)) }); neu(); }), symbolKnopf('alles', L('Alles zeigen'), () => { welt.wahl = []; ausschnitt(passend()); neu(); })));
   requestAnimationFrame(() => { if (welt.x < 0) { if (heim) Object.assign(welt, { x: heim[0], y: heim[1], z: 13 }); else if (mitOrt.length) ausschnitt(passend().length ? passend() : mitOrt); else Object.assign(welt, { x: .5, y: .35, z: 3 }); } neu(); new ResizeObserver(() => { const [b, h] = masse(); if (c.clientWidth !== b || c.clientHeight !== h) neu(); }).observe(flaeche); });
-  return [el('div', { klasse: 'weltsuche' }, feld, liste), flaeche, info];
+  zeigeFilter();
+  return [el('div', { klasse: 'weltsuche' }, feld, liste), filter, flaeche, info];
 }
 function neueZeile() {
   const feld = el('input', { placeholder: L('Neue Quest, z. B. Zahnarzt 14:30'), 'aria-label': L('Neue Quest'), enterkeyhint: 'done', onkeydown: e => { if (e.key === 'Enter') anlegen(); } });
@@ -283,7 +308,7 @@ function questListe() {
     const teil = alle.filter(q => Logik.gruppe(q, heute) === g).sort((a, b) => ((a.datum || '') + (a.zeit || '')).localeCompare((b.datum || '') + (b.zeit || '')));
     return teil.length ? rubrik(g, NAMEN()[g], teil.length, () => teil.map(q => {
       const n = q.wiederholung ? (q.wiederholung === 'nachErledigung' ? q.datum : Logik.naechster(q, heute)) : q.datum;
-      return buchZeile(q, [daten.aussehen && daten.aussehen.verfolgt === q.id && L('Verfolgt'), n && datum(n, KURZ) + (q.zeit ? ' ' + q.zeit : ''), q.wiederholung && wiederholText(q), ...angaben(q), !q.datum && ersteZeile(q.notiz)].filter(Boolean).join(' · '), () => questBlatt(q));
+      return buchZeile(q, [zielId() === q.id && L('Verfolgt'), n && datum(n, KURZ) + (q.zeit ? ' ' + q.zeit : ''), q.wiederholung && wiederholText(q), ...angaben(q), !q.datum && ersteZeile(q.notiz)].filter(Boolean).join(' · '), () => questBlatt(q));
     }), questSuche) : [];
   });
   return aus.length ? aus : [el('p', { klasse: 'leise', text: questSuche ? L('Nichts gefunden zu »{0}«.', questSuche) : L('Nichts geplant.') })];

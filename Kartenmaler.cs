@@ -15,6 +15,38 @@ namespace Questleiste {
     public sealed class Name { public string Text; public string Art; public double X, Y, Winkel, Laenge; public int Rang; }   // X, Y: 0 bis 1 auf der Weltkarte
     public sealed class Bild { public byte[] Png; public List<Name> Namen; }
 
+    // Wege klein speichern: überflüssige Punkte weglassen (Douglas-Peucker) und als Text packen (Encoded Polyline, 5 Stellen).
+    // Gelesen wird er auch in handy/web/karte.js.
+    public static class Weg {
+        public static string Packe(double[] lat, double[] lon, int hoechstens) {
+            int n = lat.Length; if (n == 0) return ""; double breite = Math.Cos(lat[0] * Math.PI / 180) * 111320; bool[] bleibt = null; int anzahl = n;
+            for (double grenze = 4; ; grenze *= 1.7) {
+                bleibt = new bool[n]; bleibt[0] = bleibt[n - 1] = true; anzahl = n > 1 ? 2 : 1; var offen = new Stack<int[]>(); offen.Push(new[] { 0, n - 1 });
+                while (offen.Count > 0) {
+                    var s = offen.Pop(); int a = s[0], b = s[1], wo = -1; double weit = grenze, bx = (lon[b] - lon[a]) * breite, by = (lat[b] - lat[a]) * 111320, l = bx * bx + by * by;
+                    for (int i = a + 1; i < b; i++) {
+                        double x = (lon[i] - lon[a]) * breite, y = (lat[i] - lat[a]) * 111320, t = l > 0 ? Math.Max(0, Math.Min(1, (x * bx + y * by) / l)) : 0; x -= t * bx; y -= t * by;
+                        double d = Math.Sqrt(x * x + y * y); if (d > weit) { weit = d; wo = i; }
+                    }
+                    if (wo > 0) { bleibt[wo] = true; anzahl++; offen.Push(new[] { a, wo }); offen.Push(new[] { wo, b }); }
+                }
+                if (anzahl <= hoechstens) break;
+            }
+            var aus = new StringBuilder(); int pa = 0, po = 0;
+            for (int i = 0; i < n; i++) if (bleibt[i]) { int a = (int)Math.Round(lat[i] * 1e5), o = (int)Math.Round(lon[i] * 1e5); Zahl(aus, a - pa); Zahl(aus, o - po); pa = a; po = o; }
+            return aus.ToString();
+        }
+        static void Zahl(StringBuilder s, int w) { uint v = w < 0 ? ~((uint)w << 1) : (uint)w << 1; while (v >= 32) { s.Append((char)((32 | (v & 31)) + 63)); v >>= 5; } s.Append((char)(v + 63)); }
+        // Liefert abwechselnd Breite und Länge.
+        public static double[] Lies(string text) {
+            var aus = new List<double>(); int i = 0; var w = new int[2];
+            while (i < text.Length) {
+                for (int k = 0; k < 2 && i < text.Length; k++) { uint v = 0; int s = 0, c; do { c = text[i++] - 63; v |= (uint)(c & 31) << s; s += 5; } while (c >= 32 && i < text.Length); w[k] += (v & 1) != 0 ? ~(int)(v >> 1) : (int)(v >> 1); }
+                aus.Add(w[0] / 1e5); aus.Add(w[1] / 1e5);
+            }
+            return aus.ToArray();
+        }
+    }
     public static class Maler {
         sealed class Teil { public int Art; public string Klasse; public Dictionary<string, string> Werte; public List<PointF[]> Zuege = new List<PointF[]>(); }
         sealed class Regel { public string Ebene; public HashSet<string> Klassen; public bool Linie; public Color Farbe; public float Breite; public int Von, Bis; public float[] Strich; }

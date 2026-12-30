@@ -28,10 +28,10 @@ zum Abhaken, mit Spracheingabe. Läuft mit dem in Windows enthaltenen PowerShell
 - Monatskalender mit Bildern und Uhrzeiten: Tag anklicken, Quests ansehen, abhaken und eintragen
 - Handy-App für Android, ganz ohne Internet: sieht aus wie die Leiste am PC, mit Questbuch, Kalender, Karte, Glossar, Chronik und Gourmet-Event für den Einkauf. Auf Wunsch übernimmt sie Termine und Kontakte vom Handy und liest dabei nur. Beim Anschließen per USB-Kabel gehen Änderungen in beide Richtungen. Wurde dasselbe an beiden Geräten geändert, fragt die Leiste nach
 - Handy-Kalender: Unterwegs am Android-Handy eintragen, zu Hause per USB-Kabel anschließen und aus einer Liste bestätigen, was übernommen wird. Titel mit „Person:“ oder „Ort:“ am Anfang kommen ins Glossar. Einschalten in den Optionen
-- Jede Quest bekommt von selbst ein passendes Symbol. Eigene Bilder gehen auch, und wer ChatGPT verbunden hat, lässt sich eigene Logos zeichnen
+- Jede Quest bekommt von selbst ein passendes Symbol. Gefällt eins nicht, wählst du ein anderes, nimmst ein eigenes Bild oder lässt dir, wenn ChatGPT verbunden ist, neue Vorschläge zeichnen, auch mit eigenem Wunsch
 - Wetter am Startort: Temperatur, Luftfeuchte, Wind und passende Kleidung. Hinweise erscheinen, wenn sie zählen: Regen oder
   Temperatursturz am selben Tag, Sturm bis zu sechs Tage vorher, dazu amtliche Warnungen des Deutschen Wetterdienstes.
-- Große Karte im eigenen Spielstil aus Daten von OpenStreetMap: Aktive Quests, dazu Orte und Personen mit Adresse stehen als Symbole darauf. Die Suche findet auch geplante und erledigte Quests. Symbole sind frei wählbar. Ein Klick auf die Minimap öffnet sie
+- Große Karte im eigenen Spielstil aus Daten von OpenStreetMap: Aktive Quests, dazu Orte und Personen mit Adresse stehen als Symbole darauf. Die Suche findet auch geplante und erledigte Quests. Quests, Orte, Personen und andere Gruppen blendest du mit Schaltern ein und aus, auch jeden Eintrag einzeln. Symbole sind frei wählbar. Mit „Route hierhin“ führt der Weg vom Startort zu jedem Ort, jeder Person mit Adresse und jeder Quest, auf der Minimap und auf der großen Karte. Ein Klick auf die Minimap öffnet sie
 - Eigene Rezensionen: Orte im Glossar mit Sternen und Text bewerten, am PC und am Handy. Deine Google-Rezensionen kommen über eine Datei von Google Takeout dazu, auch Entwürfe
 - Minimap mit Route zur verfolgten Quest: zum eingetragenen Ort oder, wenn keiner dasteht, zur Person mit hinterlegter Adresse. Gebiete werden als Fläche gezeigt, die Karte dreht sich in Richtung der Route, am Handy mit dem Kompass.
 - Acht Sprachen, umschaltbar in den Optionen: Deutsch, Englisch, Französisch, Chinesisch, Spanisch, Italienisch, Polnisch und Russisch.
@@ -73,7 +73,7 @@ Ohne KI trägt die Leiste nur einfache Sätze wie „morgen 14:30 Zahnarzt“ ei
 - Die Handy-App hat keinen Internetzugang und fragt nie nach dem Standort. Die Karte bekommt sie per Kabel, den Kompass liest sie nur, solange die Minimap zu sehen ist. Kalender und Kontakte darf sie nur lesen, und nur wenn du es in ihren Optionen einschaltest. Ihre Daten liegen nur auf dem Handy, andere Apps kommen nicht heran. Beim Abgleich kommen übernommene Termine und Kontakte auch auf den PC. Kontakte gehen nicht an die KI, außer dem Namen, wenn ein Befehl oder eine Quest ihn nennt. Der letzte gemeinsame Stand liegt in `Questleiste-Daten\handy-app\`.
   Ohne Startort bleiben Minimap und Wetter aus und fragen nichts ab.
 - Die Datei mit deinen Google-Rezensionen wird nur auf dem PC gelesen. Übernommene Rezensionen liegen im Glossar in `Questleiste-Daten`, veröffentlicht werden sie nirgends. Die KI bekommt eine davon nur, wenn ein Befehl oder eine Quest den Ort nennt.
-- Für ein gezeichnetes Logo geht nur der Titel der Quest an ChatGPT, auf Knopfdruck oder automatisch, wenn das in den Optionen eingeschaltet ist.
+- Für ein gezeichnetes Bild gehen nur der Titel und dein Wunsch an ChatGPT, bei Personen aus dem Glossar nur der Wunsch, auf Knopfdruck oder automatisch, wenn das in den Optionen eingeschaltet ist.
 - Für einen neuen Saisonkalender geht nur der Name der Region an den KI-Anbieter, und nur nach Klick auf „Kalender erstellen“.
 - Fürs Wetter geht der auf etwa einen Kilometer gerundete Startort an Open-Meteo und Bright Sky. Bei Sprachbefehlen bekommt die KI
   auch die Wetterwerte, aber nicht den Startort.
@@ -103,6 +103,7 @@ Ohne KI trägt die Leiste nur einfache Sätze wie „morgen 14:30 Zahnarzt“ ei
 | `Diktat.ps1` | Windows-Diktat starten und merken, wann es endet |
 | `Ki.ps1` | Anbieterwahl, Schlüssel und alle Anfragen an die KI |
 | `Questbild.ps1`, `symbole\` | Symbole der Quests, Bilder im Kalender und Logos über ChatGPT |
+| `Bildauswahl.ps1` | Fenster zum Ändern von Bildern, mit neuen Vorschlägen |
 | `Karte.ps1` | Minimap, Ortssuche und Routen |
 | `Rezension.ps1` | Sterne im Glossar und Übernahme der Google-Rezensionen |
 | `Weltkarte.ps1` | Große Karte und das Kartenpaket fürs Handy |
@@ -126,7 +127,7 @@ eigenen Benutzerordner. Dieses Repo enthält nur das Programm. Neue Installation
 
 Beim Anschließen bringt die neuere Seite die ältere auf ihren Stand. Ein älteres Handy bekommt die App vom PC. Ein älterer PC holt sich sein Programm aus der App, prüft die Unterschrift mit `handy\unterschrift.cer` und startet neu. Die bisherigen Dateien liegen dann in `Questleiste-Daten\vorherige-version\`. Ist der Programmordner ein Git-Repo, passiert das erst nach einem Klick in den Optionen.
 
-Die Karte fürs Handy lädst du im Questbuch unter „Karte“ mit einem Klick, danach kommt sie beim Abgleich mit. Sie umfasst die Gegend um den Startort und um alle eingetragenen Orte. Kommen neue Orte dazu, zeigt die Seite, wie viele noch fehlen.
+Die Karte fürs Handy lädst du im Questbuch unter „Karte“ mit einem Klick, danach kommt sie beim Abgleich mit. Sie umfasst die Gegend um den Startort und um alle eingetragenen Orte. Die Routen vom Startort zu bis zu 150 Einträgen rechnet der PC dabei gleich mit aus, denn das Handy ist nie online. Kommen neue Orte dazu, zeigt die Seite, wie viele noch fehlen.
 
 Selbst bauen: `handy\bauen.ps1` braucht ein JDK 17 und vom Android SDK die Pakete `platforms;android-35` und `build-tools;35.0.0`. Der Schlüssel zum Unterschreiben entsteht beim ersten Mal in `Questleiste-Daten\handy-schluessel\` und gehört nie ins Repo. Geht er verloren, lässt sich die App am Handy nur noch neu installieren, nicht mehr aktualisieren.
 
