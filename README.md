@@ -18,9 +18,10 @@ zum Abhaken, mit Spracheingabe. Läuft mit dem in Windows enthaltenen PowerShell
   zum Beispiel „Werkzeug“ als „Womit“. Welche Felder zu sehen sind, lässt sich für jede Quest einzeln wählen.
 - Glossar für Personen, Orte und Dinge. Einträge mit Adresse wie „Zuhause“ erscheinen auf der Minimap und gelten in Quests als Ort.
   Quests und Einträge verlinken aufeinander.
-- Gourmet-Event: jeden Monat regionale Lebensmittel der Saison zum Probieren und Abhaken. Die Region richtet sich nach dem Startort
+- Gourmet-Event: jeden Monat regionale Lebensmittel der Saison als Bildkarten zum Probieren und Abhaken, mit Punkten, Stufen,
+  Medaillen und einer Sammlung für das ganze Jahr. Die Region richtet sich nach dem Startort
   oder wird im Fenster gewählt. Für Deutschland liegt ein Kalender bei, für andere Regionen stellt die KI auf Knopfdruck einen zusammen.
-  Eigene Lebensmittel lassen sich ergänzen, ungeliebte ausblenden.
+  Eigene Lebensmittel lassen sich ergänzen, ungeliebte ausblenden und Bilder austauschen.
 - Monatskalender: Tag anklicken, Quests ansehen, abhaken und eintragen
 - Wetter am Startort: Temperatur, Luftfeuchte, Wind und passende Kleidung. Hinweise erscheinen, wenn sie zählen: Regen oder
   Temperatursturz am selben Tag, Sturm bis zu sechs Tage vorher, dazu amtliche Warnungen des Deutschen Wetterdienstes.
@@ -64,6 +65,7 @@ Ohne KI trägt die Leiste nur einfache Sätze wie „morgen 14:30 Zahnarzt“ ei
 Wetterdaten von [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0, kostenlos für nicht kommerzielle Nutzung), Warnungen vom
 Deutschen Wetterdienst über [Bright Sky](https://brightsky.dev/). Karten © OpenStreetMap-Mitwirkende.
 Monate im Saisonkalender für Deutschland nach dem [Saisonkalender der Verbraucherzentrale](https://www.verbraucherzentrale.de/saisonkalender) (2022).
+Die Bilder der Lebensmittel wurden mit ChatGPT erstellt.
 
 ## Befehle
 
@@ -81,7 +83,8 @@ Monate im Saisonkalender für Deutschland nach dem [Saisonkalender der Verbrauch
 | `Questbuch.ps1` | Fenster mit Quests, Kalender, Glossar und Optionen |
 | `Wiederholung.ps1` | Fenster für eigene Abstände |
 | `Kategorien.ps1` | Fenster für Kategorien und ihre Felder in Quests |
-| `Gourmet.ps1`, `saison\` | Gourmet-Event, Saisonkalender und die Regeln zum Erstellen neuer Kalender |
+| `Gourmet.ps1`, `saison\` | Gourmet-Event, Saisonkalender, Bilder und die Regeln zum Erstellen neuer Kalender |
+| `Gourmetspiel.ps1` | Bilder, Punkte, Stufen und Medaillen im Gourmet-Event |
 | `Sprachbefehl.ps1`, `sprachbefehl.txt` | Befehle verstehen und ausführen |
 | `Ki.ps1` | Anbieterwahl, Schlüssel und alle Anfragen an die KI |
 | `Karte.ps1` | Minimap, Ortssuche und Routen |

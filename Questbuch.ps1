@@ -170,8 +170,28 @@ $script:BuchXaml = @'
               <Button x:Name="GSpaeter" Style="{DynamicResource Knopf}" Content="&#xE76C;" ToolTip="Monat vor" AutomationProperties.Name="Gourmet Monat vor"/>
             </StackPanel>
           </Grid>
-          <TextBlock x:Name="GStand" DockPanel.Dock="Top" Margin="0,8,0,6" TextWrapping="Wrap"/>
-          <ProgressBar x:Name="GBalken" DockPanel.Dock="Top" Height="4" BorderThickness="0" Background="{DynamicResource Feld}" Foreground="{DynamicResource Fertig}" Margin="0,0,0,12" AutomationProperties.Name="Fortschritt im Gourmet-Event"/>
+          <Grid DockPanel.Dock="Top" Margin="0,10,0,12">
+            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="320"/></Grid.ColumnDefinitions>
+            <StackPanel VerticalAlignment="Center" Margin="0,0,28,0">
+              <TextBlock x:Name="GStand" TextWrapping="Wrap" Margin="0,0,0,6"/>
+              <Grid x:Name="GFortschritt">
+                <ProgressBar x:Name="GBalken" Style="{DynamicResource Balken}" Height="10" Margin="0,0,15,0" AutomationProperties.Name="Fortschritt im Gourmet-Event"/>
+                <Grid x:Name="GMedaillen"><Grid.ColumnDefinitions><ColumnDefinition Width="25*"/><ColumnDefinition Width="35*"/><ColumnDefinition Width="40*"/></Grid.ColumnDefinitions></Grid>
+              </Grid>
+            </StackPanel>
+            <Border Grid.Column="1" Background="{DynamicResource Feld}" BorderBrush="{DynamicResource Akzent}" BorderThickness="1" CornerRadius="6" Padding="12,9">
+              <DockPanel>
+                <Border Width="46" Height="46" CornerRadius="23" BorderThickness="2" BorderBrush="{DynamicResource Akzent}" Margin="0,0,12,0">
+                  <TextBlock x:Name="GStufe" FontFamily="{DynamicResource Zier}" FontSize="21" FontWeight="SemiBold" Foreground="{DynamicResource Akzent}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
+                <StackPanel VerticalAlignment="Center">
+                  <TextBlock x:Name="GStufeTitel" FontFamily="{DynamicResource Zier}" FontSize="16" FontWeight="SemiBold"/>
+                  <ProgressBar x:Name="GStufeBalken" Style="{DynamicResource Balken}" Foreground="{DynamicResource Akzent}" Height="6" Margin="0,4,0,4" AutomationProperties.Name="Fortschritt bis zur nächsten Stufe"/>
+                  <TextBlock x:Name="GPunkte" Foreground="{DynamicResource Leise}" FontSize="12.5"/>
+                </StackPanel>
+              </DockPanel>
+            </Border>
+          </Grid>
           <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
               <Button x:Name="GEigen" Style="{StaticResource Flach}" Content="Eigenes Lebensmittel …"/>

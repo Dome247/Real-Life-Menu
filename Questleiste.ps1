@@ -10,6 +10,7 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
 . (Join-Path $PSScriptRoot 'Wiederholung.ps1')
 . (Join-Path $PSScriptRoot 'Kategorien.ps1')
 . (Join-Path $PSScriptRoot 'Gourmet.ps1')
+. (Join-Path $PSScriptRoot 'Gourmetspiel.ps1')
 . (Join-Path $PSScriptRoot 'Ki.ps1')
 . (Join-Path $PSScriptRoot 'Sprachbefehl.ps1')
 

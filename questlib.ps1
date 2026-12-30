@@ -25,9 +25,9 @@ function Get-Kategorien { $t = Get-DatenText; if ($t) { foreach ($k in (ConvertF
 function Get-Gegessen { $t = Get-DatenText; if ($t) { foreach ($e in (ConvertFrom-Json $t).gegessen) { if ($e) { $e } } } }
 function Get-MonatGegessen($liste, [datetime]$monat) { $m = $monat.ToString('yyyy-MM-', $script:Inv); $liste | Where-Object { $_.tag -like "$m*" } | ForEach-Object name | Select-Object -Unique }
 # Je Lebensmittel und Monat zählt ein Eintrag, Zurücknehmen entfernt ihn.
-function Set-Gegessen($el, [string]$name, [bool]$an, [datetime]$tag) {
+function Set-Gegessen($el, [string]$name, [bool]$an, [datetime]$tag, [int]$punkte = 10) {
     $m = $tag.ToString('yyyy-MM-', $script:Inv); $da = @($el | Where-Object { $_.name -eq $name -and $_.tag -like "$m*" })
-    if ($an) { if (-not $da.Count) { $el.Add([pscustomobject]@{ name = $name; tag = ConvertTo-Tag $tag }) } }
+    if ($an) { if (-not $da.Count) { $el.Add([pscustomobject]@{ name = $name; tag = ConvertTo-Tag $tag; punkte = $punkte }) } }
     else { foreach ($e in $da) { [void]$el.Remove($e) } }
 }
 # Führt einen Block unter einer Sperre aus, damit Fenster und Befehle sich nicht überschreiben.

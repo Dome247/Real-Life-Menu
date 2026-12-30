@@ -7,6 +7,7 @@ REGELN
 - gruppe: Gemüse, Salate, Obst, Kräuter oder Weiteres (Pilze, Nüsse, Oliven, regionale Spezialitäten).
 - frisch: Monate als Zahlen von 1 bis 12, in denen frisch geerntet wird, aus dem Freiland oder aus ungeheiztem Anbau. Geheizte Gewächshäuser zählen nicht.
 - lager: Monate, in denen es nur Ware der letzten Ernte aus dem Lager gibt. Sonst leer.
+- bild: das Bild aus der Liste, das dem Lebensmittel am ähnlichsten sieht. Passt keins, leer lassen.
 - Auf der Südhalbkugel sind die Jahreszeiten umgekehrt. Bei tropischen Regionen gelten die örtlichen Erntezeiten.
 - Im Zweifel den Eintrag weglassen.
 - bekannt ist false und lebensmittel leer, wenn die Angabe keine Region auf der Erde ist.

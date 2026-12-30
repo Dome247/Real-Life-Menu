@@ -184,8 +184,9 @@ function Invoke-Antwort($antwort, [string]$befehl) {
                         if ($tagX -gt $script:heute) { throw 'Das liegt noch in der Zukunft.' }
                         $l = Get-Saison (Get-Kalender (Get-Region)) $tagX.Month | Where-Object { $_.name -eq $a.titel } | Select-Object -First 1
                         if (-not $l) { throw "»$($a.titel)« steht im $($tagX.ToString('MMMM', $script:De)) nicht im Gourmet-Event." }
-                        Set-Gegessen $el $l.name ($a.art -eq 'gegessen') $tagX
-                        $bericht.Add($(if ($a.art -eq 'gegessen') { "Gegessen: $($l.name)" } else { "Wieder offen: $($l.name)" }))
+                        $p = Get-Punkte $l $el; $anzahl = $el.Count
+                        Set-Gegessen $el $l.name ($a.art -eq 'gegessen') $tagX $p
+                        $bericht.Add($(if ($a.art -eq 'gegessen') { "Gegessen: $($l.name)" + $(if ($el.Count -gt $anzahl) { " (+$p Punkte)" }) } else { "Wieder offen: $($l.name)" }))
                         continue
                     }
                     if ($a.art -eq 'quest_neu') {

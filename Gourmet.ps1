@@ -65,8 +65,8 @@ function Get-Kalender([string]$region) {
     }
     $a = Get-Anpassung $region; $k.weg = $a.weg
     $namen = @($a.eigene | ForEach-Object name)
-    $k.lebensmittel = @(@($k.lebensmittel | Where-Object { $_.name -notin $a.weg -and $_.name -notin $namen } | ForEach-Object { [pscustomobject]@{ name = [string]$_.name; gruppe = [string]$_.gruppe; frisch = @(ConvertFrom-Monate $_.frisch); lager = @(ConvertFrom-Monate $_.lager); eigen = $false } }) +
-        @($a.eigene | ForEach-Object { [pscustomobject]@{ name = [string]$_.name; gruppe = [string]$_.gruppe; frisch = @(ConvertFrom-Monate $_.frisch); lager = @(ConvertFrom-Monate $_.lager); eigen = $true } }))
+    $k.lebensmittel = @(@($k.lebensmittel | Where-Object { $_.name -notin $a.weg -and $_.name -notin $namen } | ForEach-Object { [pscustomobject]@{ name = [string]$_.name; gruppe = [string]$_.gruppe; frisch = @(ConvertFrom-Monate $_.frisch); lager = @(ConvertFrom-Monate $_.lager); bild = [string]$_.bild; eigen = $false } }) +
+        @($a.eigene | ForEach-Object { [pscustomobject]@{ name = [string]$_.name; gruppe = [string]$_.gruppe; frisch = @(ConvertFrom-Monate $_.frisch); lager = @(ConvertFrom-Monate $_.lager); bild = [string]$_.bild; eigen = $true } }))
     foreach ($l in $k.lebensmittel) { if ($l.gruppe -notin $script:Gruppen) { $l.gruppe = 'Weiteres' } }
     $script:kalenderSpeicher[$region] = $k
     $k
@@ -75,26 +75,24 @@ function Get-Kalender([string]$region) {
 function Get-Saison($kalender, [int]$monat) {
     foreach ($l in $kalender.lebensmittel) {
         $art = if ($monat -in $l.frisch) { 'frisch' } elseif ($monat -in $l.lager) { 'lager' } else { continue }
-        [pscustomobject]@{ name = $l.name; gruppe = $l.gruppe; art = $art; eigen = $l.eigen
+        [pscustomobject]@{ name = $l.name; gruppe = $l.gruppe; art = $art; bild = $l.bild; eigen = $l.eigen
             neu = $art -eq 'frisch' -and (($monat + 10) % 12 + 1) -notin $l.frisch; letzter = $art -eq 'frisch' -and ($monat % 12 + 1) -notin $l.frisch }
     }
 }
 
 # --- Seite im Questbuch -----------------------------------------------------------------------------
-function New-Kachel($l, [bool]$gegessen, [bool]$offen) {
-    $s = New-Object Windows.Controls.StackPanel; $s.Orientation = 'Horizontal'
-    $z = New-Text ([string][char]$(if ($gegessen) { 0xE73E } else { 0xE739 })) $(if ($gegessen) { 'Fertig' } elseif ($l.art -eq 'lager') { 'Bonus' } else { 'Akzent' }) 13
-    $z.FontFamily = 'Segoe MDL2 Assets'; $z.VerticalAlignment = 'Center'; $z.Margin = '0,0,9,0'; [void]$s.Children.Add($z)
-    $t = New-Text $l.name $(if ($gegessen) { 'Leise' } else { 'Schrift' }); $t.VerticalAlignment = 'Center'; [void]$s.Children.Add($t)
-    $zusatz = if ($gegessen) { '' } elseif ($l.letzter) { 'letzter Monat' } elseif ($l.neu) { 'neu' }
-    if ($zusatz) { $x = New-Text $zusatz $(if ($l.letzter) { 'Akzent' } else { 'Leise' }) 11.5; $x.VerticalAlignment = 'Center'; $x.Margin = '8,1,0,0'; [void]$s.Children.Add($x) }
-    $k = New-FlachKnopf '' @($l.name, $gegessen) {
-        $name = $this.Tag[0]; $an = -not $this.Tag[1]; $monat = $script:gourmetMonat
+function New-Kachel($l, [bool]$gegessen, [bool]$offen, [int]$punkte) {
+    $k = New-FlachKnopf '' @($l, $gegessen) {
+        $l = $this.Tag[0]; $an = -not $this.Tag[1]; $monat = $script:gourmetMonat
         # Nachgetragenes zählt für den gezeigten Monat
         $tag = if ($monat.Month -eq $script:heute.Month -and $monat.Year -eq $script:heute.Year) { $script:heute } else { $monat.AddMonths(1).AddDays(-1) }
-        Invoke-Aktion { Edit-Quests { param($ql, $gl, $kl, $el) Set-Gegessen $el $name $an $tag } }
+        $vorher = @(Get-Gegessen); $altMonat = Get-MonatStand $monat
+        Invoke-Aktion { Edit-Quests { param($ql, $gl, $kl, $el) Set-Gegessen $el $l.name $an $tag (Get-Punkte $l $el) } }
+        $text = Get-Belohnungstext $vorher @(Get-Gegessen) $altMonat (Get-MonatStand $monat)
+        if ($text) { Show-Meldung "$($l.name): $text" 'Fertig' }
     }
-    $k.Content = $s; $k.Margin = '0,0,8,8'; $k.Padding = '11,7'; $k.IsEnabled = $offen
+    $k.Content = New-Karte $l $gegessen $punkte; $k.Margin = '0,0,10,10'; $k.Padding = '0'; $k.IsEnabled = $offen
+    if ($gegessen) { $k.SetResourceReference([Windows.Controls.Control]::BorderBrushProperty, 'Fertig') } elseif ($l.letzter) { Set-Rahmen $k $true }
     if (-not $offen) { $k.Opacity = 0.6 }
     [Windows.Automation.AutomationProperties]::SetName($k, "$($l.name)$(if ($gegessen) { ', gegessen' })")
     $menue = New-Object Windows.Controls.ContextMenu
@@ -102,7 +100,7 @@ function New-Kachel($l, [bool]$gegessen, [bool]$offen) {
         New-Menuepunkt $menue 'Bearbeiten …' $l.name { Show-Lebensmittel $this.Tag }
         New-Menuepunkt $menue 'Löschen' $l.name { $r = Get-Region; $a = Get-Anpassung $r; $n = $this.Tag; $a.eigene = @($a.eigene | Where-Object { $_.name -ne $n }); Save-Anpassung $r $a; Update-Leiste }
     } else {
-        New-Menuepunkt $menue 'Monate anpassen …' $l.name { Show-Lebensmittel $this.Tag }
+        New-Menuepunkt $menue 'Bild und Monate ändern …' $l.name { Show-Lebensmittel $this.Tag }
         New-Menuepunkt $menue 'Esse ich nicht, ausblenden' $l.name { $r = Get-Region; $a = Get-Anpassung $r; $a.weg = @($a.weg) + $this.Tag; Save-Anpassung $r $a; Update-Leiste }
     }
     $k.ContextMenu = $menue
@@ -119,7 +117,7 @@ function Update-Gourmet {
     $frisch = @($liste | Where-Object art -eq 'frisch'); $fertig = @($frisch | Where-Object { $_.name -in $gegessen }).Count
     $bonus = @($liste | Where-Object { $_.art -eq 'lager' -and $_.name -in $gegessen }).Count
     $jahr = @($alle | Where-Object { $_.tag -like "$($monat.Year)-*" } | ForEach-Object name | Sort-Object -Unique).Count
-    $bu.GBalken.Maximum = [Math]::Max(1, $frisch.Count); $bu.GBalken.Value = $fertig; $bu.GBalken.Visibility = if ($frisch.Count) { 'Visible' } else { 'Collapsed' }
+    Update-Spielstand $frisch $fertig $alle $monat.ToString('yyyy-MM')
     $bu.GStand.Text = $(if ($frisch.Count -and $fertig -eq $frisch.Count) { 'Geschafft! Alles Frische dieses Monats probiert' } elseif (-not $frisch.Count) { 'Hier ist noch nichts Frisches eingetragen' } else { "$fertig von $($frisch.Count) frischen Lebensmitteln gegessen" }) +
         $(if ($bonus) { " · +$bonus Bonus" }) + $(if ($jahr) { " · $jahr verschiedene im Jahr $($monat.Year)" })
     if (-not $bu.GRegion.IsKeyboardFocused) { $bu.GRegion.Text = $region }
@@ -144,13 +142,14 @@ function Update-Gourmet {
             if (-not $inGruppe.Count) { continue }
             $t = New-Text $g 'Leise' 12.5; $t.Margin = '0,2,0,5'; [void]$feld.Add($t)
             $w = New-Object Windows.Controls.WrapPanel; $w.Margin = '0,0,0,6'
-            foreach ($l in $inGruppe) { [void]$w.Children.Add((New-Kachel $l ($l.name -in $gegessen) ($monat -le $dieser))) }
+            foreach ($l in $inGruppe) { [void]$w.Children.Add((New-Kachel $l ($l.name -in $gegessen) ($monat -le $dieser) (Get-Punkte $l $alle))) }
             [void]$feld.Add($w)
         }
     }
     # Gegessenes, das nicht (mehr) in der Liste steht, bleibt sichtbar
     $rest = @($gegessen | Where-Object { $_ -notin @($liste | ForEach-Object name) })
     if ($rest) { $t = New-Text "Außerdem gegessen: $($rest -join ', ')" 'Leise' 12.5; $t.Margin = '0,4,0,8'; [void]$feld.Add($t) }
+    if ($kalender.lebensmittel.Count) { [void]$feld.Add((New-Sammlung $kalender $alle $monat.Year)) }
     $naechster = $monat.AddMonths(1)
     $kommt = @(Get-Saison $kalender $naechster.Month | Where-Object neu | ForEach-Object name | Sort-Object)
     if ($kommt) { $t = New-Text "Frisch dazu im $($naechster.ToString('MMMM', $script:De)): $($kommt -join ', ')" 'Leise'; $t.Margin = '0,8,0,8'; [void]$feld.Add($t) }
@@ -194,7 +193,15 @@ function Add-GourmetZeile($ziel) {
     $offen = @($liste | Where-Object { $_.name -notin $gegessen } | Sort-Object @{ e = { -not $_.letzter } }, @{ e = { -not $_.neu } }, name)
     $u = New-Text 'Gourmet-Event' 'Leise' 12.5; $u.FontWeight = 'SemiBold'; $u.Margin = '6,12,0,2'; [void]$ziel.Children.Add($u)
     $s = New-Object Windows.Controls.StackPanel
-    [void]$s.Children.Add((New-Text $(if ($liste) { "$($script:heute.ToString('MMMM', $script:De)): $($liste.Count - $offen.Count) von $($liste.Count) gegessen" } else { 'Region einrichten' }) 'Schrift'))
+    $stufe = Get-Stufe (Get-Punktestand @(Get-Gegessen))
+    [void]$s.Children.Add((New-Text $(if ($liste) { "$($script:heute.ToString('MMMM', $script:De)): $($liste.Count - $offen.Count) von $($liste.Count) · Stufe $($stufe.nr)" } else { 'Region einrichten' }) 'Schrift'))
+    if ($liste) {
+        $p = New-Object Windows.Controls.ProgressBar; $p.SetResourceReference([Windows.FrameworkElement]::StyleProperty, 'Balken'); $p.Height = 6; $p.Margin = '0,5,0,6'; $p.Maximum = $liste.Count; $p.Value = $liste.Count - $offen.Count
+        [Windows.Automation.AutomationProperties]::SetName($p, 'Fortschritt im Gourmet-Event'); [void]$s.Children.Add($p)
+        $w = New-Object Windows.Controls.StackPanel; $w.Orientation = 'Horizontal'; $w.Margin = '0,0,0,4'
+        foreach ($l in @($offen | Select-Object -First 6)) { $b = New-Bildfeld (Get-Bild $l.bild $l.name $l.gruppe) 42; $b.Margin = '0,0,6,0'; [void]$w.Children.Add($b) }
+        [void]$s.Children.Add($w)
+    }
     $unten = if ($offen) { 'Jetzt frisch: ' + (($offen | Select-Object -First 3 | ForEach-Object name) -join ', ') + $(if ($offen.Count -gt 3) { ' …' }) } elseif ($liste) { 'Alles Frische probiert' } else { "Für $($kalender.region) fehlt noch der Kalender" }
     [void]$s.Children.Add((New-Text $unten 'Leise' 12.5))
     $k = New-Object Windows.Controls.Button; $k.Style = $fenster.FindResource('QuestText'); $k.Content = $s
@@ -204,7 +211,7 @@ function Add-GourmetZeile($ziel) {
 }
 
 # --- Kalender für andere Regionen von der KI --------------------------------------------------------
-$script:KalenderSchema = '{"type":"object","properties":{"bekannt":{"type":"boolean"},"lebensmittel":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string"},"gruppe":{"type":"string","enum":["Gemüse","Salate","Obst","Kräuter","Weiteres"]},"frisch":{"type":"array","items":{"type":"integer"}},"lager":{"type":"array","items":{"type":"integer"}}},"required":["name","gruppe","frisch","lager"]}}},"required":["bekannt","lebensmittel"]}'
+$script:KalenderSchema = '{"type":"object","properties":{"bekannt":{"type":"boolean"},"lebensmittel":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string"},"gruppe":{"type":"string","enum":["Gemüse","Salate","Obst","Kräuter","Weiteres"]},"frisch":{"type":"array","items":{"type":"integer"}},"lager":{"type":"array","items":{"type":"integer"}},"bild":{"type":"string","enum":["",BILDER]}},"required":["name","gruppe","frisch","lager"]}}},"required":["bekannt","lebensmittel"]}'
 function ConvertTo-Kalender([string]$region, $antwort) {
     if (-not $antwort.bekannt) { throw "Die Region »$region« ist nicht bekannt. Versuch es mit einem Land oder einer größeren Region." }
     $namen = @{}
@@ -212,7 +219,7 @@ function ConvertTo-Kalender([string]$region, $antwort) {
         $name = ([string]$l.name).Trim(); $frisch = @(ConvertFrom-Monate $l.frisch); $lager = @(ConvertFrom-Monate $l.lager | Where-Object { $_ -notin $frisch })
         if (-not $name -or $name.Length -gt 40 -or $namen[$name] -or -not ($frisch.Count + $lager.Count)) { continue }
         $namen[$name] = $true
-        [pscustomobject]@{ name = $name; gruppe = $(if ($l.gruppe -in $script:Gruppen) { $l.gruppe } else { 'Weiteres' }); frisch = $frisch -join ','; lager = $lager -join ',' }
+        [pscustomobject]@{ name = $name; gruppe = $(if ($l.gruppe -in $script:Gruppen) { $l.gruppe } else { 'Weiteres' }); frisch = $frisch -join ','; lager = $lager -join ','; bild = $(if ($l.bild -in $script:Motive) { [string]$l.bild } else { '' }) }
     })
     if ($gut.Count -lt 10) { throw 'Der Kalender kam unvollständig zurück. Bitte nochmal versuchen.' }
     [pscustomobject]@{ region = $region; quelle = ''; ki = $true; lebensmittel = $gut }
@@ -220,7 +227,7 @@ function ConvertTo-Kalender([string]$region, $antwort) {
 function Start-Kalender([string]$region) {
     if ($script:kalenderLauf) { return }
     try {
-        $lauf = Start-KiLauf (Join-Path $script:SaisonOrdner 'kalender.txt') $script:KalenderSchema "REGION: $region"
+        $lauf = Start-KiLauf (Join-Path $script:SaisonOrdner 'kalender.txt') $script:KalenderSchema.Replace('BILDER', (($script:Motive | ForEach-Object { "`"$_`"" }) -join ',')) "REGION: $region"
         $script:kalenderLauf = $lauf + @{ region = $region; ende = (Get-Date).AddMinutes(5) }
         $kalenderuhr.Start(); Show-Meldung ''
     } catch { Show-Meldung "Kalender nicht erstellt: $($_.Exception.Message)" }
@@ -259,8 +266,19 @@ $script:LebensmittelXaml = @'
   <Border Background="{DynamicResource HinterFest}" BorderBrush="{DynamicResource Akzent}" BorderThickness="1" CornerRadius="8">
     <StackPanel Margin="22,18,22,20">
       <TextBlock x:Name="Titel" FontFamily="{DynamicResource Zier}" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource Akzent}"/>
-      <TextBlock Text="Name" FontSize="12.5" Foreground="{DynamicResource Leise}" Margin="0,14,0,4"/>
-      <TextBox x:Name="Name" MaxLength="40" AutomationProperties.Name="Name des Lebensmittels"/>
+      <DockPanel Margin="0,14,0,0">
+        <Border x:Name="Bild" DockPanel.Dock="Left" Width="92" Height="92" CornerRadius="5" Margin="0,0,14,0"/>
+        <StackPanel>
+          <TextBlock Text="Name" FontSize="12.5" Foreground="{DynamicResource Leise}" Margin="0,0,0,4"/>
+          <TextBox x:Name="Name" MaxLength="40" AutomationProperties.Name="Name des Lebensmittels"/>
+          <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+            <Button x:Name="BildWahl" Style="{StaticResource Flach}" Content="Bild wählen"/>
+            <Button x:Name="BildEigen" Style="{StaticResource Flach}" Content="Eigenes Bild …"/>
+            <Button x:Name="BildAuto" Style="{StaticResource Flach}" Content="Zurücksetzen" Margin="0" AutomationProperties.Name="Bild zurücksetzen"/>
+          </StackPanel>
+        </StackPanel>
+      </DockPanel>
+      <ScrollViewer x:Name="BildFeld" Height="190" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" Margin="0,10,0,0"><WrapPanel x:Name="BildListe"/></ScrollViewer>
       <TextBlock Text="Gruppe" FontSize="12.5" Foreground="{DynamicResource Leise}" Margin="0,14,0,4"/>
       <WrapPanel x:Name="Gruppe"/>
       <TextBlock Text="Monate: einmal klicken heißt frisch, zweimal aus dem Lager" FontSize="12.5" Foreground="{DynamicResource Leise}" Margin="0,10,0,4"/>
@@ -290,8 +308,28 @@ function Save-Lebensmittel {
     # Ein umbenannter Eintrag aus dem Kalender soll nicht zusätzlich unter dem alten Namen stehen bleiben.
     if ($ld.alt -and $name -ne $ld.alt -and -not ($a.eigene | Where-Object { $_.name -eq $ld.alt })) { $a.weg = @($a.weg) + $ld.alt }
     $a.weg = @($a.weg | Where-Object { $_ -ne $name })
-    $a.eigene = @($a.eigene | Where-Object { $_.name -notin $name, $ld.alt }) + [pscustomobject]@{ name = $name; gruppe = $ld.gruppe; frisch = $frisch -join ','; lager = $lager -join ',' }
+    $a.eigene = @($a.eigene | Where-Object { $_.name -notin $name, $ld.alt }) + [pscustomobject]@{ name = $name; gruppe = $ld.gruppe; frisch = $frisch -join ','; lager = $lager -join ','; bild = $ld.bild }
     Save-Anpassung $ld.region $a
+}
+# Ohne eigene Wahl richtet sich das Bild nach Name und Gruppe.
+function Update-Dialogbild {
+    $p = New-Object Windows.Media.ImageBrush (Get-Bild $ld.bild $ld.Name.Text $ld.gruppe); $ld.Bildrahmen.Background = $p
+    $ld.BildAuto.Visibility = if ($ld.bild) { 'Visible' } else { 'Collapsed' }
+}
+function Show-Bildauswahl {
+    if ($ld.BildFeld.Visibility -eq 'Visible') { $ld.BildFeld.Visibility = 'Collapsed'; return }
+    if (-not $ld.BildListe.Children.Count) {
+        foreach ($b in $script:Bildnamen) {
+            $k = New-FlachKnopf '' $b { $ld.bild = $this.Tag; $ld.BildFeld.Visibility = 'Collapsed'; Update-Dialogbild }
+            $k.Content = New-Bildfeld (Get-Bild $b '' '') 58; $k.Padding = '0'; $k.Margin = '0,0,5,5'; [Windows.Automation.AutomationProperties]::SetName($k, "Bild $b"); [void]$ld.BildListe.Children.Add($k)
+        }
+    }
+    $ld.BildFeld.Visibility = 'Visible'
+}
+function Select-EigenesBild {
+    $d = New-Object Microsoft.Win32.OpenFileDialog; $d.Filter = 'Bilder|*.jpg;*.jpeg;*.png;*.bmp;*.gif;*.tif;*.tiff'
+    if (-not $d.ShowDialog($ld.fenster)) { return }
+    try { $ld.bild = Import-Bild $d.FileName; Update-Dialogbild } catch { $ld.Fehler.Text = $_.Exception.Message }
 }
 function Show-Lebensmittel([string]$name) {
     $stile = [regex]::Match($script:BuchXaml, '(?s)<Window\.Resources>.*?(?=</Window\.Resources>)').Value
@@ -299,18 +337,24 @@ function Show-Lebensmittel([string]$name) {
     $dialog.Resources.MergedDictionaries.Add($script:farben)
     $region = Get-Region; $l = (Get-Kalender $region).lebensmittel | Where-Object { $name -and $_.name -eq $name } | Select-Object -First 1
     $script:ld = @{ fenster = $dialog; region = $region; alt = $name; gruppe = $(if ($l) { $l.gruppe } else { 'Gemüse' }); monate = @{} }
-    foreach ($n in 'Titel', 'Name', 'Fehler') { $script:ld[$n] = $dialog.FindName($n) }
+    foreach ($n in 'Titel', 'Name', 'Fehler', 'BildAuto', 'BildFeld', 'BildListe') { $script:ld[$n] = $dialog.FindName($n) }
     $ld.GruppenFeld = $dialog.FindName('Gruppe')
+    $ld.bild = [string]$l.bild; $ld.Bildrahmen = $dialog.FindName('Bild')
     $ld.Titel.Text = if ($l) { $l.name } else { 'Eigenes Lebensmittel' }; $ld.Name.Text = $name
     foreach ($m in 1..12) { $ld.monate[$m] = if ($m -in $l.frisch) { 1 } elseif ($m -in $l.lager) { 2 } else { 0 } }
     foreach ($g in $script:Gruppen) {
-        $k = New-FlachKnopf $g $g { $ld.gruppe = $this.Tag; foreach ($x in $ld.GruppenFeld.Children) { Set-Rahmen $x ($x.Tag -eq $ld.gruppe) } }
+        $k = New-FlachKnopf $g $g { $ld.gruppe = $this.Tag; foreach ($x in $ld.GruppenFeld.Children) { Set-Rahmen $x ($x.Tag -eq $ld.gruppe) }; Update-Dialogbild }
         Set-Rahmen $k ($g -eq $ld.gruppe); $k.Margin = '0,0,6,6'; [void]$ld.GruppenFeld.Children.Add($k)
     }
     foreach ($m in 1..12) {
         $k = New-FlachKnopf '' $m { $ld.monate[[int]$this.Tag] = ($ld.monate[[int]$this.Tag] + 1) % 3; $ld.Fehler.Text = ''; Update-Monatsknopf $this }
         $k.Margin = '0,0,6,6'; $k.Padding = '4,6'; Update-Monatsknopf $k; [void]$dialog.FindName('Monate').Children.Add($k)
     }
+    Update-Dialogbild
+    $ld.Name.Add_TextChanged({ Update-Dialogbild })
+    $dialog.FindName('BildWahl').Add_Click({ Show-Bildauswahl })
+    $dialog.FindName('BildEigen').Add_Click({ Select-EigenesBild })
+    $ld.BildAuto.Add_Click({ $ld.bild = ''; Update-Dialogbild })
     $dialog.FindName('Speichern').Add_Click({ try { Save-Lebensmittel } catch { $ld.Fehler.Text = $_.Exception.Message; return }; $ld.fenster.Close(); Update-Leiste })
     $dialog.Add_MouseLeftButtonDown({ $ld.fenster.DragMove() })
     $dialog.Add_ContentRendered({ [void]$ld.Name.Focus() })

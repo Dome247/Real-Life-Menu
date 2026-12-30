@@ -26,6 +26,15 @@ $script:farben = [Windows.Markup.XamlReader]::Parse(@"
       </ControlTemplate>
     </Setter.Value></Setter>
   </Style>
+  <Style x:Key="Balken" TargetType="ProgressBar">
+    <Setter Property="Background" Value="{DynamicResource Rand}"/><Setter Property="Foreground" Value="{DynamicResource Fertig}"/>
+    <Setter Property="Template"><Setter.Value>
+      <ControlTemplate TargetType="ProgressBar">
+        <Grid><Border x:Name="PART_Track" Background="{TemplateBinding Background}" CornerRadius="3"/>
+          <Border x:Name="PART_Indicator" Background="{TemplateBinding Foreground}" CornerRadius="3" HorizontalAlignment="Left"/></Grid>
+      </ControlTemplate>
+    </Setter.Value></Setter>
+  </Style>
 </ResourceDictionary>
 "@)
 
