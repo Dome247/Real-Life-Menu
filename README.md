@@ -7,7 +7,7 @@ zum Abhaken, mit Spracheingabe. Läuft mit dem in Windows enthaltenen PowerShell
 
 - Heutige Termine nach Uhrzeit, Aufgaben, Bonusquests und ein Ausblick auf die nächsten Tage
 - Aufgaben bleiben stehen, bis sie abgehakt sind. Termine gelten nur an ihrem Tag
-- Sprachsteuerung: Mikrofon anklicken und frei sprechen. Eine KI (Claude, ChatGPT oder DeepSeek) versteht den Befehl und die Leiste führt ihn aus:
+- Sprachsteuerung: Mikrofon anklicken und frei sprechen. Mikrofon wieder ausschalten schickt den Befehl ab. Eine KI (Claude, ChatGPT oder DeepSeek) versteht den Befehl und die Leiste führt ihn aus:
   „Trag am 18. Januar um 15 Uhr Friseur ein“, „Schreib ins Glossar unter Lisa, dass sie Tee mag“, „Lösch die Quest mit dem Keller“,
   „Führ mich zum Zahnarzt“, „Was steht morgen an?“. Jede Änderung lässt sich zurücknehmen.
 - Questbuch im Stil von Rollenspielen: aktive, geplante und wiederkehrende Quests, dazu ein Notizbuch für ruhende
@@ -88,6 +88,7 @@ Die Bilder der Lebensmittel und die Quest-Symbole wurden mit ChatGPT erstellt.
 | `Gourmet.ps1`, `saison\` | Gourmet-Event, Saisonkalender, Bilder und die Regeln zum Erstellen neuer Kalender |
 | `Gourmetspiel.ps1` | Bilder, Punkte, Stufen und Medaillen im Gourmet-Event |
 | `Sprachbefehl.ps1`, `sprachbefehl.txt` | Befehle verstehen und ausführen |
+| `Diktat.ps1` | Windows-Diktat starten und merken, wann es endet |
 | `Ki.ps1` | Anbieterwahl, Schlüssel und alle Anfragen an die KI |
 | `Questbild.ps1`, `symbole\` | Symbole der Quests, Bilder im Kalender und Logos über ChatGPT |
 | `Karte.ps1` | Minimap, Ortssuche und Routen |

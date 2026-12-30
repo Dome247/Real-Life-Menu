@@ -14,6 +14,7 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
 . (Join-Path $PSScriptRoot 'Ki.ps1')
 . (Join-Path $PSScriptRoot 'Questbild.ps1')
 . (Join-Path $PSScriptRoot 'Sprachbefehl.ps1')
+. (Join-Path $PSScriptRoot 'Diktat.ps1')
 
 # Nur eine Leiste gleichzeitig: ein zweiter Start holt die laufende nach vorn.
 $neuErstellt = $false
@@ -422,34 +423,7 @@ function Submit-Eingabe {
     $ui.Eingabe.Text = ''
     Start-Befehl $befehl
 }
-# Spracheingabe: öffnet das Windows-Diktat (Win+H) im Eingabefeld. Nach 4 Sekunden Sprechpause geht der Befehl an die KI.
-$script:hoert = $false
-$script:letzteEingabe = Get-Date
-function Set-Mikro([bool]$an) {
-    $script:hoert = $an; $script:letzteEingabe = Get-Date
-    Set-Farbe $ui.Mikro $(if ($an) { 'Fehler' } else { 'Akzent' })
-    $ui.Hinweis.Text = if ($an) { 'Ich höre zu …' } else { 'Sag oder schreib, was ich tun soll' }
-    if ($an) { $sprechuhr.Start() } else { $sprechuhr.Stop() }
-}
-function Send-WinH {
-    if ($env:QUEST_DATEI) { return }   # im Test kein Mikrofon einschalten
-    if (-not ('Questleiste.Tasten' -as [type])) {
-        Add-Type -Namespace Questleiste -Name Tasten -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);'
-    }
-    foreach ($taste in @(0x5B, 0), @(0x48, 0), @(0x48, 2), @(0x5B, 2)) { [Questleiste.Tasten]::keybd_event($taste[0], 0, $taste[1], [UIntPtr]::Zero) }
-}
-$sprechuhr = New-Object Windows.Threading.DispatcherTimer
-$sprechuhr.Interval = [timespan]::FromMilliseconds(500)
-$sprechuhr.Add_Tick({
-    $pause = ((Get-Date) - $script:letzteEingabe).TotalSeconds
-    if ($ui.Eingabe.Text -match '\w') { if ($pause -ge 4) { $script:letzteEingabe = Get-Date; Submit-Eingabe } }
-    elseif ($pause -ge 20) { Set-Mikro $false }
-})
-function Switch-Mikro {
-    [void]$fenster.Activate(); [void]$ui.Eingabe.Focus()
-    try { Send-WinH; Set-Mikro (-not $script:hoert) } catch { Show-Meldung "Diktat ließ sich nicht öffnen: $($_.Exception.Message)" }
-}
-$ui.Mikro.Add_Click({ Switch-Mikro })
+Register-Diktat
 $ui.Eingabe.Add_TextChanged({
     $script:letzteEingabe = Get-Date
     $ui.Hinweis.Visibility = if ($ui.Eingabe.Text) { 'Collapsed' } else { 'Visible' }
@@ -471,7 +445,7 @@ Set-Pin ([bool]$s.vorn)
 
 $fenster.Add_Closing({
     if ($script:buch) { $script:buch.Close() }
-    Stop-Befehl; Stop-Pruefung; Stop-Kalender; Stop-Zeichnung; $kartenuhr.Stop()
+    Stop-Befehl; Stop-Pruefung; Stop-Kalender; Stop-Zeichnung; $sprechuhr.Stop(); $kartenuhr.Stop()
     $script:einst.links = $fenster.Left; $script:einst.oben = $fenster.Top
     Save-Einstellungen
 })
