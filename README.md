@@ -7,7 +7,7 @@ zum Abhaken, mit Spracheingabe. Läuft mit dem in Windows enthaltenen PowerShell
 
 - Heutige Termine nach Uhrzeit, Aufgaben, Bonusquests und ein Ausblick auf die nächsten Tage
 - Nicht Erledigtes wandert automatisch auf den nächsten Tag
-- Sprachsteuerung: Mikrofon anklicken und frei sprechen. Claude versteht den Befehl und die Leiste führt ihn aus:
+- Sprachsteuerung: Mikrofon anklicken und frei sprechen. Eine KI (Claude, ChatGPT oder DeepSeek) versteht den Befehl und die Leiste führt ihn aus:
   „Trag am 18. Januar um 15 Uhr Friseur ein“, „Schreib ins Glossar unter Lisa, dass sie Tee mag“, „Lösch die Quest mit dem Keller“,
   „Führ mich zum Zahnarzt“, „Was steht morgen an?“. Jede Änderung lässt sich zurücknehmen.
 - Questbuch im Stil von Rollenspielen: aktive, geplante und wiederkehrende Quests, dazu ein Notizbuch für ruhende
@@ -19,7 +19,7 @@ zum Abhaken, mit Spracheingabe. Läuft mit dem in Windows enthaltenen PowerShell
 - Glossar für Personen, Orte und Dinge. Einträge mit Adresse wie „Zuhause“ erscheinen auf der Minimap und gelten in Quests als Ort.
   Quests und Einträge verlinken aufeinander.
 - Gourmet-Event: jeden Monat regionale Lebensmittel der Saison zum Probieren und Abhaken. Die Region richtet sich nach dem Startort
-  oder wird im Fenster gewählt. Für Deutschland liegt ein Kalender bei, für andere Regionen stellt Claude auf Knopfdruck einen zusammen.
+  oder wird im Fenster gewählt. Für Deutschland liegt ein Kalender bei, für andere Regionen stellt die KI auf Knopfdruck einen zusammen.
   Eigene Lebensmittel lassen sich ergänzen, ungeliebte ausblenden.
 - Monatskalender: Tag anklicken, Quests ansehen, abhaken und eintragen
 - Wetter am Startort: Temperatur, Luftfeuchte, Wind und passende Kleidung. Hinweise erscheinen, wenn sie zählen: Regen oder
@@ -39,17 +39,26 @@ powershell -ExecutionPolicy Bypass -File .\Einrichten.ps1
 
 Das legt eine Verknüpfung auf dem Desktop an. Mit `-Autostart` startet die Leiste zusätzlich bei jeder Anmeldung.
 
-Für die Sprachsteuerung braucht es [Claude Code](https://claude.com/claude-code) mit angemeldetem Konto und die Online-Spracherkennung
-von Windows. Ohne Claude trägt die Leiste nur einfache Sätze wie „morgen 14:30 Zahnarzt“ ein.
+Für die Sprachsteuerung braucht es die Online-Spracherkennung von Windows und eine KI. Den Anbieter wählt man in den Optionen:
+
+| Anbieter | Was es braucht |
+|---|---|
+| Claude | [Claude Code](https://claude.com/claude-code) mit angemeldetem Konto oder einen eigenen API-Schlüssel |
+| ChatGPT | eigenen API-Schlüssel von OpenAI mit Guthaben, ein ChatGPT-Abo reicht nicht |
+| DeepSeek | eigenen API-Schlüssel von DeepSeek mit Guthaben |
+
+Ohne KI trägt die Leiste nur einfache Sätze wie „morgen 14:30 Zahnarzt“ ein.
 
 ## Datenschutz
 
 - Gesprochenes wandelt Microsoft in Text um.
-- Befehle gehen zusammen mit Quests und Glossar (ohne hinterlegte Adressen) an Claude und verbrauchen das Kontingent des eigenen Kontos.
+- Befehle gehen zusammen mit Quests und Glossar (ohne hinterlegte Adressen) an den gewählten KI-Anbieter und laufen über das eigene Konto dort.
+  DeepSeek speichert Daten laut seiner Datenschutzerklärung in China.
+- API-Schlüssel liegen verschlüsselt (Windows-Datenschutz-API) in `Questleiste-Daten\schluessel.json`. Nur dasselbe Windows-Konto kann sie lesen.
 - Startort, Orte der Quests und Adressen aus dem Glossar gehen für Karte, Ortssuche und Routen an Dienste von OpenStreetMap, aber nie Titel oder Notizen.
   Ohne Startort bleiben Minimap und Wetter aus und fragen nichts ab.
-- Für einen neuen Saisonkalender geht nur der Name der Region an Claude, und nur nach Klick auf „Kalender erstellen“.
-- Fürs Wetter geht der auf etwa einen Kilometer gerundete Startort an Open-Meteo und Bright Sky. Bei Sprachbefehlen bekommt Claude
+- Für einen neuen Saisonkalender geht nur der Name der Region an den KI-Anbieter, und nur nach Klick auf „Kalender erstellen“.
+- Fürs Wetter geht der auf etwa einen Kilometer gerundete Startort an Open-Meteo und Bright Sky. Bei Sprachbefehlen bekommt die KI
   auch die Wetterwerte, aber nicht den Startort.
 
 Wetterdaten von [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0, kostenlos für nicht kommerzielle Nutzung), Warnungen vom
@@ -73,7 +82,8 @@ Monate im Saisonkalender für Deutschland nach dem [Saisonkalender der Verbrauch
 | `Wiederholung.ps1` | Fenster für eigene Abstände |
 | `Kategorien.ps1` | Fenster für Kategorien und ihre Felder in Quests |
 | `Gourmet.ps1`, `saison\` | Gourmet-Event, Saisonkalender und die Regeln zum Erstellen neuer Kalender |
-| `Sprachbefehl.ps1`, `sprachbefehl.txt` | Befehle mit Claude verstehen und ausführen |
+| `Sprachbefehl.ps1`, `sprachbefehl.txt` | Befehle verstehen und ausführen |
+| `Ki.ps1` | Anbieterwahl, Schlüssel und alle Anfragen an die KI |
 | `Karte.ps1` | Minimap, Ortssuche und Routen |
 | `Wetter.ps1` | Wetterwerte, Kleidung und Hinweise |
 | `Design.ps1` | Farben, Designs, Muster und Einstellungen |

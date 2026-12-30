@@ -124,14 +124,14 @@ function Update-Gourmet {
         $(if ($bonus) { " · +$bonus Bonus" }) + $(if ($jahr) { " · $jahr verschiedene im Jahr $($monat.Year)" })
     if (-not $bu.GRegion.IsKeyboardFocused) { $bu.GRegion.Text = $region }
     $bu.GRegionInfo.Text = $(if ($script:einst.gourmetRegion) { 'Von dir festgelegt' } else { 'Richtet sich nach deinem Startort' }) +
-        $(if ($kalender.ki) { ' · Kalender von Claude erstellt, kann Fehler enthalten' } elseif ($kalender.quelle) { " · Quelle: $($kalender.quelle)" })
+        $(if ($kalender.ki) { ' · Kalender von einer KI erstellt, kann Fehler enthalten' } elseif ($kalender.quelle) { " · Quelle: $($kalender.quelle)" })
     $bu.GLeiste.Content = if ($script:einst.gourmet) { 'In der Leiste ausblenden' } else { 'In der Leiste anzeigen' }
     $bu.GNeuErstellen.Visibility = if ($kalender.ki -and -not $script:kalenderLauf) { 'Visible' } else { 'Collapsed' }
 
     $feld = $bu.GInhalt.Children; $feld.Clear()
-    if ($script:kalenderLauf) { $t = New-Text "Claude stellt gerade den Kalender für »$($script:kalenderLauf.region)« zusammen. Das dauert meist unter einer Minute, du kannst solange weitermachen." 'Akzent'; $t.Margin = '0,0,0,16'; [void]$feld.Add($t) }
+    if ($script:kalenderLauf) { $t = New-Text "$($script:kalenderLauf.name) stellt gerade den Kalender für »$($script:kalenderLauf.region)« zusammen. Das dauert meist unter einer Minute, du kannst solange weitermachen." 'Akzent'; $t.Margin = '0,0,0,16'; [void]$feld.Add($t) }
     elseif (-not $kalender.vorhanden) {
-        $t = New-Text "Für »$region« gibt es noch keinen Kalender. Claude kann ihn zusammenstellen: Was wird dort angebaut, und wann ist es reif? Dafür geht nur der Name der Region an Claude. Du kannst auch einfach eigene Lebensmittel eintragen." 'Schrift'; $t.Margin = '0,0,0,10'; [void]$feld.Add($t)
+        $t = New-Text "Für »$region« gibt es noch keinen Kalender. $(Get-KiName) kann ihn zusammenstellen: Was wird dort angebaut, und wann ist es reif? Dafür geht nur der Name der Region dorthin. Du kannst auch einfach eigene Lebensmittel eintragen." 'Schrift'; $t.Margin = '0,0,0,10'; [void]$feld.Add($t)
         $k = New-FlachKnopf 'Kalender erstellen' $region { Start-Kalender $this.Tag }; $k.HorizontalAlignment = 'Left'; $k.Margin = '0,0,0,16'; [void]$feld.Add($k)
     }
     foreach ($art in 'frisch', 'lager') {
@@ -206,7 +206,7 @@ function Add-GourmetZeile($ziel) {
 # --- Kalender für andere Regionen von der KI --------------------------------------------------------
 $script:KalenderSchema = '{"type":"object","properties":{"bekannt":{"type":"boolean"},"lebensmittel":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string"},"gruppe":{"type":"string","enum":["Gemüse","Salate","Obst","Kräuter","Weiteres"]},"frisch":{"type":"array","items":{"type":"integer"}},"lager":{"type":"array","items":{"type":"integer"}}},"required":["name","gruppe","frisch","lager"]}}},"required":["bekannt","lebensmittel"]}'
 function ConvertTo-Kalender([string]$region, $antwort) {
-    if (-not $antwort.bekannt) { throw "Die Region »$region« kennt Claude nicht. Versuch es mit einem Land oder einer größeren Region." }
+    if (-not $antwort.bekannt) { throw "Die Region »$region« ist nicht bekannt. Versuch es mit einem Land oder einer größeren Region." }
     $namen = @{}
     $gut = @(foreach ($l in $antwort.lebensmittel) {
         $name = ([string]$l.name).Trim(); $frisch = @(ConvertFrom-Monate $l.frisch); $lager = @(ConvertFrom-Monate $l.lager | Where-Object { $_ -notin $frisch })
@@ -236,9 +236,9 @@ $kalenderuhr.Add_Tick({
     $lauf = $script:kalenderLauf
     if (-not $lauf) { $kalenderuhr.Stop(); return }
     $fehler = ''; $k = $null
-    if ($lauf.prozess.HasExited -and $lauf.aus.IsCompleted) {
+    if (Test-KiFertig $lauf) {
         try {
-            $k = ConvertTo-Kalender $lauf.region (Read-KiAntwort $lauf.aus.Result)
+            $k = ConvertTo-Kalender $lauf.region (Read-KiAntwort $lauf)
             [void][IO.Directory]::CreateDirectory($script:EigenerSaisonOrdner)
             [IO.File]::WriteAllText((Join-Path $script:EigenerSaisonOrdner (Get-RegionDatei $lauf.region)), (ConvertTo-Json $k -Depth 5), $script:Utf8)
         } catch { $k = $null; $fehler = Get-ErsteZeile $_.Exception.Message }

@@ -1,6 +1,7 @@
 # Persönliche Daten liegen in ~\Questleiste-Daten. Falls sie doch hier landen, bleiben sie draußen.
 quests.json*
 einstellungen.json
+schluessel.json
 
 # Zwischenspeicher der Minimap (enthält eigene Orte)
 karte/

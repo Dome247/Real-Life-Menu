@@ -38,9 +38,10 @@ Persönliche Daten liegen in `~\Questleiste-Daten`, nie im Repo. Keine echten Qu
 ## Verhalten
 
 Die App soll veröffentlicht werden: Nichts auf einen Nutzer, Ort oder ein Land festlegen. Was sich unterscheiden kann, wird im Fenster eingestellt.
-Anfragen an die KI laufen alle über `Start-KiLauf` in `Sprachbefehl.ps1`.
+Anfragen an die KI laufen alle über `Start-KiLauf` in `Ki.ps1`. Es gibt drei Anbieter (Claude, ChatGPT, DeepSeek), Neues muss mit allen gehen.
+Texte im Fenster nennen den gewählten Anbieter (`Get-KiName`). Schlüssel nie anzeigen, protokollieren oder ins Repo legen.
 
-Gesprochene Befehle deutet `claude -p` ohne Werkzeuge nach `sprachbefehl.txt`; ausgeführt werden sie in `Sprachbefehl.ps1`.
+Gesprochene Befehle deutet die gewählte KI ohne Werkzeuge nach `sprachbefehl.txt`; ausgeführt werden sie in `Sprachbefehl.ps1`.
 Neue Aktionen müssen in beiden Dateien und im JSON-Schema stehen.
 
 Wetterregeln stehen in `Wetter.ps1`: Schwellen für heute in `Get-TagesHinweise`, für die nächsten Tage in `Get-AusblickHinweise`.

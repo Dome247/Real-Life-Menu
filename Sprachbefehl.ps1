@@ -1,5 +1,5 @@
-﻿# Versteht gesprochene und getippte Befehle mit Claude (über das installierte Claude Code und dessen Anmeldung).
-# Claude bekommt keine Werkzeuge und liefert nur eine Liste von Aktionen. Ausgeführt werden sie hier.
+﻿# Versteht gesprochene und getippte Befehle mit der gewählten KI, siehe Ki.ps1.
+# Sie bekommt keine Werkzeuge und liefert nur eine Liste von Aktionen. Ausgeführt werden sie hier.
 
 $script:befehlLauf = $null
 $script:befehlSchlange = New-Object System.Collections.Queue
@@ -7,38 +7,6 @@ $script:letzterBefehl = ''
 $script:rueck = $null          # Stand vor dem letzten Befehl
 
 $script:BefehlSchema = '{"type":"object","properties":{"aktionen":{"type":"array","items":{"type":"object","properties":{"art":{"type":"string","enum":["quest_neu","quest_aendern","quest_fertig","quest_offen","quest_loeschen","glossar_neu","glossar_aendern","glossar_loeschen","kategorie","gegessen","nicht_gegessen","verfolgen","startort","zeige","design","rueckgaengig"]},"id":{"type":"string"},"titel":{"type":"string"},"datum":{"type":"string"},"zeit":{"type":"string"},"ort":{"type":"string"},"wer":{"type":"string"},"felder":{"type":"array","items":{"type":"object","properties":{"frage":{"type":"string"},"wert":{"type":"string"}},"required":["frage","wert"]}},"frage":{"type":"string"},"text":{"type":"string"},"text_dazu":{"type":"string"},"kategorie":{"type":"string"},"bonus":{"type":"boolean"},"verfolgen":{"type":"boolean"},"wiederholung":{"type":"string","enum":["taeglich","werktags","woechentlich","monatlich","jaehrlich","nachErledigung","-"]},"abstand":{"type":"integer"},"bis":{"type":"string"},"seite":{"type":"string","enum":["quests","kalender","glossar","chronik","gourmet","optionen","leiste"]},"design":{"type":"string","enum":[DESIGNS]},"muster":{"type":"string","enum":[MUSTER]}},"required":["art"]}},"antwort":{"type":"string"}},"required":["aktionen","antwort"]}'
-
-function Get-ClaudePfad {
-    $c = Get-Command claude.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($c) { return $c.Source }
-    foreach ($p in "$HOME\.local\bin\claude.exe", "$env:LOCALAPPDATA\Microsoft\WinGet\Links\claude.exe") { if (Test-Path -LiteralPath $p) { return $p } }
-}
-
-# Startet eine Anfrage an die KI. Alle Anfragen der App laufen hier durch.
-function Start-KiLauf([string]$regelDatei, [string]$schema, [string]$eingabe) {
-    $exe = Get-ClaudePfad
-    if (-not $exe) { throw 'Claude Code ist nicht installiert.' }
-    $psi = New-Object Diagnostics.ProcessStartInfo $exe
-    $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true; $psi.WorkingDirectory = [IO.Path]::GetTempPath()
-    $psi.RedirectStandardInput = $true; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
-    $psi.StandardOutputEncoding = $script:Utf8; $psi.StandardErrorEncoding = $script:Utf8
-    $psi.Arguments = '-p --safe-mode --model sonnet --tools "" --strict-mcp-config --no-session-persistence --output-format json' +
-        " --system-prompt-file `"$regelDatei`" --json-schema `"$($schema.Replace('"', '\"'))`""
-    $bytes = $script:Utf8.GetBytes($eingabe)
-    $p = [Diagnostics.Process]::Start($psi)
-    $lauf = @{ prozess = $p; aus = $p.StandardOutput.ReadToEndAsync(); fehler = $p.StandardError.ReadToEndAsync() }
-    try { $p.StandardInput.BaseStream.Write($bytes, 0, $bytes.Length); $p.StandardInput.Close() } catch { Close-KiLauf $lauf; throw }
-    $lauf
-}
-function Read-KiAntwort([string]$json) {
-    $r = ConvertFrom-Json $json
-    if ($r.is_error) { throw [string]$r.result }
-    if ($r.structured_output) { $r.structured_output } else { ConvertFrom-Json $r.result }
-}
-function Close-KiLauf($lauf) {
-    try { if (-not $lauf.prozess.HasExited) { $lauf.prozess.Kill() } } catch { }
-    $lauf.prozess.Dispose()
-}
 
 function Get-GourmetKontext {
     $saison = @(Get-Saison (Get-Kalender (Get-Region)) $script:heute.Month); $gegessen = @(Get-MonatGegessen @(Get-Gegessen) $script:heute)
@@ -61,7 +29,7 @@ function Get-BefehlsText([string]$befehl) {
         if ($q.notiz) { $e.text = & $kurz $q.notiz }
         [pscustomobject]$e
     })
-    # Adressen besonderer Orte bleiben hier, Claude erfährt nur, dass es sie gibt.
+    # Adressen besonderer Orte bleiben hier, die KI erfährt nur, dass es sie gibt.
     $glossar = @(foreach ($g in @(Get-Glossar)) { [pscustomobject]@{ id = $g.id; titel = $g.titel; kategorie = $g.kategorie; adresse = $(if ($g.ort) { 'hinterlegt' } else { '' }); text = (& $kurz $g.text) } })
     $kl = @(Get-Kategorien)
     $kategorien = @(foreach ($n in (Get-KategorieNamen $glossar $kl)) { [pscustomobject]@{ kategorie = $n; feld = Get-Frage $n $kl } })
@@ -100,11 +68,11 @@ function Stop-Befehl {
     $script:befehlLauf = $null
 }
 
-# Ohne Claude: einfache Einträge versteht die Satzerkennung, echte Befehle werden nicht geraten.
+# Ohne KI: einfache Einträge versteht die Satzerkennung, echte Befehle werden nicht geraten.
 function Use-Notloesung([string]$befehl, [string]$grund) {
     if ($befehl -match '(?i)\b(trag|eintragen|schreib|lösch|entfern|verschieb|änder|zeig|öffne|notier|notizbuch|glossar|mach|hak|setz|verfolg|leg|füg|stell)') {
         if (-not $ui.Eingabe.Text) { $ui.Eingabe.Text = $befehl; Set-Mikro $false }
-        Show-Meldung "Claude ist gerade nicht erreichbar, es wurde nichts geändert. ($grund)"
+        Show-Meldung "Es wurde nichts geändert. $grund"
         return
     }
     $neu = @{ n = @() }
@@ -112,7 +80,7 @@ function Use-Notloesung([string]$befehl, [string]$grund) {
         $neu.n = @(ConvertFrom-Freitext $befehl $script:tag)
         Edit-Quests { param($l) foreach ($x in $neu.n) { $l.Add($x) } }
     }
-    if ($neu.n) { Show-Meldung "Ohne Claude eingetragen: $(($neu.n | ForEach-Object titel) -join ', ')" 'Fertig' }
+    if ($neu.n) { Show-Meldung "Ohne KI eingetragen: $(($neu.n | ForEach-Object titel) -join ', ')" 'Fertig' }
 }
 
 $befehlsuhr = New-Object Windows.Threading.DispatcherTimer
@@ -121,9 +89,9 @@ $befehlsuhr.Add_Tick({
     $lauf = $script:befehlLauf
     if (-not $lauf) { $befehlsuhr.Stop(); return }
     $grund = ''; $antwort = $null
-    if ($lauf.prozess.HasExited -and $lauf.aus.IsCompleted) {
+    if (Test-KiFertig $lauf) {
         try {
-            $antwort = Read-KiAntwort $lauf.aus.Result
+            $antwort = Read-KiAntwort $lauf
             if ($null -eq $antwort.aktionen) { throw 'Unklare Antwort' }
         } catch { $antwort = $null; $grund = Get-ErsteZeile "$($_.Exception.Message)" }
     } elseif ((Get-Date) -gt $lauf.ende) { $grund = 'Zeit abgelaufen' }

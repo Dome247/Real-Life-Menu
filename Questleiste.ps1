@@ -10,6 +10,7 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
 . (Join-Path $PSScriptRoot 'Wiederholung.ps1')
 . (Join-Path $PSScriptRoot 'Kategorien.ps1')
 . (Join-Path $PSScriptRoot 'Gourmet.ps1')
+. (Join-Path $PSScriptRoot 'Ki.ps1')
 . (Join-Path $PSScriptRoot 'Sprachbefehl.ps1')
 
 # Nur eine Leiste gleichzeitig: ein zweiter Start holt die laufende nach vorn.
@@ -414,7 +415,7 @@ function Submit-Eingabe {
     $ui.Eingabe.Text = ''
     Start-Befehl $befehl
 }
-# Spracheingabe: öffnet das Windows-Diktat (Win+H) im Eingabefeld. Nach 4 Sekunden Sprechpause geht der Befehl an Claude.
+# Spracheingabe: öffnet das Windows-Diktat (Win+H) im Eingabefeld. Nach 4 Sekunden Sprechpause geht der Befehl an die KI.
 $script:hoert = $false
 $script:letzteEingabe = Get-Date
 function Set-Mikro([bool]$an) {
@@ -463,7 +464,7 @@ Set-Pin ([bool]$s.vorn)
 
 $fenster.Add_Closing({
     if ($script:buch) { $script:buch.Close() }
-    Stop-Befehl; $kartenuhr.Stop()
+    Stop-Befehl; Stop-Pruefung; Stop-Kalender; $kartenuhr.Stop()
     $script:einst.links = $fenster.Left; $script:einst.oben = $fenster.Top
     Save-Einstellungen
 })

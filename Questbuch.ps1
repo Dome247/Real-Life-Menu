@@ -182,7 +182,7 @@ $script:BuchXaml = @'
                 <TextBlock Text="Region" Foreground="{DynamicResource Leise}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                 <TextBox x:Name="GRegion" Width="180" MaxLength="60" AutomationProperties.Name="Region"/>
                 <Button x:Name="GRegionWahl" Style="{StaticResource Flach}" FontFamily="Segoe MDL2 Assets" FontSize="10" Padding="8" Content="&#xE70D;" Margin="4,0,8,0" AutomationProperties.Name="Region wählen"/>
-                <Button x:Name="GNeuErstellen" Style="{StaticResource Flach}" Content="Neu erstellen" ToolTip="Kalender noch einmal von Claude erstellen lassen"/>
+                <Button x:Name="GNeuErstellen" Style="{StaticResource Flach}" Content="Neu erstellen" ToolTip="Kalender noch einmal von der KI erstellen lassen"/>
               </StackPanel>
               <TextBlock x:Name="GRegionInfo" Foreground="{DynamicResource Leise}" FontSize="12.5" TextWrapping="Wrap" Margin="0,5,0,0"/>
             </StackPanel>
@@ -200,6 +200,24 @@ $script:BuchXaml = @'
               <Button x:Name="StartortOk" Style="{StaticResource Flach}" Content="Übernehmen" Margin="8,0,0,0"/>
             </StackPanel>
             <TextBlock Foreground="{DynamicResource Leise}" FontSize="12.5" TextWrapping="Wrap" Margin="0,6,0,0" Text="Ort oder Adresse für Karte, Routen und Wetter. Startort und Orte deiner Quests gehen dafür an die Dienste von OpenStreetMap. Das Wetter kommt von Open-Meteo.com, Warnungen vom Deutschen Wetterdienst über Bright Sky. Dorthin geht nur der auf etwa einen Kilometer gerundete Startort."/>
+            <TextBlock Text="KI für Sprachbefehle und Saisonkalender" FontWeight="SemiBold" Margin="0,18,0,8"/>
+            <WrapPanel x:Name="KiListe"/>
+            <TextBlock x:Name="KiInfo" Foreground="{DynamicResource Leise}" FontSize="12.5" TextWrapping="Wrap" Margin="0,0,0,8"/>
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+              <TextBlock x:Name="KiSchluesselInfo" Foreground="{DynamicResource Leise}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+              <PasswordBox x:Name="KiSchluessel" Width="230" MaxLength="500" Padding="7,6" Background="{DynamicResource Feld}" Foreground="{DynamicResource Schrift}" CaretBrush="{DynamicResource Schrift}" BorderBrush="{DynamicResource Rand}" Margin="0,0,8,0" AutomationProperties.Name="Schlüssel des KI-Anbieters"/>
+              <Button x:Name="KiSpeichern" Style="{StaticResource Flach}" Content="Speichern" AutomationProperties.Name="Schlüssel speichern"/>
+              <Button x:Name="KiHolen" Style="{StaticResource Flach}" Content="Schlüssel holen …"/>
+              <Button x:Name="KiEntfernen" Style="{StaticResource Flach}" Content="Schlüssel löschen"/>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Text="Modell" Foreground="{DynamicResource Leise}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+              <TextBox x:Name="KiModell" Width="190" MaxLength="80" AutomationProperties.Name="KI-Modell"/>
+              <Button x:Name="KiModellWahl" Style="{StaticResource Flach}" FontFamily="Segoe MDL2 Assets" FontSize="10" Padding="8" Content="&#xE70D;" Margin="4,0,8,0" AutomationProperties.Name="KI-Modell wählen"/>
+              <Button x:Name="KiPruefen" Style="{StaticResource Flach}" Content="Verbindung prüfen"/>
+            </StackPanel>
+            <TextBlock x:Name="KiStatus" TextWrapping="Wrap" Margin="0,8,0,0" MinHeight="19"/>
+            <TextBlock Foreground="{DynamicResource Leise}" FontSize="12.5" TextWrapping="Wrap" Margin="0,4,0,0" Text="Mit jedem Sprachbefehl gehen deine Quests und Glossareinträge an den gewählten Anbieter, hinterlegte Adressen aus dem Glossar nicht. Schlüssel liegen verschlüsselt auf diesem PC und sind nur mit deinem Windows-Konto lesbar."/>
             <TextBlock Text="Fertige Designs" FontWeight="SemiBold" Margin="0,18,0,8"/>
             <WrapPanel x:Name="DesignListe"/>
             <TextBlock Text="Hintergrundmuster" FontWeight="SemiBold" Margin="0,18,0,8"/>
@@ -712,6 +730,7 @@ function Update-DesignSeite {
     $bu.KarteAn.Content = if ($script:einst.karte) { 'Minimap ausblenden' } else { 'Minimap anzeigen' }
     $bu.WetterAn.Content = if ($script:einst.wetter) { 'Wetter ausblenden' } else { 'Wetter anzeigen' }
     if (-not $bu.Startort.IsKeyboardFocused) { $bu.Startort.Text = $script:einst.startort }
+    Update-KiFeld
     $bu.DesignListe.Children.Clear()
     foreach ($name in $script:Designs.Keys) {
         $d = $script:Designs[$name]
@@ -777,6 +796,7 @@ function Register-BuchKlicks {
     $bu.RGlossar.Add_Click({ Set-Seite 'Glossar' })
     $bu.RGourmet.Add_Click({ Set-Seite 'Gourmet' })
     Register-GourmetKlicks
+    Register-KiKlicks
     $bu.ROptionen.Add_Click({ Set-Seite 'Optionen' })
     $bu.BuchMikro.Add_Click({ Switch-Mikro })
 
