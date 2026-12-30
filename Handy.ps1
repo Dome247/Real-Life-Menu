@@ -1,10 +1,10 @@
-﻿# Übernimmt Einträge aus dem Kalender eines Android-Handys, wenn es per Kabel angeschlossen ist. Wird von Questleiste.ps1 geladen.
-# Es wird nur gelesen. Zuständig ist das Programm adb von Google, das auf Knopfdruck geladen wird und nicht im Repo liegt.
+﻿# Verbindung zu einem Android-Handy per Kabel: übernimmt Einträge aus dessen Kalender und gleicht mit der Handy-App ab (Handyapp.ps1).
+# Wird von Questleiste.ps1 geladen. Der Kalender wird nur gelesen. Zuständig ist das Programm adb von Google, das auf Knopfdruck geladen wird und nicht im Repo liegt.
 
 $script:HandyOrdner = Join-Path (Split-Path $script:QuestDatei) 'platform-tools'
 $script:HandyDatei = Join-Path (Split-Path $script:QuestDatei) 'handy.json'   # Kalendernamen und was schon übernommen oder abgelehnt ist
 $script:HandyRueckblick = 14   # So viele Tage zurück kommen ganztägige Einträge noch als Aufgabe
-$script:handyLauf = $null; $script:handyLaden = $null; $script:handyZuletzt = [datetime]::MinValue; $script:handyText = ''; $script:handyFarbe = 'Leise'; $script:hd = $null
+$script:handyLauf = $null; $script:handyLaden = $null; $script:handyZuletzt = [datetime]::MinValue; $script:handyText = ''; $script:handyFarbe = 'Leise'; $script:hd = $null; $script:handyApp = $false
 
 function Get-AdbPfad {
     if ($env:QUEST_ADB) { return $env:QUEST_ADB }   # für Tests
@@ -179,14 +179,16 @@ function Save-HandyAuswahl($zeilen) {
 
 # --- Handy lesen, im Hintergrund ---
 $script:HandyLesen = @'
-param($adb, $gewaehlt, $geduld, $spalten, $st)
-function Adb([string]$befehl, [int]$ms) {
+param($adb, $gewaehlt, $geduld, $spalten, $st, $modus, $daten)
+$quelle = "content://org.questleiste.handy.abgleich/daten"
+function Adb([string]$befehl, [int]$ms, [string]$ein, [switch]$nurAus) {
     $psi = New-Object Diagnostics.ProcessStartInfo $adb, "-P 5038 $befehl"   # eigener Anschluss, stört Android Studio nicht
     $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
-    $psi.StandardOutputEncoding = New-Object Text.UTF8Encoding($false)
+    $psi.StandardOutputEncoding = New-Object Text.UTF8Encoding($false); $psi.RedirectStandardInput = [bool]$ein
     $p = [Diagnostics.Process]::Start($psi); $aus = $p.StandardOutput.ReadToEndAsync(); $err = $p.StandardError.ReadToEndAsync()
+    if ($ein) { $y = [Text.Encoding]::ASCII.GetBytes($ein); $p.StandardInput.BaseStream.Write($y, 0, $y.Length); $p.StandardInput.Close() }
     if (-not $p.WaitForExit($ms)) { try { $p.Kill() } catch { }; throw 'zeit' }
-    $aus.Result + $err.Result
+    if ($nurAus) { $aus.Result } else { $aus.Result + $err.Result }
 }
 function Dienst([string]$befehl) {   # ohne Umleitung: der Dienst würde die Ausgabe sonst offen halten
     $psi = New-Object Diagnostics.ProcessStartInfo $adb, "-P 5038 $befehl"; $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
@@ -202,7 +204,19 @@ try {
         elseif ($uhr.Elapsed.TotalSeconds -gt $geduld) { $st.ergebnis = 'keins'; return }
         Start-Sleep -Milliseconds 700
     }
+    if ($modus -eq 'installieren') {
+        $st.status = 'installieren'; $st.meldung = Adb "-s $nummer install -r `"$daten`"" 120000
+        $st.ergebnis = if ($st.meldung -match '(?m)^Success') { 'fertig' } else { 'abgelehnt' }; return
+    }
+    if ($modus -eq 'schreiben') {
+        $st.status = 'schreiben'; [void](Adb "-s $nummer shell -T `"content write --uri $quelle`"" 30000 $daten.json)
+        # Angekommen ist es erst, wenn das Handy es genauso zurückgibt.
+        foreach ($i in 1..6) { if ((Adb "-s $nummer exec-out content read --uri $quelle" 15000 -nurAus).Contains("`"abgeglichen`":`"$($daten.abgeglichen)`"")) { $st.ergebnis = 'fertig'; return }; Start-Sleep -Milliseconds 400 }
+        $st.ergebnis = 'abgelehnt'; return
+    }
     $st.status = 'lesen'; $st.geraet = $nummer
+    $app = Adb "-s $nummer exec-out content read --uri $quelle" 20000 -nurAus
+    $st.app = if ($app.TrimStart().StartsWith('{')) { $app } else { '' }
     $st.kalender = Adb "-s $nummer shell `"content query --uri content://com.android.calendar/calendars --projection _id:calendar_displayName`"" 20000
     if ($st.kalender -match 'SecurityException|Error while accessing') { $st.ergebnis = 'gesperrt'; return }
     $st.termine = ''; $st.folgen = ''
@@ -219,15 +233,16 @@ try {
 finally { try { Dienst 'kill-server' } catch { } }
 '@
 
-function Start-Handy([switch]$vonHand) {
+function Start-Handy([switch]$vonHand) { Start-HandyLauf 'lesen' ([bool]$vonHand) $null }
+function Start-HandyLauf([string]$modus, [bool]$vonHand, $daten) {
     if ($script:handyLauf) { return }
     $adb = Get-AdbPfad; if (-not $adb) { return }
     $st = [hashtable]::Synchronized(@{ status = 'suchen'; ergebnis = '' })
     $ps = [powershell]::Create()
-    [void]$ps.AddScript($script:HandyLesen).AddArgument($adb).AddArgument([string[]]@($script:einst.handyKalender)).AddArgument($(if ($vonHand) { 12 } else { 8 })).AddArgument([string[]]$script:HandySpalten).AddArgument($st)
-    $script:handyLauf = @{ ps = $ps; st = $st; vonHand = [bool]$vonHand; zeigt = ''; lauf = $ps.BeginInvoke() }
+    [void]$ps.AddScript($script:HandyLesen).AddArgument($adb).AddArgument([string[]]@($script:einst.handyKalender)).AddArgument($(if ($vonHand) { 12 } else { 8 })).AddArgument([string[]]$script:HandySpalten).AddArgument($st).AddArgument($modus).AddArgument($daten)
+    $script:handyLauf = @{ ps = $ps; st = $st; vonHand = $vonHand; modus = $modus; daten = $daten; zeigt = ''; lauf = $ps.BeginInvoke() }
     $script:handyZuletzt = Get-Date
-    if ($vonHand) { Set-HandyStatus (L 'Handy wird gesucht …') 'Leise' }
+    if ($vonHand -and $modus -ne 'schreiben') { Set-HandyStatus (L 'Handy wird gesucht …') 'Leise' }
     $handyuhr.Start()
 }
 function Set-HandyStatus([string]$text, [string]$farbe) {
@@ -245,29 +260,36 @@ $handyuhr.Add_Tick({
     if ($st.status -ne $l.zeigt) {
         $l.zeigt = $st.status
         if ($st.status -eq 'erlauben') { Show-HandyErgebnis (L 'Tipp am Handy auf »Zulassen« und kreuz »Von diesem Computer immer zulassen« an.') 'Akzent' (-not $l.vonHand) }
-        elseif ($st.status -eq 'lesen') { Set-HandyStatus (L 'Kalender wird gelesen …') 'Leise' }
+        elseif ($st.status -eq 'installieren') { Set-HandyStatus (L 'App wird installiert. Bestätige es am Handy, falls es fragt …') 'Leise' }
+        elseif ($st.status -in 'lesen', 'schreiben') { Set-HandyStatus (L 'Handy wird abgeglichen …') 'Leise' }
     }
     if (-not $l.lauf.IsCompleted) { return }
     $handyuhr.Stop(); $script:handyLauf = $null
     try { [void]$l.ps.EndInvoke($l.lauf) } catch { }; $l.ps.Dispose()
-    try { Complete-Handy $st $l.vonHand } catch { Show-HandyErgebnis (L "Handy-Kalender nicht gelesen: {0}" $_.Exception.Message) 'Fehler' (-not $l.vonHand) }
+    try { Complete-Handy $st $l } catch { Show-HandyErgebnis (L "Handy nicht abgeglichen: {0}" $_.Exception.Message) 'Fehler' (-not $l.vonHand) }
 })
-function Complete-Handy($st, [bool]$vonHand) {
+function Complete-Handy($st, $lauf) {
+    $vonHand = $lauf.vonHand
     switch ($st.ergebnis) {
         'keins' { if ($vonHand) { Set-HandyStatus (L 'Kein Handy gefunden. Ist es entsperrt, per Kabel verbunden und das USB-Debugging an?') 'Fehler' }; return }
         'verweigert' { Show-HandyErgebnis (L 'Das Handy hat den Zugriff nicht erlaubt.') 'Fehler' (-not $vonHand); return }
         'gesperrt' { Show-HandyErgebnis (L 'Dieses Handy gibt seinen Kalender nicht frei.') 'Fehler' (-not $vonHand); return }
-        'fertig' { }
+        { $_ -in 'fertig', 'abgelehnt' } { }
         default { throw $(if ($st.fehler -and $st.fehler -ne 'zeit') { $st.fehler } else { (L 'Zeit abgelaufen') }) }
     }
+    if ($lauf.modus -eq 'schreiben') { Complete-HandyApp $st $lauf.daten $vonHand; return }
+    if ($lauf.modus -eq 'installieren') { Complete-HandyInstallation $st; return }
+    $script:handyApp = [bool]$st.app
+    if ($st.app) { Sync-HandyApp $st.app $vonHand }
+    if (-not $st.kalender) { return }
     $namen = @(ConvertFrom-HandyZeilen $st.kalender @('_id', 'calendar_displayName') | ForEach-Object { $_.calendar_displayName.Trim() } | Where-Object { $_ } | Sort-Object -Unique)
     $gemerkt = Read-HandyStand; $gemerkt.kalender = $namen; Save-HandyStand $gemerkt
     if ($script:buch) { Update-HandyOptionen }
-    if (-not @($namen | Where-Object { $_ -in $script:einst.handyKalender }).Count) { Show-HandyErgebnis (L 'Verbunden. Wähl in den Optionen aus, welche Kalender übernommen werden.') 'Akzent' (-not $vonHand); return }
+    if (-not @($namen | Where-Object { $_ -in $script:einst.handyKalender }).Count) { if ($st.app) { return }; Show-HandyErgebnis (L 'Verbunden. Bring in den Optionen die App aufs Handy oder wähl Kalender aus.') 'Akzent' (-not $vonHand); return }
     $folgen = @(ConvertFrom-HandyZeilen $st.folgen @('event_id', 'begin'))
     $eintraege = @(ConvertTo-HandyEintraege @(ConvertFrom-HandyZeilen $st.termine $script:HandySpalten) $folgen (Get-HandyKennung $st.geraet) (Get-Date).Date)
     $neues = @(Get-HandyNeues $eintraege $gemerkt.eintraege @(Get-Quests) @(Get-Glossar))
-    if (-not $neues.Count) { Set-HandyStatus (L 'Alles schon übernommen, nichts Neues am Handy.') 'Fertig'; return }
+    if (-not $neues.Count) { if ($st.app) { return }; Set-HandyStatus (L 'Alles schon übernommen, nichts Neues am Handy.') 'Fertig'; return }
     Set-HandyStatus (L "Neu am Handy: {0}" $neues.Count) 'Akzent'
     Show-HandyListe $neues
 }
@@ -339,6 +361,7 @@ function Show-HandyListe($neues) {
         $script:buchStand = ''; Update-Leiste
         if ($z.quests + $z.glossar) {
             Show-HandyErgebnis (L "Vom Handy übernommen: Quests {0}, Glossar {1}" $z.quests $z.glossar) 'Fertig' $true; $ui.Rueck.Visibility = 'Visible'
+            if ($script:handyApp) { Start-Handy }   # damit das Neue auch in der App steht
         } else { Set-HandyStatus (L 'Nichts übernommen.') 'Leise' }
     })
     $dialog.Add_Closed({ $script:hd = $null })
@@ -389,6 +412,13 @@ function Expand-HandyProgramm([string]$zip) {
     foreach ($n in $dateien) { Move-Item -LiteralPath (Join-Path $script:HandyOrdner "neu_$n") (Join-Path $script:HandyOrdner $n) -Force }
 }
 
+function Complete-HandyInstallation($st) {
+    if ($st.ergebnis -eq 'fertig') { $script:handyApp = $true; Update-HandyOptionen; Set-HandyStatus (L 'Die App ist auf dem Handy.') 'Fertig'; Start-Handy; return }
+    Set-HandyStatus $(if ($st.meldung -match 'USER_RESTRICTED|canceled by user') { (L 'Das Handy hat die Installation abgelehnt. Bei Xiaomi zuerst in den Entwickleroptionen »Installieren über USB« erlauben.') }
+        elseif ($st.meldung -match 'UPDATE_INCOMPATIBLE') { (L 'Auf dem Handy ist die App mit einer anderen Unterschrift. Gleich sie erst ab und lösch sie dann am Handy.') }
+        else { (L "App nicht installiert: {0}" ([regex]::Match($st.meldung, 'INSTALL_\w+|[^\r\n]+').Value)) }) 'Fehler'
+}
+
 # Beim Schließen: laufendes Lesen abbrechen, den Dienst von Google nicht zurücklassen
 function Stop-Handy {
     $handyuhr.Stop(); $ladeuhr.Stop(); if ($script:handyLaden) { $script:handyLaden.netz.CancelAsync() }
@@ -401,8 +431,10 @@ function Stop-Handy {
 function Update-HandyOptionen {
     if (-not $script:buch) { return }
     $an = [bool]$script:einst.handy; $da = [bool](Get-AdbPfad)
-    $bu.HandyAn.Content = if ($an) { (L 'Handy-Kalender ausschalten') } else { (L 'Handy-Kalender einschalten') }
-    $bu.HandyInfo.Text = (L 'Liest den Kalender deines Android-Handys, sobald du es per Kabel anschließt. Das geht ohne Internet und nur in eine Richtung: Am Handy ändert sich nichts. Termine mit Uhrzeit werden Termine, ganztägige werden Aufgaben. Beginnt der Titel mit »{0}« oder »{1}«, kommt er ins Glossar.' (L 'Person:') (L 'Ort:'))
+    $bu.HandyAn.Content = if ($an) { (L 'Verbindung mit dem Handy ausschalten') } else { (L 'Verbindung mit dem Handy einschalten') }
+    $bu.HandyKalenderInfo.Text = (L 'Kalender auf dem Handy: Termine mit Uhrzeit werden Termine, ganztägige werden Aufgaben. Beginnt der Titel mit »{0}« oder »{1}«, kommt er ins Glossar. Am Kalender selbst ändert sich nichts.' (L 'Person:') (L 'Ort:'))
+    $bu.HandyAppFeld.Visibility = if ($da -and (Test-Path -LiteralPath $script:HandyApk)) { 'Visible' } else { 'Collapsed' }
+    $bu.HandyApp.Content = if ($script:handyApp) { (L 'App auf dem Handy aktualisieren') } else { (L 'App aufs Handy bringen') }
     $bu.HandyFeld.Visibility = if ($an) { 'Visible' } else { 'Collapsed' }
     $bu.HandyLadenFeld.Visibility = if ($da) { 'Collapsed' } else { 'Visible' }; $bu.HandyLesen.Visibility = if ($da) { 'Visible' } else { 'Collapsed' }
     $bu.HandyStatus.Text = $script:handyText; Set-Farbe $bu.HandyStatus $script:handyFarbe
@@ -425,6 +457,7 @@ function Register-HandyKlicks {
     })
     $bu.HandyLaden.Add_Click({ Start-HandyLaden })
     $bu.HandyBedingungen.Add_Click({ Start-Process 'https://developer.android.com/studio/releases/platform-tools' })
+    $bu.HandyApp.Add_Click({ Start-HandyLauf 'installieren' $true $script:HandyApk })
     $bu.HandyLesen.Add_Click({ Start-Handy -vonHand })
 }
 

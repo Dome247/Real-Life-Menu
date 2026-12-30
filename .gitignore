@@ -6,6 +6,9 @@ gourmet.json
 bilder.json
 handy.json
 platform-tools/
+handy-app/
+handy-schluessel/
+handy/bau/
 logos/
 
 # Zwischenspeicher der Minimap (enthält eigene Orte)

@@ -26,6 +26,7 @@ zum Abhaken, mit Spracheingabe. Läuft mit dem in Windows enthaltenen PowerShell
   oder wird im Fenster gewählt. Für Deutschland liegt ein Kalender bei, für andere Regionen stellt die KI auf Knopfdruck einen zusammen.
   Eigene Lebensmittel lassen sich ergänzen, ungeliebte ausblenden und Bilder austauschen.
 - Monatskalender mit Bildern und Uhrzeiten: Tag anklicken, Quests ansehen, abhaken und eintragen
+- Handy-App für Android: Quests, Kalender und Glossar für unterwegs, ganz ohne Internet. Beim Anschließen per USB-Kabel gehen Änderungen in beide Richtungen. Wurde dasselbe an beiden Geräten geändert, fragt die Leiste nach
 - Handy-Kalender: Unterwegs am Android-Handy eintragen, zu Hause per USB-Kabel anschließen und aus einer Liste bestätigen, was übernommen wird. Titel mit „Person:“ oder „Ort:“ am Anfang kommen ins Glossar. Einschalten in den Optionen
 - Jede Quest bekommt von selbst ein passendes Symbol. Eigene Bilder gehen auch, und wer ChatGPT verbunden hat, lässt sich eigene Logos zeichnen
 - Wetter am Startort: Temperatur, Luftfeuchte, Wind und passende Kleidung. Hinweise erscheinen, wenn sie zählen: Regen oder
@@ -67,6 +68,7 @@ Ohne KI trägt die Leiste nur einfache Sätze wie „morgen 14:30 Zahnarzt“ ei
 - API-Schlüssel liegen verschlüsselt (Windows-Datenschutz-API) in `Questleiste-Daten\schluessel.json`. Nur dasselbe Windows-Konto kann sie lesen.
 - Startort, Orte der Quests und Adressen aus dem Glossar gehen für Karte, Ortssuche und Routen an Dienste von OpenStreetMap, aber nie Titel oder Notizen.
 - Der Handy-Kalender wird nur per Kabel gelesen, nur die gewählten Kalender und erst nach dem Einschalten in den Optionen. Am Handy ändert die App nichts. Was schon übernommen ist, steht in `Questleiste-Daten\handy.json`.
+- Die Handy-App hat keine Berechtigungen, auch keine fürs Internet. Ihre Daten liegen nur auf dem Handy, andere Apps kommen nicht heran. Der letzte gemeinsame Stand liegt in `Questleiste-Daten\handy-app\`.
   Ohne Startort bleiben Minimap und Wetter aus und fragen nichts ab.
 - Für ein gezeichnetes Logo geht nur der Titel der Quest an ChatGPT, auf Knopfdruck oder automatisch, wenn das in den Optionen eingeschaltet ist.
 - Für einen neuen Saisonkalender geht nur der Name der Region an den KI-Anbieter, und nur nach Klick auf „Kalender erstellen“.
@@ -90,7 +92,9 @@ Ohne KI trägt die Leiste nur einfache Sätze wie „morgen 14:30 Zahnarzt“ ei
 | `Wiederholung.ps1` | Fenster für eigene Abstände |
 | `Kategorien.ps1` | Fenster für Kategorien und ihre Felder in Quests |
 | `Gourmet.ps1`, `saison\` | Gourmet-Event, Saisonkalender, Bilder und die Regeln zum Erstellen neuer Kalender |
-| `Handy.ps1` | Übernimmt Einträge aus dem Kalender eines Android-Handys per USB-Kabel |
+| `Handy.ps1` | Verbindung zum Android-Handy per USB-Kabel, übernimmt Einträge aus dessen Kalender |
+| `Handyapp.ps1` | Abgleich mit der Handy-App |
+| `handy\` | Handy-App: `Questleiste.apk` ist die fertige App, `web\` die Oberfläche, `java\` die Hülle, `bauen.ps1` baut sie neu |
 | `Gourmetspiel.ps1` | Bilder, Punkte, Stufen und Medaillen im Gourmet-Event |
 | `Sprachbefehl.ps1`, `sprachbefehl.txt` | Befehle verstehen und ausführen |
 | `Diktat.ps1` | Windows-Diktat starten und merken, wann es endet |
@@ -107,6 +111,14 @@ Ohne KI trägt die Leiste nur einfache Sätze wie „morgen 14:30 Zahnarzt“ ei
 
 Alle persönlichen Daten (Quests, Glossar, Einstellungen, Kartenspeicher) liegen getrennt vom Programm in `Questleiste-Daten` im
 eigenen Benutzerordner. Dieses Repo enthält nur das Programm. Neue Installationen starten leer.
+
+## Handy-App
+
+1. Am Handy in den Entwickleroptionen „USB-Debugging“ einschalten, bei Xiaomi auch „Installieren über USB“.
+2. In den Optionen der Leiste die Verbindung mit dem Handy einschalten und das Programm von Google laden.
+3. „App aufs Handy bringen“ anklicken und am Handy bestätigen.
+
+Selbst bauen: `handy\bauen.ps1` braucht ein JDK 17 und vom Android SDK die Pakete `platforms;android-35` und `build-tools;35.0.0`. Der Schlüssel zum Unterschreiben entsteht beim ersten Mal in `Questleiste-Daten\handy-schluessel\` und gehört nie ins Repo. Geht er verloren, lässt sich die App am Handy nur noch neu installieren, nicht mehr aktualisieren.
 
 ## Übersetzungen
 

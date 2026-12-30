@@ -20,6 +20,7 @@ Set-Sprache $gewaehlt
 . (Join-Path $PSScriptRoot 'Sprachbefehl.ps1')
 . (Join-Path $PSScriptRoot 'Diktat.ps1')
 . (Join-Path $PSScriptRoot 'Handy.ps1')
+. (Join-Path $PSScriptRoot 'Handyapp.ps1')
 
 # Nur eine Leiste gleichzeitig: ein zweiter Start holt die laufende nach vorn.
 $neuErstellt = $false

@@ -1,0 +1,59 @@
+:root { --hinten: #1B2026; --verlauf: #1B2026; --schrift: #F1EBDD; --akzent: #E3B341; --leise: #BCB8AF; --feld: #2C3035; --rand: #575958; --fertig: #8FBF7A; --bonus: #8EC5E8; --fehler: #F0907F; --zier: sans-serif; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; }
+body { display: flex; flex-direction: column; background: linear-gradient(170deg, var(--hinten), var(--verlauf)) fixed; color: var(--schrift); font: 16px/1.4 Roboto, "Segoe UI", sans-serif; user-select: none; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { background: none; border: 0; padding: 0; text-align: inherit; cursor: pointer; }
+button:active { opacity: .65; }
+:focus-visible { outline: 2px solid var(--akzent); outline-offset: 2px; }
+main { flex: 1; overflow-y: auto; padding: 18px 18px 96px; }
+h1 { font: 600 25px/1.2 var(--zier); color: var(--akzent); margin: 0; }
+h2 { font-size: 14px; font-weight: 600; color: var(--leise); margin: 24px 0 4px; }
+.leise { color: var(--leise); font-size: 14px; }
+.kopf { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.balken { height: 4px; border-radius: 2px; background: var(--rand); margin-top: 12px; overflow: hidden; }
+.balken i { display: block; height: 100%; background: var(--fertig); }
+
+.quest { display: flex; align-items: center; gap: 4px; margin-left: -12px; }
+.raute { flex: none; width: 48px; height: 56px; display: grid; place-items: center; }
+.raute i { width: 15px; height: 15px; border: 2px solid var(--akzent); transform: rotate(45deg); }
+.bonus .raute i { border-color: var(--bonus); }
+.fertig .raute i { width: 9px; height: 17px; border: solid var(--fertig); border-width: 0 2.5px 2.5px 0; margin-top: -5px; }
+.eintrag { flex: 1; min-width: 0; min-height: 56px; padding: 6px 0; display: flex; align-items: center; gap: 12px; }
+.eintrag img { flex: none; width: 40px; height: 40px; border-radius: 4px; border: 1px solid var(--rand); }
+.eintrag span { min-width: 0; overflow-wrap: anywhere; }
+.eintrag b { display: block; font-weight: 500; }
+.eintrag small { display: block; font-size: 14px; color: var(--leise); }
+.fertig b { text-decoration: line-through; color: var(--leise); } .fertig img { opacity: .45; }
+
+nav { position: fixed; left: 0; right: 0; bottom: 0; display: flex; background: var(--verlauf); border-top: 1px solid var(--rand); }
+nav button { flex: 1; height: 58px; text-align: center; color: var(--leise); font: 600 16px var(--zier); border-top: 2px solid transparent; margin-top: -1px; }
+nav button[aria-current] { color: var(--akzent); border-color: var(--akzent); }
+.neu { position: fixed; right: 18px; bottom: 76px; height: 52px; padding: 0 20px; border-radius: 6px; background: var(--akzent); color: var(--verlauf); font-weight: 600; box-shadow: 0 3px 12px #0007; }
+
+.knopf { min-height: 46px; padding: 0 16px; border: 1px solid var(--rand); border-radius: 5px; background: var(--feld); }
+.knopf.voll { background: var(--akzent); border-color: var(--akzent); color: var(--verlauf); font-weight: 600; }
+.knopf.weg { color: var(--fehler); }
+.wahl { display: flex; gap: 8px; flex-wrap: wrap; } .wahl .knopf[aria-pressed=true] { border-color: var(--akzent); color: var(--akzent); }
+label, .feld { display: block; margin-top: 16px; } label > span, .feld > span { display: block; font-size: 14px; color: var(--leise); margin-bottom: 5px; }
+input, select, textarea { width: 100%; min-height: 46px; padding: 9px 12px; background: var(--feld); border: 1px solid var(--rand); border-radius: 5px; user-select: text; color-scheme: dark; }
+.hell input, .hell select, .hell textarea { color-scheme: light; }
+textarea { min-height: 96px; resize: none; } select option { background: var(--verlauf); color: var(--schrift); }
+.paar { display: flex; gap: 12px; } .paar > * { flex: 1; min-width: 0; }
+.vorschlag { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; } .vorschlag button { padding: 7px 12px; border: 1px solid var(--rand); border-radius: 5px; font-size: 14px; }
+
+#blatt { position: fixed; inset: 0; z-index: 2; display: flex; flex-direction: column; background: linear-gradient(170deg, var(--hinten), var(--verlauf)); }
+#blatt .inhalt { flex: 1; overflow-y: auto; padding: 18px 18px 24px; }
+#blatt .fuss { display: flex; gap: 10px; padding: 10px 18px 14px; border-top: 1px solid var(--rand); } .fuss .voll { flex: 1; text-align: center; }
+#hinweis { position: fixed; z-index: 3; left: 18px; right: 18px; bottom: 76px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 6px 6px 16px; min-height: 52px; border: 1px solid var(--akzent); border-radius: 6px; background: var(--verlauf); }
+#hinweis button { padding: 0 14px; min-height: 44px; color: var(--akzent); font-weight: 600; }
+.karte { margin-top: 20px; padding: 14px 16px; border: 1px solid var(--akzent); border-radius: 6px; }
+
+.monat { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; margin-top: 14px; }
+.monat em { font-style: normal; font-size: 13px; color: var(--leise); text-align: center; }
+.monat button { height: 58px; padding: 3px; border: 1px solid transparent; border-radius: 5px; background: var(--feld); display: flex; flex-direction: column; justify-content: space-between; font-size: 13px; overflow: hidden; }
+.monat .heute { color: var(--akzent); font-weight: 700; } .monat [aria-pressed=true] { border-color: var(--akzent); }
+.bilder { display: flex; gap: 2px; height: 25px; } .bilder img { width: 50%; max-width: 25px; aspect-ratio: 1; border-radius: 3px; } .bilder img:only-child { width: 25px; } .bilder .ab { opacity: .4; }
+.pfeile { display: flex; } .pfeile button { width: 46px; height: 46px; display: grid; place-items: center; } .pfeile i { width: 11px; height: 11px; border: solid var(--schrift); border-width: 2px 0 0 2px; transform: rotate(-45deg); } .pfeile button:last-child i { transform: rotate(135deg); }
+@media (prefers-reduced-motion: no-preference) { .balken i { transition: width .25s; } }

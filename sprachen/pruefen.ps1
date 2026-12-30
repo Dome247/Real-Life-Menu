@@ -14,6 +14,7 @@ foreach ($f in Get-ChildItem $app -Filter *.ps1) {
     }
     foreach ($m in [regex]::Matches($quelltext, $script:XamlTexte)) { $t = [Net.WebUtility]::HtmlDecode($m.Groups[2].Value); if ($t -match '\p{L}{2}') { [void]$texte.Add($t) } }
 }
+. (Join-Path $app 'handy\texte.ps1'); foreach ($t in Get-HandyTexte) { [void]$texte.Add($t) }
 # Namen, die im Code nur als Kennung stehen
 $feste = $script:FesteNamen + @('Aktive Quests', 'Geplant', 'Wiederkehrend', 'Notizbuch', 'Vergangene Termine', 'Erledigt', 'Termine', 'Aufgaben', 'Bonusquests',
     'Hexer', 'Nacht', 'Pergament', 'Wald', 'Ozean', 'Abendrot', 'Hell', 'Keins', 'Punkte', 'Linien', 'Karo', 'Sterne', 'Gemüse', 'Salate', 'Obst', 'Kräuter', 'Weiteres')

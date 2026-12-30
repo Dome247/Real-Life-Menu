@@ -1,0 +1,156 @@
+// Regeln für Termine, Aufgaben und Wiederholungen. Gleich wie in questlib.ps1 am PC, Änderungen immer in beiden Dateien machen.
+// Tage sind Texte wie "2027-01-31", dadurch lassen sie sich direkt vergleichen.
+'use strict';
+const Logik = (() => {
+  const TAG = 86400000;
+  const zahl = t => { const [j, m, d] = t.split('-').map(Number); return Date.UTC(j, m - 1, d); };
+  const text = n => new Date(n).toISOString().slice(0, 10);
+  const plus = (t, tage) => text(zahl(t) + tage * TAG);
+  const abstandTage = (a, b) => Math.round((zahl(b) - zahl(a)) / TAG);
+  const wochentag = t => new Date(zahl(t)).getUTCDay();
+  const monatsTage = (j, m) => new Date(Date.UTC(j, m + 1, 0)).getUTCDate();
+  const heute = () => { const d = new Date(); return text(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); };
+  function plusMonate(t, n) {
+    const [j, m, d] = t.split('-').map(Number), k = j * 12 + m - 1 + n, jahr = Math.floor(k / 12), monat = k - jahr * 12;
+    return text(Date.UTC(jahr, monat, Math.min(d, monatsTage(jahr, monat))));
+  }
+  const monate = (a, b) => { const x = a.split('-').map(Number), y = b.split('-').map(Number); return (y[0] - x[0]) * 12 + y[1] - x[1]; };
+  const tageVon = q => (Array.isArray(q.erledigtTage) ? q.erledigtTage : [q.erledigtTage]).filter(Boolean);
+
+  const istTerminAuto = q => !!(q.zeit || q.wiederholung === 'jaehrlich');
+  const istTermin = q => q.termin === true || q.termin === false ? q.termin : istTerminAuto(q);
+  const setzeTermin = (q, an) => { q.termin = an !== istTerminAuto(q) ? an : null; };
+  const istFest = q => !!(q.wiederholung && q.wiederholung !== 'nachErledigung');
+
+  function serieAmTag(q, tag) {
+    if (tag < q.datum || (q.bis && tag > q.bis)) return false;
+    const n = Math.max(1, Number(q.abstand) || 0), [j, m, d] = tag.split('-').map(Number);
+    const imMonat = () => d === Math.min(Number(q.datum.slice(8)), monatsTage(j, m - 1));
+    switch (q.wiederholung) {
+      case 'taeglich': return abstandTage(q.datum, tag) % n === 0;
+      case 'werktags': return ![0, 6].includes(wochentag(tag));
+      case 'woechentlich': return abstandTage(q.datum, tag) % (7 * n) === 0;
+      case 'monatlich': return monate(q.datum, tag) % n === 0 && imMonat();
+      case 'jaehrlich': return monate(q.datum, tag) % (12 * n) === 0 && imMonat();
+    }
+    return false;
+  }
+  function naechster(q, ab) {
+    const n = Math.max(1, Number(q.abstand) || 0); let tag = q.datum;
+    if (q.datum < ab) {
+      if (q.wiederholung === 'taeglich' || q.wiederholung === 'woechentlich') {
+        const s = n * (q.wiederholung === 'taeglich' ? 1 : 7); tag = plus(q.datum, Math.ceil(abstandTage(q.datum, ab) / s) * s);
+      } else if (q.wiederholung === 'monatlich' || q.wiederholung === 'jaehrlich') {
+        const s = n * (q.wiederholung === 'monatlich' ? 1 : 12); let i = Math.floor(monate(q.datum, ab) / s);
+        do { tag = plusMonate(q.datum, i * s); i++; } while (tag < ab);
+      }
+    }
+    if (q.wiederholung === 'werktags') { if (tag < ab) tag = ab; while ([0, 6].includes(wochentag(tag))) tag = plus(tag, 1); }
+    return !q.bis || tag <= q.bis ? tag : null;
+  }
+
+  const BEREICHE = ['Termine', 'Aufgaben', 'Bonusquests'];
+  // Was steht an einem Tag? Offene Aufgaben von früher stehen heute.
+  function tagesQuests(quests, t, h) {
+    const treffer = [];
+    quests.forEach((q, nr) => {
+      if (q.beendet) return;
+      const art = istTermin(q) ? 'Termine' : 'Aufgaben', offenHeute = t === h && (q.datum || '') <= h;
+      let fertig = false, bereich = null;
+      if (q.wiederholung === 'nachErledigung') {
+        if (offenHeute || (q.datum === t && t > h)) bereich = art;
+        else if (tageVon(q).includes(t)) { fertig = true; bereich = art; }
+      } else if (q.wiederholung) {
+        fertig = tageVon(q).includes(t);
+        if (fertig || serieAmTag(q, t)) bereich = art;
+      } else if (q.erledigtAm) {
+        const zeigen = (q.datum || '') > q.erledigtAm ? q.datum : q.erledigtAm;
+        if (zeigen === t) { fertig = true; bereich = art; }
+      } else if (!q.datum) return;
+      else if (art === 'Termine') { if (q.datum === t) bereich = art; }
+      else if (offenHeute || (q.datum === t && t > h)) bereich = art;
+      if (q.bonus && bereich) bereich = 'Bonusquests';
+      if (bereich) treffer.push({ quest: q, bereich, fertig, nr });
+    });
+    const vergleich = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+    return treffer.sort((a, b) => BEREICHE.indexOf(a.bereich) - BEREICHE.indexOf(b.bereich) || vergleich(a.quest.zeit || '', b.quest.zeit || '') || a.fertig - b.fertig || a.nr - b.nr);
+  }
+
+  function setzeFertig(q, fertig, tag, h) {
+    if (q.wiederholung) {
+      if (fertig && q.wiederholung === 'nachErledigung' && tag > h && q.datum <= h) tag = h;
+      const tage = tageVon(q).filter(t => t !== tag);
+      if (fertig) tage.push(tag);
+      q.erledigtTage = tage;
+      if (q.wiederholung === 'nachErledigung') q.datum = fertig ? plus(tag, Math.max(1, Number(q.abstand) || 0)) : tag;
+    } else {
+      q.erledigtAm = !fertig ? '' : q.datum && istTermin(q) && q.datum < h ? q.datum : h;
+    }
+  }
+  function setzeWiederholung(q, art, abstand, ab, h) {
+    if (art === '' || art === 'werktags' || (abstand === 1 && art !== 'nachErledigung')) abstand = 0;
+    if (q.erledigtAm) { q.erledigtTage = tageVon(q).filter(t => t !== q.erledigtAm).concat(q.erledigtAm); q.erledigtAm = ''; }
+    if (ab) q.datum = ab;
+    else if (!q.datum) q.datum = h;
+    else if (istFest(q) && q.datum < h) {
+      if (art === '' || art === 'nachErledigung') q.datum = h;
+      else if (abstand !== (Number(q.abstand) || 0)) { const n = naechster(q, h); if (n) q.datum = n; }
+    }
+    q.wiederholung = art; q.abstand = abstand;
+    if (!art) q.bis = '';
+  }
+
+  // --- Felder und Kategorien ---
+  const FRAGEN = { 'Besondere Orte': 'Wo', 'Besondere Personen': 'Wer', 'Orte': 'Wo', 'Personen': 'Wer', 'Allgemein': '' };
+  const gleich = (a, b) => a.toLowerCase() === b.toLowerCase();
+  function frage(kategorie, kl) {
+    const k = kl.find(x => gleich(x.name, kategorie));
+    return k ? k.frage || '' : kategorie in FRAGEN ? FRAGEN[kategorie] : kategorie;
+  }
+  const schluessel = (f, kl) => !f ? '' : gleich(f, frage('Besondere Orte', kl)) ? 'ort' : gleich(f, frage('Besondere Personen', kl)) ? 'wer' : f;
+  function kategorien(gl, kl) {
+    const fest = ['Besondere Orte', 'Besondere Personen'];
+    const rest = [...new Set([...gl.map(g => g.kategorie), ...kl.map(k => k.name)].filter(n => n && !fest.includes(n)))];
+    return fest.concat(rest.sort((a, b) => a.localeCompare(b)));
+  }
+  function felder(gl, kl) {
+    const alle = new Map();
+    for (const n of kategorien(gl, kl)) {
+      const f = frage(n, kl); if (!f) continue;
+      const s = schluessel(f, kl);
+      if (!alle.has(s)) alle.set(s, { schluessel: s, frage: f, kategorien: [] });
+      alle.get(s).kategorien.push(n);
+    }
+    return [...alle.values()];
+  }
+  const feldwert = (q, s) => (s === 'ort' || s === 'wer' ? q[s] : q.angaben && q.angaben[s]) || '';
+  function setzeFeld(q, s, wert) {
+    if (s === 'ort' || s === 'wer') { q[s] = wert; return; }
+    if (!q.angaben) { if (!wert) return; q.angaben = {}; }
+    if (wert) q.angaben[s] = wert; else delete q.angaben[s];
+  }
+  function questFelder(q, alle) {
+    const wahl = Array.isArray(q.zeigen) ? q.zeigen : typeof q.zeigen === 'string' ? [q.zeigen] : ['ort', 'wer'];
+    const da = alle.filter(f => wahl.includes(f.schluessel) || feldwert(q, f.schluessel));
+    for (const n of Object.keys(q.angaben || {})) if (q.angaben[n] && !alle.some(f => f.schluessel === n)) da.push({ schluessel: n, frage: n, kategorien: [] });
+    return da;
+  }
+
+  // --- Symbole ---
+  const suchform = t => ' ' + t.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/ł/g, 'l').normalize('NFD').replace(/\p{Mn}/gu, '').replace(/[^\p{L}\p{Nd}]+/gu, ' ').trim() + ' ';
+  const schriftzeichen = t => /[\u4E00-\u9FFF]/.test(t);
+  function findeSymbol(titel, listen) {
+    const t = suchform(titel); let bester = '', laenge = 0;
+    for (const liste of listen) {
+      for (const name of Object.keys(liste)) for (const wort of liste[name]) {
+        const w = wort.replace(/^=+/, '');
+        const da = schriftzeichen(w) ? t.includes(w) : wort[0] === '=' ? t.includes(` ${w} `) : w.length < 7 ? t.includes(' ' + w) : t.includes(w);
+        if (da && w.length > laenge) { bester = name; laenge = w.length; }
+      }
+      if (bester) break;
+    }
+    return bester;
+  }
+  return { heute, plus, plusMonate, wochentag, monatsTage, abstandTage, istTermin, istTerminAuto, setzeTermin, istFest, serieAmTag, naechster, tagesQuests, setzeFertig, setzeWiederholung, tageVon,
+    kategorien, felder, feldwert, setzeFeld, questFelder, suchform, findeSymbol, BEREICHE };
+})();

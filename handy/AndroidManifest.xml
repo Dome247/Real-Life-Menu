@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Keine Berechtigungen, auch kein Internet. Der Abgleich läuft nur über das USB-Kabel. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.questleiste.handy"
+    android:versionCode="1" android:versionName="1.0">
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34"/>
+    <application android:label="Questleiste" android:icon="@mipmap/zeichen" android:allowBackup="false" android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/keine_sicherung" android:supportsRtl="false" android:theme="@style/Fenster">
+        <meta-data android:name="android.webkit.WebView.MetricsOptOut" android:value="true"/>
+        <activity android:name=".Fenster" android:exported="true" android:launchMode="singleTask"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode|density|fontScale|locale|layoutDirection"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+        <!-- DUMP haben nur das System und adb, andere Apps kommen also nicht an die Daten. -->
+        <provider android:name=".Abgleich" android:authorities="org.questleiste.handy.abgleich" android:exported="true"
+            android:permission="android.permission.DUMP"/>
+    </application>
+</manifest>

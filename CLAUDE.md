@@ -55,6 +55,8 @@ Wetterregeln stehen in `Wetter.ps1`: Schwellen für heute in `Get-TagesHinweise`
 
 Handy-Kalender: `Handy.ps1` liest per adb, am Handy wird nie etwas geändert. Filter laufen auf dem PC, nie in der Shell des Handys. adb wird beim Nutzer geladen und nur mit Unterschrift von Google benutzt; es gehört nicht ins Repo.
 
+Handy-App: `handy\web\logik.js` rechnet Termine und Wiederholungen genauso wie `questlib.ps1`, Änderungen immer in beiden Dateien machen. Texte laufen auch dort über `L('…')` und stehen in denselben Sprachdateien. Nach Änderungen an `handy\`, `sprachen\` oder `symbole\` mit `handy\bauen.ps1` neu bauen und `versionCode` erhöhen. Die App bekommt keine Berechtigungen.
+
 Aufgaben (ohne Uhrzeit) bleiben jeden Tag stehen, bis sie abgehakt sind. Termine gelten nur an ihrem Tag: alles mit `-Zeit`,
 alles Jährliche wie Geburtstage, dazu Ereignisse ohne Uhrzeit wie Ausflug oder Feier mit `-Termin`. `-Termin:$false` macht eine Aufgabe daraus. Verpasste Wiederholungen bleiben nicht stehen.
 Die `.ps1`-Dateien müssen UTF-8 **mit BOM** sein, sonst zerstört Windows PowerShell 5.1 die Umlaute.

@@ -1,0 +1,211 @@
+﻿# Gleicht Quests und Glossar mit der Handy-App ab. Wird von Questleiste.ps1 geladen, die Verbindung steht in Handy.ps1.
+# Für jedes Handy ist der zuletzt gemeinsame Stand gespeichert. Daran ist zu sehen, welche Seite etwas geändert hat.
+
+$script:HandyApk = Join-Path $PSScriptRoot 'handy\Questleiste.apk'
+$script:HandyBasisOrdner = Join-Path (Split-Path $script:QuestDatei) 'handy-app'
+$script:FeldNamen = @{ titel = 'Titel'; datum = 'Wann'; zeit = 'Uhrzeit'; wiederholung = 'Wiederholung'; abstand = 'Abstand'; bis = 'Letzter Tag, freiwillig'; notiz = 'Notizen'; text = 'Notizen'; kategorie = 'Kategorie'; termin = 'Art'; erledigtAm = 'Erledigt' }
+
+function Get-HandyBasisDatei([string]$kennung) { if ($kennung -notmatch '^[0-9a-f]{32}$') { throw (L 'Die App auf dem Handy antwortet nicht richtig.') }; Join-Path $script:HandyBasisOrdner "$kennung.json" }
+function Read-HandyBasis([string]$kennung) {
+    $d = Get-HandyBasisDatei $kennung
+    if (Test-Path -LiteralPath $d) { try { return ConvertFrom-Json ([IO.File]::ReadAllText($d, $script:Utf8)) } catch { } }
+    [pscustomobject]@{ quests = @(); glossar = @() }
+}
+
+# --- Zusammenführen ---
+# Vergleichsform: Leeres ist gleich, egal ob es fehlt, "" oder 0 ist. Nur bei "termin" und "zeigen" zählt der Unterschied.
+function Get-Vergleich([string]$feld, $wert) {
+    if ($feld -eq 'termin') { return $(if ($null -eq $wert) { '' } else { [string][bool]$wert }) }
+    if ($feld -eq 'zeigen') { return $(if ($null -eq $wert) { '' } else { '=' + (@($wert | Sort-Object) -join '|') }) }
+    if ($null -eq $wert -or $wert -is [bool] -and -not $wert -or [string]$wert -in '', '0') { return '' }
+    if ($feld -eq 'angaben') { return (@($wert.PSObject.Properties | Where-Object Value | Sort-Object Name | ForEach-Object { "$($_.Name)=$($_.Value)" }) -join '|') }
+    ([string]$wert).Replace("`r", '')
+}
+function Get-TageListe($q) { @($q.erledigtTage | Where-Object { $_ }) }
+function Set-Eigenschaft($e, [string]$name, $wert) { $e | Add-Member -NotePropertyName $name -NotePropertyValue $wert -Force }
+function Copy-Eintrag($e) { ConvertFrom-Json (ConvertTo-Json $e -Depth 6 -Compress) }
+function Test-Gleich($a, $b) {
+    foreach ($n in @($a.PSObject.Properties.Name) + @($b.PSObject.Properties.Name) | Select-Object -Unique) {
+        if ($n -in 'id', 'stand') { continue }
+        if ($n -eq 'erledigtTage') { if ((@(Get-TageListe $a | Sort-Object -Unique) -join ',') -ne (@(Get-TageListe $b | Sort-Object -Unique) -join ',')) { return $false } }
+        elseif ((Get-Vergleich $n $a.$n) -cne (Get-Vergleich $n $b.$n)) { return $false }
+    }
+    $true
+}
+# Ein Eintrag, der auf beiden Seiten da ist. $wahl: "id/feld" -> pc oder handy
+function Merge-Eintrag($basis, $pc, $handy, $wahl, $fragen) {
+    $e = Copy-Eintrag $pc
+    foreach ($n in @($pc.PSObject.Properties.Name) + @($handy.PSObject.Properties.Name) | Select-Object -Unique) {
+        if ($n -in 'id', 'stand') { continue }
+        if ($n -eq 'erledigtTage') {
+            $b = @(Get-TageListe $basis); $p = @(Get-TageListe $pc); $h = @(Get-TageListe $handy)
+            Set-Eigenschaft $e $n @(@($p) + @($h) | Select-Object -Unique | Where-Object { $_ -notin $b -or ($_ -in $p -and $_ -in $h) } | Sort-Object); continue
+        }
+        $p = Get-Vergleich $n $pc.$n; $h = Get-Vergleich $n $handy.$n; $b = Get-Vergleich $n $basis.$n
+        if ($p -ceq $h -or $h -ceq $b) { continue }
+        if ($p -cne $b) {
+            # Auf beiden Seiten abgehakt: Der spätere Tag gilt, da gibt es nichts zu fragen.
+            if ($n -eq 'datum' -and $pc.wiederholung -eq 'nachErledigung' -and $handy.wiederholung -eq 'nachErledigung' -and $p -and $h) { if ([string]::CompareOrdinal($p, $h) -ge 0) { continue } }
+            elseif ($n -eq 'erledigtAm' -and $p -and $h) { continue }
+            else {
+                $k = "$($pc.id)/$n"
+                if (-not $wahl[$k]) { $fragen.Add([pscustomobject]@{ schluessel = $k; titel = [string]$pc.titel; feld = $n; pc = $pc; handy = $handy }); continue }
+                if ($wahl[$k] -eq 'pc') { continue }
+            }
+        }
+        Set-Eigenschaft $e $n $handy.$n
+    }
+    $e
+}
+# Führt eine Liste zusammen. Geändertes geht vor Gelöschtem, damit nichts verloren geht.
+function Merge-Liste([string]$art, $basis, $pc, $handy, $wahl, $fragen) {
+    $bi = @{}; foreach ($x in $basis) { $bi[$x.id] = $x }; $hi = @{}; foreach ($x in $handy) { $hi[$x.id] = $x }; $pi_ = @{}; foreach ($x in $pc) { $pi_[$x.id] = $x }
+    $liste = New-Object 'System.Collections.Generic.List[object]'; $zumPc = New-Object 'System.Collections.Generic.List[object]'
+    foreach ($p in $pc) {
+        $h = $hi[$p.id]; $b = $bi[$p.id]
+        if ($h) { $e = Merge-Eintrag $b $p $h $wahl $fragen; if (Test-Gleich $e $p) { $liste.Add($p) } else { $liste.Add($e); $zumPc.Add($e) } }
+        elseif ($b -and (Test-Gleich $b $p)) { $zumPc.Add($p) }   # am Handy gelöscht
+        else { $liste.Add($p) }
+    }
+    foreach ($h in $handy) {
+        if ($pi_[$h.id]) { continue }
+        $b = $bi[$h.id]; if ($b -and (Test-Gleich $b $h)) { continue }   # am PC gelöscht
+        $da = if ($b) { $null } elseif ($art -eq 'glossar') { $liste | Where-Object { $_.titel -eq $h.titel } | Select-Object -First 1 }
+        else { $liste | Where-Object { $_.titel -eq $h.titel -and [string]$_.datum -eq [string]$h.datum -and [string]$_.zeit -eq [string]$h.zeit -and [string]$_.wiederholung -eq [string]$h.wiederholung } | Select-Object -First 1 }
+        if (-not $da) { $n = Copy-Eintrag $h; $liste.Add($n); $zumPc.Add($n); continue }
+        # Auf beiden Seiten unabhängig angelegt: ergänzen statt doppeln
+        $e = Copy-Eintrag $da; $feld = if ($art -eq 'glossar') { 'text' } else { 'notiz' }
+        if ($h.$feld -and -not ([string]$e.$feld).Contains([string]$h.$feld)) { Set-Eigenschaft $e $feld "$($e.$feld)`r`n$($h.$feld)".Trim() }
+        if ($h.ort -and -not $e.ort) { Set-Eigenschaft $e 'ort' $h.ort }
+        if (-not (Test-Gleich $e $da)) { $liste[$liste.IndexOf($da)] = $e; $zumPc.Add($e) }
+    }
+    @{ liste = $liste; zumPc = $zumPc }
+}
+function Merge-Handy($basis, $quests, $glossar, $app, $wahl) {
+    $q = @($app.quests | Where-Object { $_ }); $g = @($app.glossar | Where-Object { $_ }); $bq = @($basis.quests | Where-Object { $_ }); $bg = @($basis.glossar | Where-Object { $_ })
+    # Fehlt auf einer Seite plötzlich ein Großteil, ist sie eher neu eingerichtet oder beschädigt als aufgeräumt. Dann wird nichts gelöscht.
+    foreach ($seite in @(, (@($q) + $g)) + @(, (@($quests) + $glossar))) {
+        $da = @($seite | ForEach-Object id); $bekannt = @($bq) + $bg; $weg = @($bekannt | Where-Object { $_.id -notin $da }).Count
+        if ($weg -ge 3 -and ($weg -eq $bekannt.Count -or ($weg -ge 5 -and $weg * 2 -gt $bekannt.Count))) { $bq = @(); $bg = @(); break }
+    }
+    $fragen = New-Object 'System.Collections.Generic.List[object]'
+    @{ quests = Merge-Liste 'quests' $bq $quests $q $wahl $fragen; glossar = Merge-Liste 'glossar' $bg $glossar $g $wahl $fragen; fragen = $fragen }
+}
+function Get-Unterschiede($neu, $alt) {
+    $i = @{}; foreach ($x in $alt) { if ($x) { $i[$x.id] = $x } }; $n = 0
+    foreach ($x in $neu) { if (-not $i[$x.id] -or -not (Test-Gleich $x $i[$x.id])) { $n++ }; $i.Remove($x.id) }
+    $n + $i.Count
+}
+# Liefert, was ans Handy geht, oder nichts, wenn die Fragen abgebrochen wurden.
+function Merge-HandyApp([string]$text, [scriptblock]$fragen) {
+    $app = ConvertFrom-Json $text; $basis = Read-HandyBasis $app.kennung; $wahl = @{}
+    $m = Merge-Handy $basis @(Get-Quests) @(Get-Glossar) $app $wahl
+    if ($m.fragen.Count) { $wahl = & $fragen $m.fragen.ToArray(); if (-not $wahl) { return } }
+    $vorher = Get-DatenText; $anzahl = 0
+    if ($m.fragen.Count -or $m.quests.zumPc.Count -or $m.glossar.zumPc.Count) {
+        Edit-Quests {
+            param($ql, $gl, $kl)
+            $m = Merge-Handy $basis $ql.ToArray() $gl.ToArray() $app $wahl
+            if ($m.fragen.Count) { throw (L 'Während des Abgleichs wurde etwas geändert. Bitte nochmal abgleichen.') }
+            $alteTitel = @{}; foreach ($g in $gl) { $alteTitel[$g.id] = $g.titel }
+            $ql.Clear(); foreach ($q in $m.quests.liste) { $ql.Add($q) }; $gl.Clear(); foreach ($g in $m.glossar.liste) { $gl.Add($g) }
+            foreach ($g in $m.glossar.zumPc) { if ($alteTitel[$g.id] -and $alteTitel[$g.id] -cne $g.titel) { Rename-Bezug $ql $g $alteTitel[$g.id] } }
+            foreach ($q in $m.quests.zumPc) { if ($ql.Contains($q)) { [void]@(Add-FeldEintraege $gl $kl $q) } }
+        }
+        $anzahl = (Merge-Zaehler $vorher)
+    }
+    $quests = @(Get-Quests); $glossar = @(Get-Glossar); $p = Get-Palette
+    $bilder = @{}; $eigene = Get-QuestBilder; foreach ($q in $quests) { $b = $eigene[[string]$q.id]; if ($b -and $script:Symbole.Contains($b)) { $bilder[$q.id] = $b } }
+    $neu = [pscustomobject]@{
+        kennung = $app.kennung; version = $app.version; quests = $quests; glossar = $glossar; kategorien = @(Get-Kategorien); abgeglichen = (Get-Date).ToString('s')
+        aussehen = @{ sprache = $script:sprache; hinten = @($p.hinten); schrift = $p.schrift; akzent = $p.akzent; zier = [bool]$script:Designs[[string]$script:einst.design].zier; bilder = $bilder }
+    }
+    $json = ConvertTo-Json $neu -Depth 7 -Compress
+    # Nur einfache Zeichen, dann kann auf dem Weg durch Windows und adb nichts verloren gehen.
+    $json = [regex]::Replace($json, '[^\x20-\x7E]', { param($z) '\u{0:x4}' -f [int][char]$z.Value })
+    @{ kennung = $app.kennung; json = $json; abgeglichen = $neu.abgeglichen; vomHandy = $anzahl; zumHandy = (Get-Unterschiede $quests $app.quests) + (Get-Unterschiede $glossar $app.glossar); vorher = $vorher; nachher = Get-DatenText
+        basis = ConvertTo-Json @{ quests = $quests; glossar = $glossar } -Depth 6 -Compress }
+}
+function Merge-Zaehler([string]$vorher) {
+    $a = if ($vorher) { ConvertFrom-Json $vorher }
+    (Get-Unterschiede @(Get-Quests) @($a.quests)) + (Get-Unterschiede @(Get-Glossar) @($a.glossar))
+}
+function Save-HandyBasis($a) {
+    $d = Get-HandyBasisDatei $a.kennung; [void][IO.Directory]::CreateDirectory($script:HandyBasisOrdner)
+    [IO.File]::WriteAllText("$d.neu", $a.basis, $script:Utf8); [IO.File]::Copy("$d.neu", $d, $true); [IO.File]::Delete("$d.neu")
+}
+
+# --- Fragen, wenn beide Seiten dasselbe geändert haben ---
+$script:FragenXaml = @'
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Was soll gelten?" Width="560" SizeToContent="Height" WindowStyle="None" AllowsTransparency="True" ShowInTaskbar="False"
+        Background="Transparent" ResizeMode="NoResize" WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" FontSize="14"
+        Foreground="{DynamicResource Schrift}" UseLayoutRounding="True">
+  RESSOURCEN
+  <Border Background="{DynamicResource HinterFest}" BorderBrush="{DynamicResource Akzent}" BorderThickness="1" CornerRadius="8">
+    <StackPanel Margin="22,18,22,20">
+      <TextBlock Text="Was soll gelten?" FontFamily="{DynamicResource Zier}" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource Akzent}"/>
+      <TextBlock Text="Das wurde am PC und am Handy verschieden geändert." FontSize="12.5" Foreground="{DynamicResource Leise}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+      <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="430"><StackPanel x:Name="Zeilen" Margin="0,0,8,0"/></ScrollViewer>
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
+        <Button x:Name="Spaeter" Style="{StaticResource Flach}" Content="Später" IsCancel="True"/>
+        <Button x:Name="Uebernehmen" Style="{StaticResource Flach}" Content="Übernehmen" IsDefault="True" Margin="0"/>
+      </StackPanel>
+    </StackPanel>
+  </Border>
+</Window>
+'@
+function Get-FrageWert($e, [string]$feld) {
+    $w = $e.$feld
+    $t = switch ($feld) {
+        { $_ -in 'datum', 'bis', 'erledigtAm' } { if ($w) { (ConvertFrom-Tag $w).ToString((L 'ddd, d. MMM yyyy'), $script:Kultur) } }
+        { $_ -in 'wiederholung', 'abstand' } { Get-WiederholText $e }
+        'termin' { if (Test-Termin $e) { (L 'Termin') } else { (L 'Aufgabe') } }
+        'bonus' { if ($w) { (L 'Bonusquest') } else { (L 'Normale Quest') } }
+        'kategorie' { Get-Anzeige $w }
+        'angaben' { @($w.PSObject.Properties | Where-Object Value | ForEach-Object { "$($_.Name): $($_.Value)" }) -join ', ' }
+        'zeigen' { @($w) -join ', ' }
+        default { [string]$w }
+    }
+    if ($t) { $t = ([string]$t).Trim(); if ($t.Length -gt 220) { $t.Substring(0, 220) + ' …' } else { $t } } else { (L 'leer') }
+}
+function Get-FrageName([string]$feld) {
+    if ($feld -eq 'ort') { Get-Anzeige 'Wo' } elseif ($feld -eq 'wer') { Get-Anzeige 'Wer' } elseif ($feld -eq 'bonus') { (L 'Bonusquest') } elseif ($script:FeldNamen[$feld]) { L $script:FeldNamen[$feld] } else { (L 'Felder wählen') }
+}
+function Show-HandyFragen($fragen) {
+    $stile = [regex]::Match($script:BuchXaml, '(?s)<Window\.Resources>.*?(?=</Window\.Resources>)').Value + $script:WahlStil
+    $dialog = [Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader ([xml](Convert-Xaml $script:FragenXaml).Replace('RESSOURCEN', $stile))))
+    $dialog.Resources.MergedDictionaries.Add($script:farben)
+    $script:hf = @{ fenster = $dialog; wahl = @{}; fertig = $false }; $ziel = $dialog.FindName('Zeilen')
+    foreach ($f in $fragen) {
+        $script:hf.wahl[$f.schluessel] = 'handy'
+        $k = New-Text "$($f.titel) · $(Get-FrageName $f.feld)" 'Schrift'; $k.FontWeight = 'SemiBold'; $k.Margin = '0,14,0,6'; [void]$ziel.Children.Add($k)
+        foreach ($s in 'handy', 'pc') {
+            $r = New-Object Windows.Controls.RadioButton; $r.Style = $dialog.FindResource('Wahl'); $r.GroupName = $f.schluessel; $r.Margin = '0,0,0,6'; $r.HorizontalContentAlignment = 'Left'
+            $wert = Get-FrageWert $f.$s $f.feld; $text = if ($s -eq 'pc') { (L "Am PC: {0}" $wert) } else { (L "Am Handy: {0}" $wert) }
+            $r.Content = New-Text $text 'Schrift'; [Windows.Automation.AutomationProperties]::SetName($r, $text)
+            $r.Tag = @($f.schluessel, $s); $r.IsChecked = $s -eq 'handy'; $r.Add_Checked({ $script:hf.wahl[$this.Tag[0]] = $this.Tag[1] }); [void]$ziel.Children.Add($r)
+        }
+    }
+    $dialog.FindName('Uebernehmen').Add_Click({ $script:hf.fertig = $true; $script:hf.fenster.Close() })
+    $dialog.Add_MouseLeftButtonDown({ $script:hf.fenster.DragMove() })
+    $dialog.Owner = $fenster; [void]$dialog.ShowDialog()
+    if ($script:hf.fertig) { $script:hf.wahl }
+}
+
+# --- Ablauf ---
+function Sync-HandyApp([string]$text, [bool]$vonHand) {
+    Save-Eintrag
+    $a = Merge-HandyApp $text { param($f) Show-HandyFragen $f }
+    if (-not $a) { Set-HandyStatus (L 'Der Abgleich wartet noch auf deine Entscheidung.') 'Akzent'; return }
+    if ($a.vomHandy) { $script:rueck = @{ vorher = $a.vorher; nachher = $a.nachher }; $script:buchStand = ''; Update-Leiste }
+    Start-HandyLauf 'schreiben' $vonHand $a
+}
+function Complete-HandyApp($st, $a, [bool]$vonHand) {
+    if ($st.ergebnis -ne 'fertig') { Show-HandyErgebnis (L 'Das Handy hat den neuen Stand nicht angenommen. Bitte nochmal abgleichen.') 'Fehler' (-not $vonHand); return }
+    Save-HandyBasis $a
+    $viel = [bool]($a.vomHandy + $a.zumHandy)
+    Show-HandyErgebnis (L "Mit dem Handy abgeglichen. Vom Handy: {0}, zum Handy: {1}" $a.vomHandy $a.zumHandy) 'Fertig' ($viel -and (-not $vonHand -or $a.vomHandy))
+    if ($a.vomHandy) { $ui.Rueck.Visibility = 'Visible' }
+}
