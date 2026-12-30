@@ -83,6 +83,7 @@ final class Fotos {
             for (int i = 0; i < g.length(); i++) da.add(g.getJSONObject(i).optString("foto") + ".jpg");
             JSONObject w = d.optJSONObject("bildwahl");   // als Bild gewählt, aber noch nicht abgeglichen
             if (w != null) for (Iterator<String> i = w.keys(); i.hasNext(); ) da.add(w.optString(i.next()) + ".jpg");
+            JSONArray a = d.optJSONArray("bildaktionen"); for (int i = 0; a != null && i < a.length(); i++) da.add(a.getJSONObject(i).optString("n") + ".jpg");
             File[] alle = ordner(c).listFiles(); long jetzt = System.currentTimeMillis();
             if (alle != null) for (File f : alle) if (da.contains(f.getName())) f.setLastModified(jetzt); else if (jetzt - f.lastModified() > 30L * 86400000) f.delete();
         } catch (Exception e) { /* dann beim nächsten Start */ }

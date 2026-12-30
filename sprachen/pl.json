@@ -703,7 +703,6 @@
     "Vorschläge": "Propozycje",
     "Wunsch": "Życzenie",
     "Wunsch, freiwillig": "Życzenie, opcjonalnie",
-    "Symbole": "Symbole",
     "Neue Bildvorschläge für »{0}« sind fertig. Du findest sie unter »Bild ändern«.": "Nowe propozycje obrazków dla „{0}” są gotowe. Znajdziesz je w „Zmień obrazek”.",
     "{0}, ausgeblendet": "{0}, ukryte",
     "{0}, sichtbar": "{0}, widoczne",
@@ -760,7 +759,17 @@
     "Das Handy ist nie online. Dein PC zeichnet drei Vorschläge mit ChatGPT, sobald du es ansteckst. Hinaus gehen nur der Titel und dein Wunsch, bei Personen nur der Wunsch.": "Telefon nigdy nie łączy się z internetem. Gdy go podłączysz, Twój komputer narysuje trzy propozycje z pomocą ChatGPT. Wysyłane są tylko tytuł i Twoje życzenie, a w przypadku osób samo życzenie.",
     "Dein PC zeichnet gerade, das dauert ein paar Minuten. Danach kommen die Vorschläge beim Abgleich hierher.": "Twój komputer właśnie rysuje, to potrwa kilka minut. Potem propozycje trafią tutaj przy synchronizacji.",
     "Vorgemerkt. Steck das Handy an deinen PC, dann zeichnet er die Vorschläge.": "Zapisano. Podłącz telefon do komputera, a narysuje on propozycje.",
-    "Dein Handy steckt, antwortet aber nicht. Schalte dort in den Entwickleroptionen »USB-Debugging« aus und wieder ein.": "Telefon jest podłączony, ale nie odpowiada. Wyłącz w nim i włącz ponownie „Debugowanie USB” w Opcjach programisty."
+    "Dein Handy steckt, antwortet aber nicht. Schalte dort in den Entwickleroptionen »USB-Debugging« aus und wieder ein.": "Telefon jest podłączony, ale nie odpowiada. Wyłącz w nim i włącz ponownie „Debugowanie USB” w Opcjach programisty.",
+    "Bild löschen": "Usuń obraz",
+    "Eigenes Bild {0}": "Własny obraz {0}",
+    "Aus den allgemeinen Bildern nehmen": "Usuń z ogólnych obrazów",
+    "Zu den allgemeinen Bildern legen": "Dodaj do ogólnych obrazów",
+    "Fertig": "Gotowe",
+    "Bilder bearbeiten": "Edytuj obrazy",
+    "Bild hinzufügen": "Dodaj obraz",
+    "Allgemeine Bilder": "Ogólne obrazy",
+    "Mit dem Plus kommt ein Vorschlag zu den allgemeinen Bildern, mit dem X löschst du ein Bild.": "Plusem dodasz propozycję do ogólnych obrazów, a krzyżykiem usuniesz obraz.",
+    "Gelöschte Symbole zurückholen": "Przywróć usunięte symbole"
   },
   "lebensmittel": {
     "Äpfel": "Jabłka",

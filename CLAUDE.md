@@ -65,6 +65,8 @@ Fotos im Glossar: Der Eintrag hält nur den Namen in `foto`, die Dateien liegen 
 
 Verknüpfungen zwischen Quests und Glossar: `Test-Bezug` und `Test-Nennung` (auch nur im Titel genannt) in `questlib.ps1`, `bezug` und `nennt` in `logik.js`, ebenso `Get-GlossarRang`/`glossarRang` und `Get-GlossarBild`/`glossarBild`, Änderungen immer in beiden. Am Handy gewählte Bilder stehen in `bildwahl` (Kennung -> Symbol, Fotoname oder leer für zurückgesetzt), `Merge-Bildwahl` übernimmt sie beim Abgleich in `bilder.json`. Gezeichnet wird nur am PC: Das Handy merkt sich Wünsche in `zeichnen`, `Start-Zeichenauftraege` in `Bildauswahl.ps1` zeichnet nach dem Abgleich, `aussehen.zeichnet` bringt Stand und Vorschläge zurück. Gescheiterte Aufträge beginnen nie von selbst neu.
 
+Allgemeine Bilder (für alle Einträge wählbar): `Get-Sammlung` in `Bildauswahl.ps1`, gespeichert in `bildersammlung.json` (`bilder` = eigene, `ohne` = ausgeblendete Symbole). Mitgelieferte Symbole werden nie gelöscht, nur nicht mehr angeboten. Eine eigene Bilddatei geht erst weg, wenn nichts sie mehr braucht (`Remove-UnbenutztesBild`). Das Handy merkt sich Änderungen der Reihe nach in `bildaktionen`, `Merge-Bildaktionen` führt sie am PC aus, `bilderStand` in `app.js` zeigt sie schon vorher.
+
 PowerShell unterscheidet bei Funktionsnamen keine Großbuchstaben. Zwei Dateien dürfen deshalb nie denselben Namen in anderer Schreibweise haben, die zuletzt geladene gewinnt.
 
 Solange das Handy angesteckt ist, hört `Handy.ps1` per `logcat` mit (Lauf `horchen`): Die App schreibt nach jedem Speichern nur Standnummer und Anfang der Kennung ins Protokoll, nie Inhalte, dann wird sofort abgeglichen. Sobald ein anderes adb läuft (Anschluss 5037), wird das Handy losgelassen.

@@ -703,7 +703,6 @@
     "Vorschläge": "备选图片",
     "Wunsch": "要求",
     "Wunsch, freiwillig": "要求（选填）",
-    "Symbole": "图标",
     "Neue Bildvorschläge für »{0}« sind fertig. Du findest sie unter »Bild ändern«.": "“{0}”的新备选图片已画好，可在“更换图片”中查看。",
     "{0}, ausgeblendet": "{0}，已隐藏",
     "{0}, sichtbar": "{0}，已显示",
@@ -760,7 +759,17 @@
     "Das Handy ist nie online. Dein PC zeichnet drei Vorschläge mit ChatGPT, sobald du es ansteckst. Hinaus gehen nur der Titel und dein Wunsch, bei Personen nur der Wunsch.": "手机从不联网。手机一连上电脑，电脑就会用 ChatGPT 画出三个方案。发送出去的只有标题和你的要求，人物则只发送你的要求。",
     "Dein PC zeichnet gerade, das dauert ein paar Minuten. Danach kommen die Vorschläge beim Abgleich hierher.": "电脑正在绘制，需要几分钟。完成后，方案会在同步时传到这里。",
     "Vorgemerkt. Steck das Handy an deinen PC, dann zeichnet er die Vorschläge.": "已记下。把手机连上电脑，电脑就会开始绘制方案。",
-    "Dein Handy steckt, antwortet aber nicht. Schalte dort in den Entwickleroptionen »USB-Debugging« aus und wieder ein.": "手机已连接，但没有响应。请在手机的“开发者选项”中关闭“USB 调试”，然后重新打开。"
+    "Dein Handy steckt, antwortet aber nicht. Schalte dort in den Entwickleroptionen »USB-Debugging« aus und wieder ein.": "手机已连接，但没有响应。请在手机的“开发者选项”中关闭“USB 调试”，然后重新打开。",
+    "Bild löschen": "删除图片",
+    "Eigenes Bild {0}": "自定义图片 {0}",
+    "Aus den allgemeinen Bildern nehmen": "从通用图片中移除",
+    "Zu den allgemeinen Bildern legen": "添加到通用图片",
+    "Fertig": "完成",
+    "Bilder bearbeiten": "编辑图片",
+    "Bild hinzufügen": "添加图片",
+    "Allgemeine Bilder": "通用图片",
+    "Mit dem Plus kommt ein Vorschlag zu den allgemeinen Bildern, mit dem X löschst du ein Bild.": "点加号可将推荐图片添加到通用图片，点 X 可删除图片。",
+    "Gelöschte Symbole zurückholen": "恢复已删除的图标"
   },
   "lebensmittel": {
     "Äpfel": "苹果",

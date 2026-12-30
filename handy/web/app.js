@@ -47,6 +47,7 @@ window.fotoAngekommen = () => {
   const t = speicher.fotoAbholen(); if (!t) return;
   const [id, name] = t.split(' ');
   if (!name) zeigeHinweis(L('Diese Datei lässt sich nicht als Bild öffnen.'));
+  else if (id.startsWith('samm:')) { aendern(d => { d.bildaktionen = [].concat(d.bildaktionen || [], { a: 'dazu', n: name, id: '' }); }); if (fotoZiel) fotoZiel.zeige(); }
   else if (fotoZiel && fotoZiel.id === id) fotoZiel.setze(name);
   else if (id.startsWith('bild:')) { setzeBild(id.slice(5), name); zeichnen(); }
   else if (daten.glossar.some(g => g.id === id)) { aendern(d => { d.glossar.find(g => g.id === id).foto = name; }); zeichnen(); zeigeHinweis(L('Gespeichert')); }
@@ -519,25 +520,41 @@ function blattAuf(titel, inhalt, speichern, loeschen, symbol) {
   b.hidden = false; b.firstChild.scrollTop = 0;
 }
 function setzeBild(id, name) { return aendern(d => { (d.bildwahl = d.bildwahl || {})[id] = name; }); }
+// Allgemeine Bilder: Stand vom PC und was hier seitdem gelöscht, aufgehoben oder hinzugefügt wurde, wie Merge-Bildaktionen am PC
+function bilderStand(id) {
+  const a = daten.aussehen || {}; let bilder = [].concat(a.allgemein || []), ohne = new Set([].concat(a.ohne || [])); const weg = new Set();
+  for (const x of [].concat(daten.bildaktionen || [])) {
+    if (x.a === 'dazu') bilder = [x.n, ...bilder.filter(n => n !== x.n)]; else if (x.a === 'heraus') bilder = bilder.filter(n => n !== x.n);
+    else if (x.a === 'weg' && x.id === id) weg.add(x.n); else if (x.a === 'ohne') ohne.add(x.n); else if (x.a === 'alle') ohne = new Set();
+  }
+  return { bilder, ohne, weg };
+}
 // Bild ändern wie am PC: Vorschläge von ChatGPT, mitgelieferte Symbole, eigene Bilder oder ein Foto.
 // Das Handy ist nie online: Der Wunsch wartet in »zeichnen«, der PC zeichnet nach dem Abgleich und schickt die Vorschläge in aussehen.zeichnet zurück.
 function bildBlatt(e, art) {
   const ist = art === 'quest' ? bildName(e) : glossarBild(e), setze = n => { if (setzeBild(e.id, n)) blattZu(); }, knopf = (t, tun) => el('button', { klasse: 'knopf', text: t, onclick: tun });
-  const alleVorschlaege = Object.values((daten.aussehen || {}).zeichnet || {}).flatMap(z => [].concat(z.bilder || []));
-  const wunsch = el('input', { maxlength: 120, 'aria-label': L('Wunsch, freiwillig') }), feld = el('div', { klasse: 'feld' });
-  const kachel = (n, name) => el('button', { 'aria-label': name, 'aria-pressed': String(n === ist), onclick: () => setze(n) }, ladeBild(bildQuelle(n), 'symbole/aufgabe.jpg', null, 'vorschlag'));
-  const zeigeVorschlaege = () => {
-    const z = ((daten.aussehen || {}).zeichnet || {})[e.id] || {}, w = (daten.zeichnen || {})[e.id], wartet = typeof w === 'string', malt = !wartet && w !== null && z.stand === 'offen', bilder = [].concat(z.bilder || []);
-    const merke = x => { if (aendern(d => { d.zeichnen = d.zeichnen || {}; if (x === undefined) delete d.zeichnen[e.id]; else d.zeichnen[e.id] = x; })) zeigeVorschlaege(); };
-    feld.replaceChildren(...[el('span', { text: L('Vorschläge') }), bilder.length && el('div', { klasse: 'bildwahl vorschlaege' }, bilder.map((n, i) => kachel(n, L('Vorschlag {0}', i + 1)))), !wartet && !malt && z.stand === 'fehler' && el('p', { klasse: 'fehler', text: L('Kein Logo gezeichnet: {0}', z.text) }),
+  const wunsch = el('input', { maxlength: 120, 'aria-label': L('Wunsch, freiwillig') }), feld = el('div', { klasse: 'feld' }), sammlung = el('div', { klasse: 'feld' }); let bearbeiten = false;
+  const tu = (a, n, id) => { if (aendern(d => { d.bildaktionen = [].concat(d.bildaktionen || [], { a, n, id: id || '' }); if (a === 'weg' && eigenesBild(id) === n) (d.bildwahl = d.bildwahl || {})[id] = ''; })) zeige(); };
+  const ecke = (zeichen, name, seite, tun) => el('button', { klasse: 'ecke ' + seite, 'aria-label': name, text: zeichen, onclick: tun });
+  // Beim Bearbeiten wählt ein Tipp auf das Bild nichts aus, dann zählen nur die Knöpfe in den Ecken.
+  const kachel = (n, name, rolle, ...ecken) => el('div', { klasse: 'bildkachel' }, el('button', { 'aria-label': name, 'aria-pressed': String(n === ist), onclick: () => { if (!bearbeiten) setze(n); } }, ladeBild(bildQuelle(n), 'symbole/aufgabe.jpg', null, rolle)), bearbeiten && ecken);
+  const zeigeVorschlaege = s => {
+    const z = ((daten.aussehen || {}).zeichnet || {})[e.id] || {}, w = (daten.zeichnen || {})[e.id], wartet = typeof w === 'string', malt = !wartet && w !== null && z.stand === 'offen';
+    const eigen = /^(eigen-|[a-f0-9]{32}$)/, bilder = [...new Set([eigen.test(ist) && !s.bilder.includes(ist) ? ist : '', ...[].concat(z.bilder || [])])].filter(n => n && !s.weg.has(n));
+    const merke = x => { if (aendern(d => { d.zeichnen = d.zeichnen || {}; if (x === undefined) delete d.zeichnen[e.id]; else d.zeichnen[e.id] = x; })) zeige(); };
+    const zeile = (n, i) => { const drin = s.bilder.includes(n); return kachel(n, L('Vorschlag {0}', i + 1), 'vorschlag', eigen.test(n) && ecke(drin ? '✓' : '+', drin ? L('Aus den allgemeinen Bildern nehmen') : L('Zu den allgemeinen Bildern legen'), 'links', () => tu(drin ? 'heraus' : 'dazu', n)), ecke('✕', L('Bild löschen'), 'rechts', () => tu('weg', n, e.id))); };
+    feld.replaceChildren(...[el('span', { text: L('Vorschläge') }), bilder.length && el('div', { klasse: 'bildwahl vorschlaege' }, bilder.map(zeile)), !wartet && !malt && z.stand === 'fehler' && el('p', { klasse: 'fehler', text: L('Kein Logo gezeichnet: {0}', z.text) }),
       el('p', { klasse: 'leise', text: wartet ? L('Vorgemerkt. Steck das Handy an deinen PC, dann zeichnet er die Vorschläge.') : malt ? L('Dein PC zeichnet gerade, das dauert ein paar Minuten. Danach kommen die Vorschläge beim Abgleich hierher.') : L('Das Handy ist nie online. Dein PC zeichnet drei Vorschläge mit ChatGPT, sobald du es ansteckst. Hinaus gehen nur der Titel und dein Wunsch, bei Personen nur der Wunsch.') }),
       !wartet && !malt && beschriftet(L('Wunsch, freiwillig'), wunsch), el('div', { klasse: 'taten' }, wartet || malt ? knopf(L('Abbrechen'), () => merke(z.stand === 'offen' ? null : undefined)) : knopf(L('Drei neue Vorschläge zeichnen'), () => merke(wunsch.value.trim())))].filter(Boolean));
   };
-  zeigeVorschlaege();
-  const namen = [...new Set([/^[a-f0-9]{32}$/.test(ist) ? ist : '', ...Object.keys((daten.aussehen || {}).logos || {}).filter(n => !alleVorschlaege.includes(n)), ...Object.keys(SYMBOLE)].filter(Boolean))];
-  blattAuf(L('Bild ändern'), el('div', {}, el('p', { klasse: 'leise', text: e.titel }), el('div', { klasse: 'taten' }, knopf(L('Foto aufnehmen'), () => speicher.fotoHolen(true, 'bild:' + e.id)), knopf(L('Foto auswählen'), () => speicher.fotoHolen(false, 'bild:' + e.id)), eigenesBild(e.id) && knopf(L('Zurücksetzen'), () => setze(''))),
-    feld, el('div', { klasse: 'feld' }, el('span', { text: L('Symbole') })), el('div', { klasse: 'bildwahl' }, namen.map(n => el('button', { 'aria-label': L('Symbol {0}', n), 'aria-pressed': String(n === ist), onclick: () => setze(n) }, ladeBild(bildQuelle(n), 'symbole/aufgabe.jpg', null, 'wahl'))))));
-  fotoZiel = { id: 'bild:' + e.id, setze, zeige: zeigeVorschlaege };
+  const zeigeSammlung = s => sammlung.replaceChildren(...[el('span', { text: L('Allgemeine Bilder') }),
+    el('div', { klasse: 'taten' }, knopf(L('Bild hinzufügen'), () => speicher.fotoHolen(false, 'samm:' + e.id)), knopf(bearbeiten ? L('Fertig') : L('Bilder bearbeiten'), () => { bearbeiten = !bearbeiten; zeige(); }), bearbeiten && s.ohne.size > 0 && knopf(L('Gelöschte Symbole zurückholen'), () => tu('alle', ''))),
+    bearbeiten && el('p', { klasse: 'leise', text: L('Mit dem Plus kommt ein Vorschlag zu den allgemeinen Bildern, mit dem X löschst du ein Bild.') }),
+    el('div', { klasse: 'bildwahl allgemein' }, s.bilder.map((n, i) => kachel(n, L('Eigenes Bild {0}', i + 1), 'wahl', ecke('✕', L('Bild löschen'), 'rechts', () => tu('heraus', n)))), Object.keys(SYMBOLE).filter(n => !s.ohne.has(n)).map(n => kachel(n, L('Symbol {0}', n), 'wahl', ecke('✕', L('Bild löschen'), 'rechts', () => tu('ohne', n)))))].filter(Boolean));
+  const zeige = () => { const s = bilderStand(e.id); zeigeVorschlaege(s); zeigeSammlung(s); };
+  zeige();
+  blattAuf(L('Bild ändern'), el('div', {}, el('p', { klasse: 'leise', text: e.titel }), el('div', { klasse: 'taten' }, knopf(L('Foto aufnehmen'), () => speicher.fotoHolen(true, 'bild:' + e.id)), knopf(L('Foto auswählen'), () => speicher.fotoHolen(false, 'bild:' + e.id)), eigenesBild(e.id) && knopf(L('Zurücksetzen'), () => setze(''))), feld, sammlung));
+  fotoZiel = { id: 'bild:' + e.id, setze, zeige };
 }
 const bildKnopf = (e, art, quelle) => el('button', { klasse: 'bildknopf', 'aria-label': L('Bild ändern'), onclick: () => springe(e.id, () => bildBlatt(e, art)) }, ladeBild(quelle, 'symbole/aufgabe.jpg', 'gross' + (art === 'quest' ? '' : ' rund'), 'blatt'));
 // Verknüpfungen in beide Richtungen, wie Update-Bezug am PC
