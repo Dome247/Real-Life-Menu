@@ -27,7 +27,7 @@ foreach ($f in Get-ChildItem "$app\sprachen" -Filter *.json) {
     $s = @{}; foreach ($k in $d['symbole'].Keys) { $s[$k] = @($d['symbole'][$k] | ForEach-Object { $(if ($_[0] -eq '=') { '=' }) + $_.TrimStart('=') }) }; $stichworte[$f.BaseName] = $s
 }
 $symbole = [IO.File]::ReadAllText("$app\symbole\stichworte.json", $u)
-[IO.File]::WriteAllText("$web\texte.js", "const SPRACHEN = $(J $sprachen);`nconst TEXTE = $(J $texte);`nconst LEBENSMITTEL = $(J $essen);`nconst SYMBOLE = $symbole;`nconst SYMBOLE_SPRACHE = $(J $stichworte);`nfor (const s of Object.values(SYMBOLE_SPRACHE)) for (const n in s) s[n] = s[n].map(w => (w[0] === '=' ? '=' : '') + Logik.suchform(w).trim());`n", $u)
+[IO.File]::WriteAllText("$web\texte.js", "const SPRACHEN = $(J $sprachen);`nconst TEXTE = $(J $texte);`nconst LEBENSMITTEL = $(J $essen);`nconst SYMBOLE = $symbole;`nconst KARTENSTIL = $($js.Serialize([IO.File]::ReadAllText("$app\kartenstil.txt", $u)));`nconst SYMBOLE_SPRACHE = $(J $stichworte);`nfor (const s of Object.values(SYMBOLE_SPRACHE)) for (const n in s) s[n] = s[n].map(w => (w[0] === '=' ? '=' : '') + Logik.suchform(w).trim());`n", $u)
 # Texte für das Übernehmen aus Kalender und Kontakten
 $q = @{ de = @{ person = 'Person:'; ort = 'Ort:'; bis = 'Bis {0}'; geburtstag = 'Geburtstag von {0}' } }
 foreach ($s in $texte.Keys) { $q[$s] = @{ person = $texte[$s]['Person:']; ort = $texte[$s]['Ort:']; bis = $texte[$s]['Bis {0}']; geburtstag = $texte[$s]['Geburtstag von {0}'] } }
@@ -64,7 +64,7 @@ if (-not (Test-Path $speicher)) {
 Add-Type -AssemblyName System.Security
 $ausweis = New-Object Security.Cryptography.X509Certificates.X509Certificate2 $speicher, $env:QUEST_KENNWORT, 'EphemeralKeySet'
 [IO.File]::WriteAllBytes("$PSScriptRoot\unterschrift.cer", $ausweis.Export('Cert'))
-$programm = @(Get-ChildItem $app -Filter *.ps1 -File) + @('.gitignore', 'CLAUDE.md', 'LICENSE', 'README.md', 'sprachbefehl.txt' | ForEach-Object { Get-Item -LiteralPath "$app\$_" -Force }) +
+$programm = @(Get-ChildItem $app -Filter *.ps1 -File) + @('.gitignore', 'CLAUDE.md', 'LICENSE', 'README.md', 'sprachbefehl.txt', 'kartenstil.txt', 'Kartenmaler.cs' | ForEach-Object { Get-Item -LiteralPath "$app\$_" -Force }) +
     @(Get-ChildItem "$app\saison", "$app\sprachen", "$app\symbole", "$PSScriptRoot\java", "$PSScriptRoot\res", "$PSScriptRoot\web" -Recurse -File) + @(Get-ChildItem $PSScriptRoot -File | Where-Object Name -ne 'Questleiste.apk')
 $dateien = @(foreach ($f in $programm) {
     $ziel = $f.FullName.Substring($app.Length + 1).Replace('\', '/')

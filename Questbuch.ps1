@@ -61,6 +61,7 @@ $script:BuchXaml = @'
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
           <Button x:Name="RQuests" Style="{StaticResource Reiter}" Content="Quests"/>
           <Button x:Name="RKalender" Style="{StaticResource Reiter}" Content="Kalender"/>
+          <Button x:Name="RKarte" Style="{StaticResource Reiter}" Content="Karte"/>
           <Button x:Name="RGlossar" Style="{StaticResource Reiter}" Content="Glossar"/>
           <Button x:Name="RChronik" Style="{StaticResource Reiter}" Content="Chronik"/>
           <Button x:Name="RGourmet" Style="{StaticResource Reiter}" Content="Gourmet"/>
@@ -174,6 +175,39 @@ $script:BuchXaml = @'
             <TextBox x:Name="FText" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Padding="12" AutomationProperties.Name="Notizen"/>
           </DockPanel>
         </Grid>
+        <Grid x:Name="SKarte">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="280"/><ColumnDefinition/></Grid.ColumnDefinitions>
+          <DockPanel Margin="0,0,18,0">
+            <TextBlock DockPanel.Dock="Top" Text="Auf der Karte finden" Foreground="{DynamicResource Leise}" FontSize="12.5" Margin="0,0,0,4"/>
+            <TextBox x:Name="WSuche" DockPanel.Dock="Top" Margin="0,0,0,8" AutomationProperties.Name="Auf der Karte finden"/>
+            <StackPanel x:Name="WHandyFeld" DockPanel.Dock="Bottom" Margin="0,10,0,0">
+              <TextBlock x:Name="WHandyInfo" Foreground="{DynamicResource Leise}" FontSize="12.5" TextWrapping="Wrap" Margin="0,0,0,8"/>
+              <Button x:Name="WHandy" Style="{StaticResource Flach}" HorizontalAlignment="Left"/>
+            </StackPanel>
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel x:Name="WListe"/></ScrollViewer>
+          </DockPanel>
+          <Border Grid.Column="1" BorderBrush="{DynamicResource Akzent}" BorderThickness="2" CornerRadius="4">
+            <Grid ClipToBounds="True">
+              <Grid x:Name="WFlaeche" Background="{DynamicResource Feld}" ClipToBounds="True"><Canvas x:Name="WBild"/></Grid>
+              <TextBlock x:Name="WLeer" Text="Leg in den Optionen einen Startort fest oder trag Orte ein, dann erscheint hier die Karte." Foreground="{DynamicResource Leise}" TextWrapping="Wrap" MaxWidth="360" TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+              <StackPanel HorizontalAlignment="Right" VerticalAlignment="Top" Margin="10">
+                <Button x:Name="WPlus" Style="{StaticResource Flach}" FontFamily="Segoe MDL2 Assets" Content="&#xE710;" Width="38" Height="38" Padding="0" Margin="0,0,0,6" AutomationProperties.Name="Näher ran"/>
+                <Button x:Name="WMinus" Style="{StaticResource Flach}" FontFamily="Segoe MDL2 Assets" Content="&#xE738;" Width="38" Height="38" Padding="0" Margin="0,0,0,6" AutomationProperties.Name="Weiter weg"/>
+                <Button x:Name="WHeim" Style="{StaticResource Flach}" FontFamily="Segoe MDL2 Assets" Content="&#xE80F;" Width="38" Height="38" Padding="0" Margin="0,0,0,6" AutomationProperties.Name="Zum Startort"/>
+                <Button x:Name="WAlles" Style="{StaticResource Flach}" FontFamily="Segoe MDL2 Assets" Content="&#xE740;" Width="38" Height="38" Padding="0" Margin="0" AutomationProperties.Name="Alles zeigen"/>
+              </StackPanel>
+              <DockPanel VerticalAlignment="Bottom">
+                <Border x:Name="WInfo" DockPanel.Dock="Bottom" Background="{DynamicResource HinterFest}" BorderBrush="{DynamicResource Akzent}" BorderThickness="0,2,0,0" Padding="12,6"><ScrollViewer MaxHeight="190" VerticalScrollBarVisibility="Auto"><StackPanel x:Name="WInfoListe"/></ScrollViewer></Border>
+                <Border HorizontalAlignment="Right" VerticalAlignment="Bottom" Background="#D9F3EAD0" CornerRadius="4,0,0,0" Padding="6,2">
+                  <StackPanel Orientation="Horizontal">
+                    <Button x:Name="WQuelle2" Content="© OpenMapTiles" Cursor="Hand"><Button.Template><ControlTemplate TargetType="Button"><TextBlock Text="{TemplateBinding Content}" FontSize="11" Foreground="#3B2A18" Margin="0,0,8,0"/></ControlTemplate></Button.Template></Button>
+                    <Button x:Name="WQuelle" Content="© OpenStreetMap" Cursor="Hand"><Button.Template><ControlTemplate TargetType="Button"><TextBlock Text="{TemplateBinding Content}" FontSize="11" Foreground="#3B2A18"/></ControlTemplate></Button.Template></Button>
+                  </StackPanel>
+                </Border>
+              </DockPanel>
+            </Grid>
+          </Border>
+        </Grid>
         <DockPanel x:Name="SGourmet">
           <Grid DockPanel.Dock="Top">
             <TextBlock x:Name="GTitel" FontFamily="{DynamicResource Zier}" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource Akzent}" VerticalAlignment="Center"/>
@@ -235,7 +269,7 @@ $script:BuchXaml = @'
               <TextBox x:Name="Startort" Width="240" AutomationProperties.Name="Startort"/>
               <Button x:Name="StartortOk" Style="{StaticResource Flach}" Content="Übernehmen" Margin="8,0,0,0"/>
             </StackPanel>
-            <TextBlock Foreground="{DynamicResource Leise}" FontSize="12.5" TextWrapping="Wrap" Margin="0,6,0,0" Text="Ort oder Adresse für Karte, Routen und Wetter. Startort und Orte deiner Quests gehen dafür an die Dienste von OpenStreetMap. Das Wetter kommt von Open-Meteo.com, Warnungen vom Deutschen Wetterdienst über Bright Sky. Dorthin geht nur der auf etwa einen Kilometer gerundete Startort."/>
+            <TextBlock Foreground="{DynamicResource Leise}" FontSize="12.5" TextWrapping="Wrap" Margin="0,6,0,0" Text="Ort oder Adresse für Karte, Routen und Wetter. Startort und Orte deiner Quests gehen dafür an die Dienste von OpenStreetMap, die Kartendaten liefert OpenFreeMap. Das Wetter kommt von Open-Meteo.com, Warnungen vom Deutschen Wetterdienst über Bright Sky. Dorthin geht nur der auf etwa einen Kilometer gerundete Startort."/>
             <TextBlock Text="KI für Sprachbefehle und Saisonkalender" FontWeight="SemiBold" Margin="0,18,0,8"/>
             <WrapPanel x:Name="KiListe"/>
             <TextBlock x:Name="KiInfo" Foreground="{DynamicResource Leise}" FontSize="12.5" TextWrapping="Wrap" Margin="0,0,0,8"/>
@@ -359,10 +393,11 @@ function Set-Seite([string]$seite) {
     $script:neuKategorie = ''
     $bu.SKalender.Visibility = if ($seite -eq 'Kalender') { 'Visible' } else { 'Collapsed' }
     $bu.SGourmet.Visibility = if ($seite -eq 'Gourmet') { 'Visible' } else { 'Collapsed' }
+    $bu.SKarte.Visibility = if ($seite -eq 'Karte') { 'Visible' } else { 'Collapsed' }
     $bu.SOptionen.Visibility = if ($seite -eq 'Optionen') { 'Visible' } else { 'Collapsed' }
     $bu.SListe.Visibility = if ($seite -in 'Quests', 'Glossar', 'Chronik') { 'Visible' } else { 'Collapsed' }
-    $script:laedt = $true; $bu.Neu.Text = if ($seite -eq 'Chronik') { $script:chronikSuche } else { '' }; $script:suche = ''; $bu.Suche.Text = ''; $script:laedt = $false
-    foreach ($s in 'Quests', 'Kalender', 'Glossar', 'Chronik', 'Gourmet', 'Optionen') {
+    $script:laedt = $true; $bu.Neu.Text = if ($seite -eq 'Chronik') { $script:chronikSuche } else { '' }; $script:suche = ''; $bu.Suche.Text = ''; $bu.WSuche.Text = $script:welt.suche; $script:laedt = $false
+    foreach ($s in 'Quests', 'Kalender', 'Karte', 'Glossar', 'Chronik', 'Gourmet', 'Optionen') {
         $an = $s -eq $seite
         Set-Farbe $bu["R$s"] $(if ($an) { 'Akzent' } else { 'Leise' })
         if ($an) { Set-Rahmen $bu["R$s"] $true } else { $bu["R$s"].BorderBrush = [Windows.Media.Brushes]::Transparent }
@@ -375,11 +410,12 @@ function Set-Seite([string]$seite) {
 # Zeichnet nur neu, wenn sich Daten, Tag oder Auswahl geändert haben.
 function Update-Buch {
     if (-not $script:buch) { return }
-    $stand = "$([IO.File]::GetLastWriteTimeUtc($script:QuestDatei).Ticks)|$($script:heute)|$($script:seite)|$($script:monat)|$($script:auswahl)|$($script:planId)|$($script:offen.Quests)|$($script:offen.Glossar)|$($script:offen.Chronik)|$($script:chronikSuche)|$($script:suche)|$($script:einst.verfolgt)|$($script:gourmetMonat)|$($script:gourmetStand)|$(if ($script:seite -eq 'Gourmet') { Get-Region })|$(@($script:eingeklappt.Keys | Where-Object { $script:eingeklappt[$_] } | Sort-Object))"
+    $stand = "$([IO.File]::GetLastWriteTimeUtc($script:QuestDatei).Ticks)|$($script:heute)|$($script:seite)|$($script:monat)|$($script:auswahl)|$($script:planId)|$($script:offen.Quests)|$($script:offen.Glossar)|$($script:offen.Chronik)|$($script:chronikSuche)|$($script:suche)|$($script:einst.verfolgt)|$($script:gourmetMonat)|$($script:gourmetStand)|$(if ($script:seite -eq 'Gourmet') { Get-Region })|$($script:bilderStand)|$($script:einst.startort)|$(@($script:eingeklappt.Keys | Where-Object { $script:eingeklappt[$_] } | Sort-Object))"
     if ($stand -eq $script:buchStand) { return }
     switch ($script:seite) {
         'Optionen' { Update-DesignSeite }
         'Gourmet' { Update-Gourmet }
+        'Karte' { Update-Handykarte; $bu.WFlaeche.UpdateLayout(); Update-Weltkarte }
         'Kalender' { Update-Kalender @(Get-Quests) }
         default { Update-Liste }
     }
@@ -901,6 +937,7 @@ function Register-BuchKlicks {
     $bu.Neu.Add_TextChanged({ if (-not $script:laedt -and $script:seite -eq 'Chronik') { Save-Eintrag; $script:chronikSuche = $bu.Neu.Text; Update-Buch } })
     $bu.RGlossar.Add_Click({ Set-Seite 'Glossar' })
     $bu.RGourmet.Add_Click({ Set-Seite 'Gourmet' })
+    Register-KartenKlicks
     Register-GourmetKlicks
     Register-KiKlicks
     Register-BildKlicks

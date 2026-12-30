@@ -26,12 +26,13 @@ zum Abhaken, mit Spracheingabe. Läuft mit dem in Windows enthaltenen PowerShell
   oder wird im Fenster gewählt. Für Deutschland liegt ein Kalender bei, für andere Regionen stellt die KI auf Knopfdruck einen zusammen.
   Eigene Lebensmittel lassen sich ergänzen, ungeliebte ausblenden und Bilder austauschen.
 - Monatskalender mit Bildern und Uhrzeiten: Tag anklicken, Quests ansehen, abhaken und eintragen
-- Handy-App für Android, ganz ohne Internet: sieht aus wie die Leiste am PC, mit Questbuch, Kalender, Glossar, Chronik und Gourmet-Event für den Einkauf. Auf Wunsch übernimmt sie Termine und Kontakte vom Handy und liest dabei nur. Beim Anschließen per USB-Kabel gehen Änderungen in beide Richtungen. Wurde dasselbe an beiden Geräten geändert, fragt die Leiste nach
+- Handy-App für Android, ganz ohne Internet: sieht aus wie die Leiste am PC, mit Questbuch, Kalender, Karte, Glossar, Chronik und Gourmet-Event für den Einkauf. Auf Wunsch übernimmt sie Termine und Kontakte vom Handy und liest dabei nur. Beim Anschließen per USB-Kabel gehen Änderungen in beide Richtungen. Wurde dasselbe an beiden Geräten geändert, fragt die Leiste nach
 - Handy-Kalender: Unterwegs am Android-Handy eintragen, zu Hause per USB-Kabel anschließen und aus einer Liste bestätigen, was übernommen wird. Titel mit „Person:“ oder „Ort:“ am Anfang kommen ins Glossar. Einschalten in den Optionen
 - Jede Quest bekommt von selbst ein passendes Symbol. Eigene Bilder gehen auch, und wer ChatGPT verbunden hat, lässt sich eigene Logos zeichnen
 - Wetter am Startort: Temperatur, Luftfeuchte, Wind und passende Kleidung. Hinweise erscheinen, wenn sie zählen: Regen oder
   Temperatursturz am selben Tag, Sturm bis zu sechs Tage vorher, dazu amtliche Warnungen des Deutschen Wetterdienstes.
-- Minimap mit Route zur verfolgten Quest: zum eingetragenen Ort oder, wenn keiner dasteht, zur Person mit hinterlegter Adresse. Gebiete werden als Fläche gezeigt, die Karte dreht sich in Richtung der Route.
+- Große Karte im eigenen Spielstil aus Daten von OpenStreetMap: Quests, Orte und Personen mit Adresse stehen als Symbole darauf und lassen sich über die Suche finden. Symbole sind frei wählbar. Ein Klick auf die Minimap öffnet sie
+- Minimap mit Route zur verfolgten Quest: zum eingetragenen Ort oder, wenn keiner dasteht, zur Person mit hinterlegter Adresse. Gebiete werden als Fläche gezeigt, die Karte dreht sich in Richtung der Route, am Handy mit dem Kompass.
 - Acht Sprachen, umschaltbar in den Optionen: Deutsch, Englisch, Französisch, Chinesisch, Spanisch, Italienisch, Polnisch und Russisch.
   Auch Sprachbefehle, Wetterhinweise und Lebensmittel richten sich danach. Eigene Einträge bleiben, wie sie geschrieben wurden.
 - Sieben Designs, Hintergrundmuster, eigene Farben und einstellbare Deckkraft
@@ -66,9 +67,9 @@ Ohne KI trägt die Leiste nur einfache Sätze wie „morgen 14:30 Zahnarzt“ ei
 - Befehle gehen zusammen mit Quests und Glossar (ohne hinterlegte Adressen) an den gewählten KI-Anbieter und laufen über das eigene Konto dort.
   DeepSeek speichert Daten laut seiner Datenschutzerklärung in China.
 - API-Schlüssel liegen verschlüsselt (Windows-Datenschutz-API) in `Questleiste-Daten\schluessel.json`. Nur dasselbe Windows-Konto kann sie lesen.
-- Startort, Orte der Quests und Adressen aus dem Glossar gehen für Karte, Ortssuche und Routen an Dienste von OpenStreetMap, aber nie Titel oder Notizen.
+- Startort, Orte der Quests und Adressen aus dem Glossar gehen für Karte, Ortssuche und Routen an Dienste von OpenStreetMap, aber nie Titel oder Notizen. Die Kartendaten kommen von OpenFreeMap, dabei sieht der Dienst, welche Gegend geladen wird.
 - Der Handy-Kalender wird nur per Kabel gelesen, nur die gewählten Kalender und erst nach dem Einschalten in den Optionen. Am Handy ändert die App nichts. Was schon übernommen ist, steht in `Questleiste-Daten\handy.json`.
-- Die Handy-App hat keinen Internetzugang. Kalender und Kontakte darf sie nur lesen, und nur wenn du es in ihren Optionen einschaltest. Ihre Daten liegen nur auf dem Handy, andere Apps kommen nicht heran. Beim Abgleich kommen übernommene Termine und Kontakte auch auf den PC. Kontakte gehen nicht an die KI, außer dem Namen, wenn ein Befehl oder eine Quest ihn nennt. Der letzte gemeinsame Stand liegt in `Questleiste-Daten\handy-app\`.
+- Die Handy-App hat keinen Internetzugang und fragt nie nach dem Standort. Die Karte bekommt sie per Kabel, den Kompass liest sie nur, solange die Minimap zu sehen ist. Kalender und Kontakte darf sie nur lesen, und nur wenn du es in ihren Optionen einschaltest. Ihre Daten liegen nur auf dem Handy, andere Apps kommen nicht heran. Beim Abgleich kommen übernommene Termine und Kontakte auch auf den PC. Kontakte gehen nicht an die KI, außer dem Namen, wenn ein Befehl oder eine Quest ihn nennt. Der letzte gemeinsame Stand liegt in `Questleiste-Daten\handy-app\`.
   Ohne Startort bleiben Minimap und Wetter aus und fragen nichts ab.
 - Für ein gezeichnetes Logo geht nur der Titel der Quest an ChatGPT, auf Knopfdruck oder automatisch, wenn das in den Optionen eingeschaltet ist.
 - Für einen neuen Saisonkalender geht nur der Name der Region an den KI-Anbieter, und nur nach Klick auf „Kalender erstellen“.
@@ -101,6 +102,8 @@ Ohne KI trägt die Leiste nur einfache Sätze wie „morgen 14:30 Zahnarzt“ ei
 | `Ki.ps1` | Anbieterwahl, Schlüssel und alle Anfragen an die KI |
 | `Questbild.ps1`, `symbole\` | Symbole der Quests, Bilder im Kalender und Logos über ChatGPT |
 | `Karte.ps1` | Minimap, Ortssuche und Routen |
+| `Weltkarte.ps1` | Große Karte und das Kartenpaket fürs Handy |
+| `Kartenmaler.cs`, `kartenstil.txt` | Zeichnet die Karte aus den Rohdaten, Farben und Linien stehen in der Textdatei |
 | `Wetter.ps1` | Wetterwerte, Kleidung und Hinweise |
 | `Sprache.ps1`, `sprachen\` | Sprachauswahl und Übersetzungen, `sprachen\pruefen.ps1` prüft sie auf Vollständigkeit |
 | `Design.ps1` | Farben, Designs, Muster und Einstellungen |
@@ -120,6 +123,8 @@ eigenen Benutzerordner. Dieses Repo enthält nur das Programm. Neue Installation
 
 Beim Anschließen bringt die neuere Seite die ältere auf ihren Stand. Ein älteres Handy bekommt die App vom PC. Ein älterer PC holt sich sein Programm aus der App, prüft die Unterschrift mit `handy\unterschrift.cer` und startet neu. Die bisherigen Dateien liegen dann in `Questleiste-Daten\vorherige-version\`. Ist der Programmordner ein Git-Repo, passiert das erst nach einem Klick in den Optionen.
 
+Die Karte fürs Handy lädst du im Questbuch unter „Karte“ mit einem Klick, danach kommt sie beim Abgleich mit. Sie umfasst die Gegend um den Startort und um alle eingetragenen Orte. Kommen neue Orte dazu, zeigt die Seite, wie viele noch fehlen.
+
 Selbst bauen: `handy\bauen.ps1` braucht ein JDK 17 und vom Android SDK die Pakete `platforms;android-35` und `build-tools;35.0.0`. Der Schlüssel zum Unterschreiben entsteht beim ersten Mal in `Questleiste-Daten\handy-schluessel\` und gehört nie ins Repo. Geht er verloren, lässt sich die App am Handy nur noch neu installieren, nicht mehr aktualisieren.
 
 ## Übersetzungen
@@ -138,7 +143,8 @@ Die Daten der Dienste, die die App abruft, gehören nicht dazu. Für sie gelten 
 
 | Quelle | Wofür | Bedingungen |
 |---|---|---|
-| [OpenStreetMap](https://www.openstreetmap.org/copyright) | Karte, Ortssuche, Routen | © OpenStreetMap-Mitwirkende, ODbL. Die kostenlosen Server sind nicht für starke Nutzung gedacht |
+| [OpenStreetMap](https://www.openstreetmap.org/copyright) | Kartendaten, Ortssuche, Routen | © OpenStreetMap-Mitwirkende, ODbL. Die kostenlosen Server sind nicht für starke Nutzung gedacht |
+| [OpenFreeMap](https://openfreemap.org/) | Kartendaten zum Zeichnen, Schema © [OpenMapTiles](https://www.openmaptiles.org/) | Kostenlos und ohne Konto. Karten zum Mitnehmen nur auf Knopfdruck und in Grenzen |
 | [Open-Meteo](https://open-meteo.com/) | Wetter | CC BY 4.0, kostenloser Zugang nur für nicht kommerzielle Nutzung |
 | [Bright Sky](https://brightsky.dev/) | Warnungen | Daten vom Deutschen Wetterdienst |
 | [Verbraucherzentrale](https://www.verbraucherzentrale.de/saisonkalender) | Monate im Saisonkalender für Deutschland | Angaben nach dem Stand von 2022 |

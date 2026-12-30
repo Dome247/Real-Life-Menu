@@ -27,7 +27,7 @@ function Start-Abruf([string]$schluessel, [string]$url, [string]$art, $daten) {
     if ($script:abrufe.ContainsKey($schluessel)) { return }
     if ($script:sperre[$schluessel] -and (Get-Date) -lt $script:sperre[$schluessel]) { return }
     $netz = Get-Netz
-    $aufgabe = if ($art -eq 'kachel') { $netz.GetByteArrayAsync($url) } else { $netz.GetStringAsync($url) }
+    $aufgabe = if ($art -eq 'roh') { [Questleiste.Maler]::Lade($netz, $url) } else { $netz.GetStringAsync($url) }
     $script:abrufe[$schluessel] = @{ aufgabe = $aufgabe; art = $art; daten = $daten }
     $kartenuhr.Start()
 }
@@ -65,6 +65,9 @@ function Get-Ort([string]$text, $nahe, [switch]$genau) {
     }
     return $null
 }
+# Nur nachsehen, nicht suchen
+function Get-OrtGemerkt([string]$text, $nahe) { if (-not $script:orte) { Read-Orte }; $script:orte[(Get-OrtSchluessel $text $nahe) + '|genau'] }
+function Test-OhneOrt([string]$wohin) { $wohin -match '(?i)^\s*(online|telefon|phone|t[eé]l[eé]phone|en ligne|tel[eé]fono|онлайн|телефон|电话|在线|线上)\s*$' -or (Get-Ortskennung $wohin) -eq 'zuhause' }
 function Start-Ortsuche($o) {
     $url = 'https://nominatim.openstreetmap.org/search?format=json&limit=1&polygon_geojson=1&polygon_threshold=0.0003&accept-language=' + $script:sprache + '&q=' + [Uri]::EscapeDataString($o.text)
     if ($o.stufe -eq 'land') { $url += "&countrycodes=$($script:Land)" }
@@ -134,14 +137,36 @@ function Complete-Route($d, [string]$json) {
 }
 
 # --- Kacheln ----------------------------------------------------------------------------------------
+# Rohdaten kommen von OpenFreeMap (Daten: OpenStreetMap), gezeichnet wird auf dem PC, siehe Kartenmaler.cs.
+$script:KachelQuelle = 'https://tiles.openfreemap.org/planet'
+$script:kachelAdresse = ''; $script:kachelAdresseVon = [datetime]::MinValue
+$script:kachelNamen = @{}; $script:kachelZeit = @{}; $script:kachelZaehler = 0
+Add-Type -AssemblyName System.Net.Http
+Add-Type -Path (Join-Path $PSScriptRoot 'Kartenmaler.cs') -ReferencedAssemblies System.Drawing, System.Core, System.Net.Http, System.IO.Compression
+[Questleiste.Maler]::Stil([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'kartenstil.txt'), $script:Utf8))
+function Get-RohkachelDatei([string]$name) { "$($script:KartenOrdner)\roh\$name.pbf" }
+# Liefert die Datei, sobald sie da ist, und lädt sie sonst.
+function Get-Rohkachel([int]$z, [int]$x, [int]$y) {
+    $k = "$z-$x-$y"; $datei = Get-RohkachelDatei $k; $da = Test-Path -LiteralPath $datei
+    if ($da -and [IO.File]::GetLastWriteTime($datei) -gt (Get-Date).AddDays(-60)) { return $datei }
+    # Die Adresse enthält den Stand der Daten und wechselt jede Woche.
+    if (-not $script:kachelAdresse -or $script:kachelAdresseVon -lt (Get-Date).AddDays(-1)) { Start-Abruf 'adresse' $script:KachelQuelle 'adresse' $null }
+    if ($script:kachelAdresse) { Start-Abruf "roh:$k" $script:kachelAdresse.Replace('{z}', $z).Replace('{x}', $x).Replace('{y}', $y) 'roh' $k }
+    if ($da) { $datei }
+}
 function Get-Kachel([int]$z, [int]$x, [int]$y) {
-    $k = "$z-$x-$y"
+    $k = "$z-$x-$y"; $script:kachelZeit[$k] = ++$script:kachelZaehler
     if ($script:kacheln.ContainsKey($k)) { return $script:kacheln[$k] }
-    $datei = "$($script:KartenOrdner)\$k.png"
-    if ((Test-Path -LiteralPath $datei) -and [IO.File]::GetLastWriteTime($datei) -gt (Get-Date).AddDays(-30)) {
-        try { return ($script:kacheln[$k] = New-Kachelbild ([IO.File]::ReadAllBytes($datei))) } catch { }
-    }
-    Start-Abruf "kachel:$k" "https://tile.openstreetmap.org/$z/$x/$y.png" 'kachel' $k
+    if ($script:abrufe.ContainsKey("bild:$k") -or ($script:sperre["bild:$k"] -and (Get-Date) -lt $script:sperre["bild:$k"])) { return }
+    $q = [Math]::Min($z, 14); $s = $z - $q; $datei = Get-Rohkachel $q ($x -shr $s) ($y -shr $s)
+    if (-not $datei) { return }
+    $script:abrufe["bild:$k"] = @{ aufgabe = [Questleiste.Maler]::Male($datei, $q, $z, $x, $y, $script:sprache); art = 'bild'; daten = $k; datei = $datei }
+    $kartenuhr.Start()
+}
+function Save-Kachel([string]$k, $bild) {
+    # Nur das zuletzt Gezeigte behalten, jede Kachel braucht 1 MB.
+    if ($script:kacheln.Count -ge 110) { foreach ($alt in @($script:kacheln.Keys | Sort-Object { $script:kachelZeit[$_] } | Select-Object -First 40)) { $script:kacheln.Remove($alt); $script:kachelNamen.Remove($alt); $script:kachelZeit.Remove($alt) } }
+    $script:kacheln[$k] = New-Kachelbild $bild.Png; $script:kachelNamen[$k] = $bild.Namen
 }
 function New-Kachelbild([byte[]]$bytes) {
     $b = New-Object Windows.Media.Imaging.BitmapImage
@@ -160,17 +185,21 @@ $kartenuhr.Add_Tick({
         try {
             if ($a.aufgabe.IsFaulted -or $a.aufgabe.IsCanceled) { throw (L 'Download fehlgeschlagen') }
             switch ($a.art) {
-                'kachel' {
-                    $bytes = [byte[]]$a.aufgabe.Result
-                    $script:kacheln[$a.daten] = New-Kachelbild $bytes
-                    [void][IO.Directory]::CreateDirectory($script:KartenOrdner)
-                    [IO.File]::WriteAllBytes("$($script:KartenOrdner)\$($a.daten).png", $bytes)
+                'adresse' { $script:kachelAdresse = [string]@((ConvertFrom-Json $a.aufgabe.Result).tiles)[0]; $script:kachelAdresseVon = Get-Date }
+                'roh' {
+                    [void][IO.Directory]::CreateDirectory("$($script:KartenOrdner)\roh"); $datei = Get-RohkachelDatei $a.daten
+                    [IO.File]::WriteAllBytes("$datei.neu", [byte[]]$a.aufgabe.Result); [IO.File]::Copy("$datei.neu", $datei, $true); [IO.File]::Delete("$datei.neu")
                 }
+                'bild' { Save-Kachel $a.daten $a.aufgabe.Result }
                 'ort' { Complete-Ortsuche $a.daten $a.aufgabe.Result }
                 'route' { Complete-Route $a.daten $a.aufgabe.Result }
                 { $_ -in 'wetter', 'warnung' } { Complete-Wetter $a.daten $a.art $a.aufgabe.Result }
             }
-        } catch { $script:sperre[$k] = (Get-Date).AddMinutes(5) }
+        } catch {
+            $script:sperre[$k] = (Get-Date).AddMinutes($(if ($a.art -in 'roh', 'adresse') { 1 } else { 5 }))
+            if ($a.art -eq 'roh') { $script:kachelAdresse = '' }
+            if ($a.art -eq 'bild') { try { [IO.File]::Delete($a.datei) } catch { } }   # beschädigt, dann neu laden
+        }
     }
     # Die Ortssuche erlaubt höchstens eine Anfrage pro Sekunde.
     if ($script:ortSchlange.Count -and ((Get-Date) - $script:letzteOrtsuche).TotalSeconds -ge 1.3) {
@@ -178,7 +207,7 @@ $kartenuhr.Add_Tick({
         Start-Ortsuche $script:ortSchlange.Dequeue()
     }
     if (-not $script:abrufe.Count -and -not $script:ortSchlange.Count) { $kartenuhr.Stop() }
-    if ($neu) { Update-Karte; Update-Wetter; Update-OrtInfo }
+    if ($neu) { Update-Karte; Update-Weltkarte; Update-Wetter; Update-OrtInfo }
 })
 
 # --- Zeichnen ---------------------------------------------------------------------------------------
@@ -212,7 +241,7 @@ function Update-Karte {
     # Verfolgte Quest zuerst, dann die Quests des gezeigten Tages
     $ziele = @(foreach ($q in $script:kartenQuests) {
         $wohin = Get-Zielort $q; $b = Find-BesondererOrt $wohin
-        if (-not $b -and ($wohin -match '(?i)^\s*(online|telefon|phone|t[eé]l[eé]phone|en ligne|tel[eé]fono|онлайн|телефон|电话|在线|线上)\s*$' -or (Get-Ortskennung $wohin) -eq 'zuhause')) { continue }
+        if (-not $b -and (Test-OhneOrt $wohin)) { continue }
         $o = if ($b) { Get-Ort $b.ort $heim -genau } else { Get-Ort $wohin $heim }
         if ($o -and -not $o.fehlt) { @{ quest = $q; ort = $o; verfolgt = $q.id -eq $script:einst.verfolgt } }
         elseif ($q.id -eq $script:einst.verfolgt) { @{ quest = $q; ort = $null; verfolgt = $true; fehlt = [bool]$o.fehlt } }
@@ -250,39 +279,9 @@ function Update-Karte {
     foreach ($ziel in $ziele) {
         if (-not $ziel.ort) { continue }
         $farbe = if ($ziel.quest.bonus) { 'Bonus' } else { 'Akzent' }
-        $form = $null
-        if ($ziel.ort.flaeche) {
-            $form = New-Object Windows.Shapes.Polygon
-            foreach ($p in $ziel.ort.flaeche.Split(' ')) { $k = $p.Split(','); $form.Points.Add((& $lage ([double]::Parse($k[1], $script:Inv)) ([double]::Parse($k[0], $script:Inv)))) }
-        } elseif ($ziel.ort.radius) {
-            $m = & $lage $ziel.ort.lat $ziel.ort.lon
-            $rand = & $lage ($ziel.ort.lat + $ziel.ort.radius / 111320) $ziel.ort.lon
-            $form = New-Object Windows.Shapes.Ellipse; $form.Width = 2 * ($m.Y - $rand.Y); $form.Height = $form.Width
-            [Windows.Controls.Canvas]::SetLeft($form, $m.X - $form.Width / 2); [Windows.Controls.Canvas]::SetTop($form, $m.Y - $form.Width / 2)
-        }
-        if ($form) {
-            $form.StrokeThickness = 1.5; $form.SetResourceReference([Windows.Shapes.Shape]::StrokeProperty, $farbe)
-            $fuellung = New-Object Windows.Media.SolidColorBrush $script:farben[$farbe].Color; $fuellung.Opacity = 0.28; $form.Fill = $fuellung
-            [void]$grund.Children.Add($form)
-        }
+        Add-Kartenform $grund $ziel.ort $farbe $lage
     }
-    if ($route) {
-        # Weltkoordinaten sind vorberechnet; Punkte unter 2 Pixel Abstand fallen weg, sonst ruckelt es bei langen Routen.
-        $weg = New-Object Windows.Media.PointCollection
-        $n = 256 * [Math]::Pow(2, $z); $ax = $mitte.X - $r; $ay = $mitte.Y - $r; $lx = -1e9; $ly = -1e9
-        foreach ($w in $route.welt) {
-            $x = $w[0] * $n - $ax; $y = $w[1] * $n - $ay
-            if ([Math]::Abs($x - $lx) + [Math]::Abs($y - $ly) -lt 2) { continue }
-            $weg.Add([Windows.Point]::new($x, $y)); $lx = $x; $ly = $y
-        }
-        $weg.Freeze()
-        foreach ($strich in @('HinterFest', 6), @('Akzent', 3.5)) {
-            $linie = New-Object Windows.Shapes.Polyline; $linie.StrokeThickness = $strich[1]; $linie.StrokeLineJoin = 'Round'
-            $linie.Points = $weg
-            $linie.SetResourceReference([Windows.Shapes.Shape]::StrokeProperty, $strich[0])
-            [void]$grund.Children.Add($linie)
-        }
-    }
+    if ($route) { Add-Kartenweg $grund $route (256 * [Math]::Pow(2, $z)) ($mitte.X - $r) ($mitte.Y - $r) }
     [void]$ui.KarteBild.Children.Add($grund)
 
     # Besondere Orte aus dem Glossar: kleine Kreise, nur im sichtbaren Ausschnitt

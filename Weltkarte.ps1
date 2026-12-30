@@ -1,0 +1,403 @@
+﻿# Große Karte im Questbuch: alles Eingetragene mit Ort als Symbol, zum Schieben, Zoomen und Finden. Dazu die Karte fürs Handy.
+# Kacheln, Ortssuche und Routen stehen in Karte.ps1, gezeichnet wird in Kartenmaler.cs.
+
+$script:welt = @{ x = -1.0; y = 0.0; z = 13; wahl = @(); suche = '' }   # Mitte: 0 bis 1 auf der Weltkarte
+$script:weltEintraege = @(); $script:weltStand = ''; $script:weltZug = $null
+$script:paket = $null
+$script:PaketDatei = Join-Path $script:KartenOrdner 'handy.zip'
+
+# --- Was auf die Karte gehört ---
+function Get-Heim { if ($script:einst.startort) { $h = Get-Ort $script:einst.startort $null; if ($h -and -not $h.fehlt) { $h } } }
+function Get-GlossarBild($g) {
+    $eigen = (Get-QuestBilder)[[string]$g.id]
+    if ($eigen -and (Get-SymbolDatei $eigen)) { return $eigen }
+    if ((Get-Ortskennung $g.titel) -eq 'zuhause') { return 'zuhause' }
+    if ((Get-FeldSchluessel (Get-Frage $g.kategorie @(Get-Kategorien)) @(Get-Kategorien)) -eq 'wer') { return 'freunde' }
+    $s = Find-Symbol $g.titel; if ($s) { $s } else { 'reise' }
+}
+# Der Ort einer Quest: ein besonderer Ort, eine Person mit Adresse oder der eingetragene Text
+function Get-QuestOrt($q, $heim) {
+    $wohin = Get-Zielort $q; if (-not $wohin) { return }
+    $b = Find-BesondererOrt $wohin
+    if ($b) { return Get-Ort $b.ort $heim -genau }
+    if (Test-OhneOrt $wohin) { return [pscustomobject]@{ fehlt = $true; ohne = $true } }
+    Get-Ort $wohin $heim
+}
+function Get-KartenEintraege {
+    $stand = "$([IO.File]::GetLastWriteTimeUtc($script:QuestDatei).Ticks)|$($script:heute)|$($script:einst.startort)|$($script:einst.verfolgt)|$($script:orte.Count)|$($script:bilderStand)"
+    if ($stand -eq $script:weltStand) { return $script:weltEintraege }
+    $heim = Get-Heim
+    $script:weltEintraege = @(
+        foreach ($q in Get-Quests) {
+            $wohin = Get-Zielort $q; if (-not $wohin) { continue }
+            $o = Get-QuestOrt $q $heim; if ($o.ohne) { continue }
+            $fertig = (Get-Gruppe $q) -eq 'Erledigt'
+            $unter = @($(if ($q.datum) { (ConvertFrom-Tag $q.datum).ToString((L 'ddd, d. MMM'), $script:Kultur) + $(if ($q.zeit) { " $($q.zeit)" }) }), $wohin) -join ' · '
+            @{ id = [string]$q.id; art = 'quest'; titel = [string]$q.titel; unter = $unter.Trim(' ', '·'); suche = "$($q.titel) $wohin $($q.wer) $($q.notiz)"; ort = $o; bild = Get-BildName $q; farbe = $(if ($q.bonus) { 'Bonus' } else { 'Akzent' }); fertig = $fertig; verfolgt = $q.id -eq $script:einst.verfolgt; kontakt = $false; text = "$($q.ort)|$($q.wer)" }
+        }
+        foreach ($g in @(Get-Glossar | Where-Object { $_.ort })) {
+            # Adressen aus Handy-Kontakten werden erst gesucht, wenn du sie in der Liste anklickst.
+            $o = if ($g.quelle -eq 'kontakt') { Get-OrtGemerkt $g.ort $heim } else { Get-Ort $g.ort $heim -genau }
+            @{ id = [string]$g.id; art = 'glossar'; titel = [string]$g.titel; unter = "$(Get-Anzeige $g.kategorie) · $($g.ort)"; suche = "$($g.titel) $($g.kategorie) $($g.ort) $($g.text)"; ort = $o; bild = Get-GlossarBild $g; farbe = 'Schrift'; fertig = $false; verfolgt = $false; kontakt = $g.quelle -eq 'kontakt'; adresse = [string]$g.ort; text = [string]$g.ort }
+        }
+    )
+    foreach ($e in $script:weltEintraege) { if ($e.ort -and -not $e.ort.fehlt) { $p = Get-Weltpunkt $e.ort.lat $e.ort.lon 0; $e.x = $p.X / 256; $e.y = $p.Y / 256 } }
+    $script:weltStand = $stand
+    $script:weltEintraege
+}
+# Erledigtes erscheint nur bei der Suche, sonst wird die Karte mit der Zeit voll.
+function Get-Kartentreffer {
+    $worte = @((ConvertTo-Suchform $script:welt.suche).Trim() -split ' ' | Where-Object { $_ })
+    @(foreach ($e in Get-KartenEintraege) {
+        if (-not $worte.Count) { if (-not $e.fertig -or $e.id -in $script:welt.wahl) { $e }; continue }
+        $t = ConvertTo-Suchform $e.suche; if (-not @($worte | Where-Object { -not $t.Contains($_) }).Count) { $e }
+    })
+}
+
+# --- Zeichnen ---
+function Set-Weltmitte([double]$x, [double]$y) { $script:welt.x = $x - [Math]::Floor($x); $script:welt.y = [Math]::Max(0.0, [Math]::Min(1.0, $y)) }
+# Zeigt alle Punkte auf einmal, höchstens bis Stufe 15.
+function Show-Weltausschnitt($punkte) {
+    $p = @($punkte | Where-Object { $null -ne $_.x }); if (-not $p.Count) { return }
+    $mx = $p | ForEach-Object { $_.x } | Measure-Object -Minimum -Maximum; $my = $p | ForEach-Object { $_.y } | Measure-Object -Minimum -Maximum
+    $b = [Math]::Max(200, $bu.WFlaeche.ActualWidth - 120); $h = [Math]::Max(160, $bu.WFlaeche.ActualHeight - 120)
+    $z = 15; while ($z -gt 3 -and (($mx.Maximum - $mx.Minimum) * 256 * [Math]::Pow(2, $z) -gt $b -or ($my.Maximum - $my.Minimum) * 256 * [Math]::Pow(2, $z) -gt $h)) { $z-- }
+    $script:welt.z = $z; Set-Weltmitte (($mx.Minimum + $mx.Maximum) / 2) (($my.Minimum + $my.Maximum) / 2)
+}
+function Add-Kartenform($ziel, $ort, [string]$farbe, [scriptblock]$lage) {
+    $form = $null
+    if ($ort.flaeche) {
+        $form = New-Object Windows.Shapes.Polygon
+        foreach ($p in $ort.flaeche.Split(' ')) { $k = $p.Split(','); $form.Points.Add((& $lage ([double]::Parse($k[1], $script:Inv)) ([double]::Parse($k[0], $script:Inv)))) }
+    } elseif ($ort.radius) {
+        $m = & $lage $ort.lat $ort.lon; $rand = & $lage ($ort.lat + $ort.radius / 111320) $ort.lon
+        $form = New-Object Windows.Shapes.Ellipse; $form.Width = 2 * ($m.Y - $rand.Y); $form.Height = $form.Width
+        [Windows.Controls.Canvas]::SetLeft($form, $m.X - $form.Width / 2); [Windows.Controls.Canvas]::SetTop($form, $m.Y - $form.Width / 2)
+    }
+    if (-not $form) { return }
+    $form.StrokeThickness = 1.5; $form.IsHitTestVisible = $false; $form.SetResourceReference([Windows.Shapes.Shape]::StrokeProperty, $farbe)
+    $fuellung = New-Object Windows.Media.SolidColorBrush $script:farben[$farbe].Color; $fuellung.Opacity = 0.28; $form.Fill = $fuellung
+    [void]$ziel.Children.Add($form)
+}
+function Add-Kartenweg($ziel, $route, [double]$n, [double]$ax, [double]$ay) {
+    # Weltkoordinaten sind vorberechnet; Punkte unter 2 Pixel Abstand fallen weg, sonst ruckelt es bei langen Routen.
+    $weg = New-Object Windows.Media.PointCollection; $lx = -1e9; $ly = -1e9
+    foreach ($w in $route.welt) {
+        $x = $w[0] * $n - $ax; $y = $w[1] * $n - $ay
+        if ([Math]::Abs($x - $lx) + [Math]::Abs($y - $ly) -lt 2) { continue }
+        $weg.Add([Windows.Point]::new($x, $y)); $lx = $x; $ly = $y
+    }
+    $weg.Freeze()
+    foreach ($strich in @('HinterFest', 6), @('Akzent', 3.5)) {
+        $linie = New-Object Windows.Shapes.Polyline; $linie.StrokeThickness = $strich[1]; $linie.StrokeLineJoin = 'Round'; $linie.Points = $weg; $linie.IsHitTestVisible = $false
+        $linie.SetResourceReference([Windows.Shapes.Shape]::StrokeProperty, $strich[0]); [void]$ziel.Children.Add($linie)
+    }
+}
+# Namen von Orten, Gewässern und Straßen. Wichtiges zuerst, was sich überdecken würde, fällt weg.
+$script:NamenRang = @{ country = 0; state = 1; city = 2; town = 3; village = 4; island = 4; suburb = 5; wasser = 6; quarter = 7; hamlet = 8; neighbourhood = 9; isolated_dwelling = 9; strasse = 10 }
+$script:NamenGroesse = @{ country = 17; state = 14; city = 18; town = 15.5; village = 13.5; island = 13.5; suburb = 13; strasse = 11.5 }
+function Add-Kartennamen($ziel, $namen, $belegt, [double]$n, [double]$ax, [double]$ay, [double]$breite, [double]$hoehe) {
+    $land = New-Object Windows.Media.GeometryGroup; $wasser = New-Object Windows.Media.GeometryGroup; $land.FillRule = 'Nonzero'; $wasser.FillRule = 'Nonzero'; $gesetzt = @{}
+    $schrift = New-Object Windows.Media.Typeface 'Segoe UI Semibold'; $anzahl = 0
+    foreach ($e in ($namen | Sort-Object { $script:NamenRang[$_.Art] }, Rang)) {
+        $x = $e.X * $n - $ax; $y = $e.Y * $n - $ay
+        if ($x -lt -40 -or $y -lt -20 -or $x -gt $breite + 40 -or $y -gt $hoehe + 20 -or $anzahl -ge 70) { continue }
+        $g = if ($script:NamenGroesse[$e.Art]) { $script:NamenGroesse[$e.Art] } else { 12 }
+        $t = New-Object Windows.Media.FormattedText $e.Text, $script:Kultur, 'LeftToRight', $schrift, $g, ([Windows.Media.Brushes]::Black), 1.0
+        if ($e.Art -eq 'strasse' -and $e.Laenge * $n -lt $t.Width * 0.8) { continue }
+        $w = [Math]::Abs($e.Winkel) * [Math]::PI / 180; $b = $t.Width * [Math]::Cos($w) + $t.Height * [Math]::Sin($w); $h = $t.Width * [Math]::Sin($w) + $t.Height * [Math]::Cos($w)
+        $platz = New-Object Windows.Rect ($x - $b / 2 - 4), ($y - $h / 2 - 2), ($b + 8), ($h + 4)
+        $weg = $false; foreach ($r in $belegt) { if ($r.IntersectsWith($platz)) { $weg = $true; break } }; if ($weg) { continue }
+        if ($gesetzt[$e.Text]) { foreach ($p in $gesetzt[$e.Text]) { if ([Math]::Abs($p[0] - $x) + [Math]::Abs($p[1] - $y) -lt 320) { $weg = $true } }; if ($weg) { continue } } else { $gesetzt[$e.Text] = New-Object Collections.ArrayList }
+        [void]$gesetzt[$e.Text].Add(@($x, $y)); $belegt.Add($platz); $anzahl++
+        $f = $t.BuildGeometry((New-Object Windows.Point ($x - $t.Width / 2), ($y - $t.Height / 2)))
+        if ($e.Winkel) { $f.Transform = New-Object Windows.Media.RotateTransform $e.Winkel, $x, $y }
+        $(if ($e.Art -eq 'wasser') { $wasser } else { $land }).Children.Add($f)
+    }
+    foreach ($x in @($land, '#3B2A18', '#F3EAD0'), @($wasser, '#24474D', '#B9D0D0')) {
+        if (-not $x[0].Children.Count) { continue }; $x[0].Freeze()
+        foreach ($teil in 'rand', 'schrift') {
+            $p = New-Object Windows.Shapes.Path; $p.Data = $x[0]; $p.IsHitTestVisible = $false
+            if ($teil -eq 'rand') { $p.Stroke = New-Pinsel (ConvertTo-Farbe $x[2]); $p.StrokeThickness = 3; $p.StrokeLineJoin = 'Round' } else { $p.Fill = New-Pinsel (ConvertTo-Farbe $x[1]) }
+            [void]$ziel.Children.Add($p)
+        }
+    }
+}
+# Liegt eine Kachel noch nicht vor, steht so lange ein vergrößertes Stück der gröberen da.
+function Get-Ersatzkachel([int]$z, [int]$x, [int]$y) {
+    foreach ($s in 1..4) {
+        if ($z - $s -lt 0) { return }
+        $k = "$($z - $s)-$($x -shr $s)-$($y -shr $s)"; $b = $script:kacheln[$k]
+        if ($b) { $t = [Math]::Pow(2, - $s); $p = New-Object Windows.Media.ImageBrush $b.PSObject.BaseObject; $p.Viewbox = New-Object Windows.Rect (($x -band ((1 -shl $s) - 1)) * $t), (($y -band ((1 -shl $s) - 1)) * $t), $t, $t; return $p }
+    }
+}
+function New-Kartenzeichen($e, [int]$anzahl, [bool]$gewaehlt) {
+    $gr = if ($gewaehlt -or $e.verfolgt) { 48 } else { 38 }
+    $k = New-Object Windows.Controls.Grid; $k.Width = $gr; $k.Height = $gr + 7; $k.Cursor = 'Hand'; $k.Tag = $e; if ($e.fertig) { $k.Opacity = 0.65 }
+    $spitze = New-Object Windows.Shapes.Polygon; foreach ($p in @(-7, -9), @(7, -9), @(0, 0)) { $spitze.Points.Add((New-Object Windows.Point ($gr / 2 + $p[0]), ($gr + 7 + $p[1]))) }
+    $spitze.SetResourceReference([Windows.Shapes.Shape]::FillProperty, $e.farbe); [void]$k.Children.Add($spitze)
+    $r = New-Object Windows.Controls.Border; $r.Width = $gr; $r.Height = $gr; $r.VerticalAlignment = 'Top'; $r.BorderThickness = $(if ($gewaehlt) { 4 } else { 2.5 }); $r.CornerRadius = $(if ($e.art -eq 'glossar') { $gr / 2 } else { 7 })
+    $r.SetResourceReference([Windows.Controls.Border]::BorderBrushProperty, $e.farbe); $r.SetResourceReference([Windows.Controls.Border]::BackgroundProperty, 'HinterFest')
+    $innen = $gr - 2 * $r.BorderThickness.Left; $r.Child = New-Bildfeld (Get-Symbolbild $e.bild) $innen $(if ($e.art -eq 'glossar') { $innen / 2 } else { 4 }); [void]$k.Children.Add($r)
+    if ($anzahl -gt 1) {
+        $z = New-Object Windows.Controls.Border; $z.MinWidth = 20; $z.Height = 20; $z.CornerRadius = 10; $z.Padding = '5,0'; $z.HorizontalAlignment = 'Right'; $z.VerticalAlignment = 'Top'; $z.Margin = '0,-7,-7,0'; $z.BorderThickness = 1.5
+        $z.SetResourceReference([Windows.Controls.Border]::BackgroundProperty, 'HinterFest'); $z.SetResourceReference([Windows.Controls.Border]::BorderBrushProperty, $e.farbe)
+        $t = New-Text "$anzahl" 'Schrift' 12; $t.FontWeight = 'Bold'; $t.HorizontalAlignment = 'Center'; $z.Child = $t; [void]$k.Children.Add($z)
+    }
+    [Windows.Automation.AutomationProperties]::SetName($k, $e.titel)
+    $k
+}
+# Zeichen, die sich überdecken würden, werden zu einem mit Anzahl.
+function Get-Kartengruppen($eintraege, [double]$n) {
+    $aus = New-Object Collections.ArrayList
+    foreach ($e in ($eintraege | Where-Object { $null -ne $_.x } | Sort-Object { -not ($_.id -in $script:welt.wahl) }, { -not $_.verfolgt }, { $_.art -ne 'quest' }, { $_.titel })) {
+        $da = $null; foreach ($g in $aus) { if ([Math]::Abs($g[0].x - $e.x) * $n -lt 30 -and [Math]::Abs($g[0].y - $e.y) * $n -lt 34) { $da = $g; break } }
+        if ($da) { [void]$da.Add($e) } else { $neu = New-Object Collections.ArrayList; [void]$neu.Add($e); [void]$aus.Add($neu) }
+    }
+    , $aus
+}
+function Update-Weltkarte {
+    if (-not $script:buch -or $script:seite -ne 'Karte' -or $script:weltZug) { return }
+    $breite = $bu.WFlaeche.ActualWidth; $hoehe = $bu.WFlaeche.ActualHeight; if ($breite -lt 50) { return }
+    $treffer = @(Get-Kartentreffer); $heim = Get-Heim
+    if ($script:welt.x -lt 0) {
+        if ($heim) { $p = Get-Weltpunkt $heim.lat $heim.lon 0; Set-Weltmitte ($p.X / 256) ($p.Y / 256) }
+        elseif (@($treffer | Where-Object { $null -ne $_.x }).Count) { Show-Weltausschnitt $treffer }
+    }
+    Update-Weltliste $treffer
+    $bu.WLeer.Visibility = if ($script:welt.x -lt 0) { 'Visible' } else { 'Collapsed' }
+    $f = $bu.WBild; $f.Children.Clear(); $f.RenderTransform = $null
+    if ($script:welt.x -lt 0) { return }
+    $z = $script:welt.z; $kacheln = [int][Math]::Pow(2, $z); $n = 256.0 * $kacheln; $ax = $script:welt.x * $n - $breite / 2; $ay = $script:welt.y * $n - $hoehe / 2
+    $lage = { param($lat, $lon) $w = Get-Weltpunkt $lat $lon $z; New-Object Windows.Point ($w.X - $ax), ($w.Y - $ay) }
+    $namen = New-Object Collections.ArrayList
+    foreach ($ty in [int][Math]::Floor($ay / 256)..[int][Math]::Floor(($ay + $hoehe) / 256)) {
+        if ($ty -lt 0 -or $ty -ge $kacheln) { continue }
+        foreach ($tx in [int][Math]::Floor($ax / 256)..[int][Math]::Floor(($ax + $breite) / 256)) {
+            $kx = (($tx % $kacheln) + $kacheln) % $kacheln; $quelle = Get-Kachel $z $kx $ty
+            $r = New-Object Windows.Shapes.Rectangle; $r.Width = 256.6; $r.Height = 256.6
+            $r.Fill = if ($quelle) { New-Object Windows.Media.ImageBrush $quelle.PSObject.BaseObject } else { Get-Ersatzkachel $z $kx $ty }
+            if (-not $r.Fill) { continue }
+            [Windows.Media.RenderOptions]::SetBitmapScalingMode($r, 'HighQuality')
+            [Windows.Controls.Canvas]::SetLeft($r, $tx * 256 - $ax); [Windows.Controls.Canvas]::SetTop($r, $ty * 256 - $ay); [void]$f.Children.Add($r)
+            if ($script:kachelNamen["$z-$kx-$ty"]) { $namen.AddRange($script:kachelNamen["$z-$kx-$ty"]) }
+        }
+    }
+    $aktiv = $treffer | Where-Object { $_.verfolgt -and $null -ne $_.x } | Select-Object -First 1
+    foreach ($e in $treffer) { if ($null -ne $e.x) { Add-Kartenform $f $e.ort $e.farbe $lage } }
+    if ($heim -and $aktiv) { $route = Get-Route $heim $aktiv.ort; if ($route) { Add-Kartenweg $f $route $n $ax $ay } }
+    $belegt = New-Object 'System.Collections.Generic.List[Windows.Rect]'; $zeichen = New-Object Collections.ArrayList
+    foreach ($g in (Get-Kartengruppen $treffer $n)) {
+        $x = $g[0].x * $n - $ax; $y = $g[0].y * $n - $ay; if ($x -lt -30 -or $y -lt -10 -or $x -gt $breite + 30 -or $y -gt $hoehe + 60) { continue }
+        $m = New-Kartenzeichen $g[0] $g.Count (@($g | Where-Object { $_.id -in $script:welt.wahl }).Count -gt 0)
+        [Windows.Controls.Canvas]::SetLeft($m, $x - $m.Width / 2); [Windows.Controls.Canvas]::SetTop($m, $y - $m.Height)
+        $m.Tag = $g.ToArray(); $m.Add_MouseLeftButtonDown({ $_.Handled = $true; Select-Kartenzeichen $this.Tag })
+        $belegt.Add((New-Object Windows.Rect ($x - $m.Width / 2 - 2), ($y - $m.Height - 2), ($m.Width + 4), ($m.Height + 4))); [void]$zeichen.Add($m)
+    }
+    if ($heim) { $p = & $lage $heim.lat $heim.lon; $belegt.Add((New-Object Windows.Rect ($p.X - 14), ($p.Y - 14), 28, 28)) }
+    Add-Kartennamen $f $namen $belegt $n $ax $ay $breite $hoehe
+    if ($heim) {
+        $pfeil = New-Object Windows.Shapes.Polygon; foreach ($q in @(0, -13), @(9, 10), @(0, 5), @(-9, 10)) { $pfeil.Points.Add((New-Object Windows.Point ($p.X + $q[0]), ($p.Y + $q[1]))) }
+        $pfeil.StrokeThickness = 2; $pfeil.IsHitTestVisible = $false; $pfeil.SetResourceReference([Windows.Shapes.Shape]::FillProperty, 'Schrift'); $pfeil.SetResourceReference([Windows.Shapes.Shape]::StrokeProperty, 'HinterFest'); [void]$f.Children.Add($pfeil)
+    }
+    foreach ($m in $zeichen) { [void]$f.Children.Add($m) }
+    Update-Weltinfo
+}
+
+# --- Liste, Auswahl und Bedienung ---
+function Update-Weltliste($treffer) {
+    $bu.WListe.Children.Clear()
+    $da = @($treffer | Sort-Object { -not $_.verfolgt }, { $_.fertig }, { $_.art -ne 'quest' }, { $_.titel })
+    foreach ($e in ($da | Select-Object -First 150)) {
+        $d = New-Object Windows.Controls.DockPanel
+        $b = New-Bildfeld (Get-Symbolbild $e.bild) 34 $(if ($e.art -eq 'glossar') { 17 } else { 4 }); $b.Margin = '0,0,10,0'; $b.VerticalAlignment = 'Center'; [void]$d.Children.Add($b)
+        $s = New-Object Windows.Controls.StackPanel; $s.VerticalAlignment = 'Center'
+        $t = New-Text $e.titel $(if ($e.fertig) { 'Leise' } elseif ($e.farbe -eq 'Bonus') { 'Bonus' } else { 'Schrift' }); $t.TextWrapping = 'NoWrap'; $t.TextTrimming = 'CharacterEllipsis'; [void]$s.Children.Add($t)
+        $unter = if ($e.ort.fehlt) { (L 'Ort nicht gefunden') } elseif ($e.ort) { $e.unter } elseif ($e.kontakt) { (L 'Zum Suchen anklicken') } else { (L 'Wird gesucht …') }
+        $u = New-Text $unter $(if ($e.ort.fehlt) { 'Fehler' } else { 'Leise' }) 12.5; $u.TextWrapping = 'NoWrap'; $u.TextTrimming = 'CharacterEllipsis'; [void]$s.Children.Add($u); [void]$d.Children.Add($s)
+        $k = New-FlachKnopf '' $e { Show-Karteneintrag $this.Tag }; $k.Content = $d; $k.HorizontalContentAlignment = 'Stretch'; $k.Margin = '0,0,4,4'; $k.Padding = '6,4'; $k.Background = [Windows.Media.Brushes]::Transparent
+        if ($e.id -in $script:welt.wahl) { Set-Rahmen $k $true } else { $k.BorderBrush = [Windows.Media.Brushes]::Transparent }
+        [Windows.Automation.AutomationProperties]::SetName($k, "$($e.titel), $unter"); [void]$bu.WListe.Children.Add($k)
+    }
+    if (-not $da.Count) { [void]$bu.WListe.Children.Add((New-Text $(if ($script:welt.suche.Trim()) { (L 'Nichts gefunden zu »{0}«.' $script:welt.suche.Trim()) } else { (L 'Noch nichts mit Ort. Trag bei einer Quest einen Ort ein oder im Glossar eine Adresse, dann erscheint sie hier.') }) 'Leise')) }
+}
+function Show-Karteneintrag($e) {
+    if (-not $e.ort -and $e.kontakt) { [void](Get-Ort $e.adresse (Get-Heim) -genau) }
+    if ($null -eq $e.x) { $script:welt.wahl = @($e.id); Update-Weltkarte; return }
+    $script:welt.wahl = @($e.id); if ($script:welt.z -lt 13) { $script:welt.z = 15 }
+    if ($e.ort.flaeche -or $e.ort.radius) { $script:welt.z = 12 }
+    Set-Weltmitte $e.x $e.y; Update-Weltkarte
+}
+# Mehrere an einer Stelle: näher heran, bis sie sich trennen. Am selben Haus stehen sie zusammen im Feld unten.
+function Select-Kartenzeichen($gruppe) {
+    $n = 256 * [Math]::Pow(2, 18); $weite = 0
+    foreach ($e in $gruppe) { $weite = [Math]::Max($weite, [Math]::Max([Math]::Abs($e.x - $gruppe[0].x), [Math]::Abs($e.y - $gruppe[0].y)) * $n) }
+    if ($gruppe.Count -gt 1 -and $weite -gt 36 -and $script:welt.z -lt 18) { $script:welt.wahl = @(); $z = $script:welt.z; Show-Weltausschnitt $gruppe; $script:welt.z = [Math]::Min(18, [Math]::Max($script:welt.z, $z + 1)) }
+    else { $script:welt.wahl = @($gruppe | ForEach-Object { $_.id }) }
+    Update-Weltkarte
+}
+function Update-Weltinfo {
+    $da = @(Get-KartenEintraege | Where-Object { $_.id -in $script:welt.wahl }); $bu.WInfo.Visibility = if ($da.Count) { 'Visible' } else { 'Collapsed' }
+    $bu.WInfoListe.Children.Clear(); $heim = Get-Heim
+    foreach ($e in $da) {
+        $d = New-Object Windows.Controls.DockPanel; $d.Margin = '0,4,0,4'
+        $w = New-Object Windows.Controls.StackPanel; $w.Orientation = 'Horizontal'; $w.VerticalAlignment = 'Center'; [Windows.Controls.DockPanel]::SetDock($w, 'Right')
+        $k = New-FlachKnopf (L 'Öffnen') $e { if ($this.Tag.art -eq 'quest') { Show-Quest $this.Tag.id } else { Show-Glossar $this.Tag.id } }; $k.Margin = '8,0,0,0'; [void]$w.Children.Add($k)
+        if ($e.art -eq 'quest' -and -not $e.fertig) { $k = New-FlachKnopf $(if ($e.verfolgt) { (L 'Nicht mehr verfolgen') } else { (L 'Verfolgen') }) $e { Set-Verfolgt $(if ($this.Tag.verfolgt) { '' } else { $this.Tag.id }); Update-Leiste; Update-Weltkarte }; $k.Margin = '8,0,0,0'; [void]$w.Children.Add($k) }
+        $k = New-FlachKnopf (L 'Symbol …') $e.id { Show-Symbolmenue $this }; $k.Margin = '8,0,0,0'; [void]$w.Children.Add($k); [void]$d.Children.Add($w)
+        $b = New-Bildfeld (Get-Symbolbild $e.bild) 46 $(if ($e.art -eq 'glossar') { 23 } else { 5 }); $b.Margin = '0,0,12,0'; [void]$d.Children.Add($b)
+        $s = New-Object Windows.Controls.StackPanel; $s.VerticalAlignment = 'Center'; $t = New-Text $e.titel 'Schrift' 15.5; $t.FontWeight = 'SemiBold'; [void]$s.Children.Add($t)
+        $weit = if ($heim -and $null -ne $e.x) { $m = Get-Entfernung $heim.lat $heim.lon $e.ort.lat $e.ort.lon; if ($m -ge 40) { ' · ' + (L '{0} Luftlinie' (Format-Strecke $m)) } }
+        [void]$s.Children.Add((New-Text "$($e.unter)$weit" 'Leise' 12.5)); [void]$d.Children.Add($s); [void]$bu.WInfoListe.Children.Add($d)
+    }
+}
+function Show-Symbolmenue($knopf) {
+    $m = New-Object Windows.Controls.ContextMenu; $script:symbolKnopf = $knopf
+    New-Menuepunkt $m (L 'Symbol wählen …') $knopf.Tag { Show-Symbolauswahl $this.Tag $script:symbolKnopf }
+    New-Menuepunkt $m (L 'Eigenes Bild …') $knopf.Tag { Select-QuestBild $this.Tag }
+    if ((Get-QuestBilder)[$knopf.Tag]) { New-Menuepunkt $m (L 'Zurücksetzen') $knopf.Tag { Set-QuestBild $this.Tag ''; Update-Buch } }
+    $m.PlacementTarget = $knopf; $m.Placement = 'Top'; $m.IsOpen = $true
+}
+function Switch-Weltstufe([int]$um, $punkt) {
+    $z = [Math]::Max(3, [Math]::Min(18, $script:welt.z + $um)); if ($z -eq $script:welt.z -or $script:welt.x -lt 0) { return }
+    if ($punkt) {
+        # Die Stelle unter der Maus bleibt, wo sie ist.
+        $dx = $punkt.X - $bu.WFlaeche.ActualWidth / 2; $dy = $punkt.Y - $bu.WFlaeche.ActualHeight / 2; $alt = 256 * [Math]::Pow(2, $script:welt.z); $neu = 256 * [Math]::Pow(2, $z)
+        Set-Weltmitte ($script:welt.x + $dx / $alt - $dx / $neu) ($script:welt.y + $dy / $alt - $dy / $neu)
+    }
+    $script:welt.z = $z; Update-Weltkarte
+}
+function Move-Welt([double]$dx, [double]$dy) { $n = 256 * [Math]::Pow(2, $script:welt.z); Set-Weltmitte ($script:welt.x - $dx / $n) ($script:welt.y - $dy / $n) }
+# Öffnet die große Karte, auf Wunsch mit einem Eintrag in der Mitte.
+function Show-Weltkarte([string]$id) {
+    $script:welt.suche = ''
+    if ($id) { $script:welt.wahl = @($id); $e = Get-KartenEintraege | Where-Object { $_.id -eq $id } | Select-Object -First 1; if ($null -ne $e.x) { Set-Weltmitte $e.x $e.y; if ($script:welt.z -lt 12) { $script:welt.z = 14 } } }
+    Show-Buch 'Karte'
+}
+function Register-KartenKlicks {
+    $bu.RKarte.Add_Click({ Set-Seite 'Karte' })
+    $bu.WFlaeche.Add_SizeChanged({ Update-Weltkarte })
+    $bu.WSuche.Add_TextChanged({ if (-not $script:laedt) { $script:welt.suche = $bu.WSuche.Text; $script:welt.wahl = @(); Update-Weltkarte; $bu.WListe.Parent.ScrollToTop() } })
+    $bu.WSuche.Add_KeyDown({
+        if ($_.Key -eq 'Escape') { $bu.WSuche.Text = ''; $_.Handled = $true }
+        elseif ($_.Key -eq 'Return') { $k = $bu.WListe.Children | Where-Object { $_.Tag } | Select-Object -First 1; if ($k) { Show-Karteneintrag $k.Tag } }
+    })
+    $bu.WPlus.Add_Click({ Switch-Weltstufe 1 }); $bu.WMinus.Add_Click({ Switch-Weltstufe -1 })
+    $bu.WHeim.Add_Click({ $h = Get-Heim; if ($h) { $p = Get-Weltpunkt $h.lat $h.lon 0; Set-Weltmitte ($p.X / 256) ($p.Y / 256); if ($script:welt.z -lt 13) { $script:welt.z = 14 }; Update-Weltkarte } else { Set-Seite 'Optionen'; [void]$bu.Startort.Focus() } })
+    $bu.WAlles.Add_Click({ $script:welt.wahl = @(); Show-Weltausschnitt @(Get-Kartentreffer); Update-Weltkarte })
+    $bu.WQuelle.Add_Click({ Start-Process 'https://www.openstreetmap.org/copyright' }); $bu.WQuelle2.Add_Click({ Start-Process 'https://www.openmaptiles.org/' })
+    $bu.WHandy.Add_Click({ if ($script:paket) { Stop-Kartenpaket } else { Start-Kartenpaket } })
+    $bu.WFlaeche.Add_MouseWheel({ $_.Handled = $true; Switch-Weltstufe $(if ($_.Delta -gt 0) { 1 } else { -1 }) ($_.GetPosition($bu.WFlaeche)) })
+    $bu.WFlaeche.Add_MouseLeftButtonDown({
+        if ($script:welt.x -lt 0) { return }
+        if ($_.ClickCount -eq 2) { Switch-Weltstufe 1 ($_.GetPosition($bu.WFlaeche)); return }
+        $p = $_.GetPosition($bu.WFlaeche); $script:weltZug = @{ start = $p; punkt = $p; weit = $false }; [void]$bu.WFlaeche.CaptureMouse()
+    })
+    $bu.WFlaeche.Add_MouseMove({
+        $g = $script:weltZug; if (-not $g) { return }
+        $p = $_.GetPosition($bu.WFlaeche); $dx = $p.X - $g.punkt.X; $dy = $p.Y - $g.punkt.Y
+        if ([Math]::Abs($p.X - $g.start.X) + [Math]::Abs($p.Y - $g.start.Y) -gt 4) { $g.weit = $true }
+        if (-not $g.weit) { return }
+        # Beim Ziehen wird nur verschoben, nachgezeichnet erst nach einem Stück Weg.
+        if ([Math]::Abs($dx) + [Math]::Abs($dy) -gt 140) { Move-Welt $dx $dy; $g.punkt = $p; $script:weltZug = $null; Update-Weltkarte; $script:weltZug = $g }
+        else { $bu.WBild.RenderTransform = New-Object Windows.Media.TranslateTransform $dx, $dy }
+    })
+    $script:weltLos = {
+        $g = $script:weltZug; if (-not $g) { return }
+        $script:weltZug = $null; $t = $bu.WBild.RenderTransform
+        if ($g.weit) { if ($t -is [Windows.Media.TranslateTransform]) { Move-Welt $t.X $t.Y } } else { $script:welt.wahl = @() }
+        $bu.WFlaeche.ReleaseMouseCapture(); Update-Weltkarte
+    }
+    $bu.WFlaeche.Add_MouseLeftButtonUp($script:weltLos); $bu.WFlaeche.Add_LostMouseCapture($script:weltLos)
+}
+
+# --- Karte fürs Handy ---
+# Das Handy ist nie online, die Karte rund um alles Eingetragene kommt deshalb beim Abgleich mit. Geladen wird nur auf Knopfdruck
+# und in Grenzen, so verlangt es OpenFreeMap: höchstens 3.000 Kacheln und 50 MB auf einmal, vier Anfragen zugleich.
+$script:PaketKacheln = 2500; $script:PaketMenge = 45MB
+function Get-Paketkacheln($punkte, $route) {
+    $da = New-Object 'System.Collections.Generic.HashSet[string]'; $liste = New-Object 'System.Collections.Generic.List[object]'
+    $dazu = { param($z, $x, $y) $m = [int][Math]::Pow(2, $z); if ($y -lt 0 -or $y -ge $m) { return }; $x = (($x % $m) + $m) % $m; if ($da.Add("$z-$x-$y") -and $liste.Count -lt $script:PaketKacheln) { $liste.Add(@($z, $x, $y)) } }
+    $erster = $true
+    foreach ($p in $punkte) {
+        foreach ($z in 0, 2, 4, 6, 8, 10, 12, 14) {
+            $m = [Math]::Pow(2, $z); $x = [int][Math]::Floor($p[0] * $m); $y = [int][Math]::Floor($p[1] * $m); $um = if ($z -lt 4) { 0 } elseif ($z -lt 8) { [int]$erster } elseif ($z -eq 14 -and $erster) { 2 } else { 1 }
+            foreach ($i in (- $um)..$um) { foreach ($j in (- $um)..$um) { & $dazu $z ($x + $i) ($y + $j) } }
+        }
+        $erster = $false
+    }
+    if ($route) { foreach ($w in $route.welt) { $k = "12-$([int][Math]::Floor($w[0] * 4096))-$([int][Math]::Floor($w[1] * 4096))"; if (-not $da.Contains($k)) { $t = $k.Split('-'); & $dazu 12 ([int]$t[1]) ([int]$t[2]) } } }
+    , $liste
+}
+function Get-Paketpunkte {
+    $heim = Get-Heim; $punkte = New-Object Collections.ArrayList
+    if ($heim) { $p = Get-Weltpunkt $heim.lat $heim.lon 0; [void]$punkte.Add(@(($p.X / 256), ($p.Y / 256))) }
+    foreach ($e in (Get-KartenEintraege | Where-Object { $null -ne $_.x -and -not $_.fertig } | Sort-Object { -not $_.verfolgt }, { $_.art -ne 'quest' })) { [void]$punkte.Add(@($e.x, $e.y)) }
+    , $punkte
+}
+function Get-Paketstand {
+    if ($null -eq $script:paketStand) { $script:paketStand = @{ stand = ''; kacheln = @() }; try { if (Test-Path -LiteralPath $script:PaketDatei) { $j = ConvertFrom-Json ([IO.File]::ReadAllText("$($script:KartenOrdner)\handy.json", $script:Utf8)); $script:paketStand = @{ stand = [string]$j.stand; kacheln = @($j.kacheln) } } } catch { } }
+    $script:paketStand
+}
+# Wie viele Einträge liegen außerhalb der Karte, die das Handy schon hat?
+function Get-Paketluecken {
+    $da = New-Object 'System.Collections.Generic.HashSet[string]' (, [string[]]@((Get-Paketstand).kacheln))
+    @(Get-Paketpunkte | ForEach-Object { $_ } | ForEach-Object { "14-$([int][Math]::Floor($_[0] * 16384))-$([int][Math]::Floor($_[1] * 16384))" } | Where-Object { -not $da.Contains($_) }).Count
+}
+function Update-Handykarte {
+    if (-not $script:buch) { return }
+    $bu.WHandyFeld.Visibility = if ($script:einst.handy -and (Test-Path -LiteralPath $script:HandyApk)) { 'Visible' } else { 'Collapsed' }
+    if ($script:paket) { $bu.WHandy.Content = (L 'Abbrechen'); $bu.WHandyInfo.Text = (L 'Karte wird geladen: {0} von {1}' $script:paket.fertig $script:paket.anzahl); return }
+    $stand = Get-Paketstand; $fehlen = Get-Paketluecken
+    $bu.WHandy.Content = if ($stand.stand) { (L 'Karte fürs Handy auffrischen') } else { (L 'Karte fürs Handy laden') }
+    $bu.WHandyInfo.Text = if ($script:paketFehler) { $script:paketFehler } elseif (-not $stand.stand) { (L 'Das Handy ist nie online. Lade hier die Karte rund um deine Orte, beim nächsten Abgleich kommt sie mit.') }
+    elseif ($fehlen) { (L 'Orte ohne Karte auf dem Handy: {0}' $fehlen) } else { (L 'Alle deine Orte sind dabei. Die Karte kommt beim Abgleich aufs Handy.') }
+}
+function Start-Kartenpaket {
+    $script:paketFehler = ''; $punkte = Get-Paketpunkte
+    if (-not $punkte.Count) { $script:paketFehler = (L 'Dafür braucht es einen Startort oder Einträge mit Ort.'); Update-Handykarte; return }
+    $heim = Get-Heim; $z = Get-KartenEintraege | Where-Object { $_.verfolgt -and $null -ne $_.x } | Select-Object -First 1
+    $liste = Get-Paketkacheln $punkte $(if ($heim -and $z) { Get-Route $heim $z.ort })
+    $offen = New-Object System.Collections.Queue; foreach ($k in $liste) { $offen.Enqueue($k) }
+    $script:paket = @{ anzahl = $liste.Count; fertig = 0; offen = $offen; liste = $liste; laeuft = @{}; menge = 0; fehler = 0; seit = Get-Date }
+    Update-Handykarte; $paketuhr.Start()
+}
+function Stop-Kartenpaket { $paketuhr.Stop(); $script:paket = $null; Update-Handykarte }
+$paketuhr = New-Object Windows.Threading.DispatcherTimer
+$paketuhr.Interval = [timespan]::FromMilliseconds(150)
+$paketuhr.Add_Tick({
+    $p = $script:paket; if (-not $p) { $paketuhr.Stop(); return }
+    try {
+        foreach ($k in @($p.laeuft.Keys)) {
+            $datei = Get-RohkachelDatei $k
+            if (Test-Path -LiteralPath $datei) { $p.menge += (Get-Item -LiteralPath $datei).Length; $p.fertig++; $p.laeuft.Remove($k) }
+            elseif (-not $script:abrufe.ContainsKey("roh:$k") -and $script:sperre["roh:$k"]) { $p.fehler++; $p.fertig++; $p.laeuft.Remove($k) }
+            elseif (-not $script:abrufe.ContainsKey("roh:$k")) { $t = $k.Split('-'); [void](Get-Rohkachel ([int]$t[0]) ([int]$t[1]) ([int]$t[2])) }
+        }
+        while ($p.offen.Count -and $p.laeuft.Count -lt 4 -and $p.menge -lt $script:PaketMenge) {
+            $k = $p.offen.Dequeue(); $name = $k -join '-'
+            if (Get-Rohkachel $k[0] $k[1] $k[2]) { $p.menge += (Get-Item -LiteralPath (Get-RohkachelDatei $name)).Length; $p.fertig++ } else { $p.laeuft[$name] = 1 }
+        }
+        if ($p.fehler -gt 8 -or ((Get-Date) - $p.seit).TotalMinutes -gt 15) { throw (L 'Die Karte ließ sich nicht ganz laden. Versuch es später nochmal.') }
+        if (-not $p.laeuft.Count -and (-not $p.offen.Count -or $p.menge -ge $script:PaketMenge)) { Save-Kartenpaket $p; Stop-Kartenpaket; return }
+        if ($script:buch) { $bu.WHandyInfo.Text = (L 'Karte wird geladen: {0} von {1}' $p.fertig $p.anzahl) }
+    } catch { $script:paketFehler = $_.Exception.Message; Stop-Kartenpaket }
+})
+function Save-Kartenpaket($p) {
+    $namen = @(foreach ($k in $p.liste) { $n = $k -join '-'; if (Test-Path -LiteralPath (Get-RohkachelDatei $n)) { $n } })
+    $stand = [guid]::NewGuid().ToString('N')
+    [Questleiste.Maler]::Packe($script:KartenOrdner + '\roh', [string[]]$namen, $stand, $script:PaketDatei)
+    [IO.File]::WriteAllText("$($script:KartenOrdner)\handy.json", (ConvertTo-Json @{ stand = $stand; kacheln = $namen } -Compress), $script:Utf8)
+    $script:paketStand = @{ stand = $stand; kacheln = $namen }
+}
+# Was die App zum Zeichnen braucht: Orte aller Einträge, Startort und Route zur verfolgten Quest
+function Get-HandyKartendaten {
+    $heim = Get-Heim; $f = { param($w) [Math]::Round([double]$w, 5) }; $orte = @{}
+    foreach ($e in Get-KartenEintraege) { if ($null -ne $e.x) { $orte[$e.id] = @{ lat = & $f $e.ort.lat; lon = & $f $e.ort.lon; bild = $e.bild; flaeche = [string]$e.ort.flaeche; radius = [int]$e.ort.radius; text = $e.text } } }
+    $aus = @{ orte = $orte; zoom = [int]$script:einst.zoom }
+    if ($heim) { $aus.heim = @{ lat = & $f $heim.lat; lon = & $f $heim.lon } }
+    $z = Get-KartenEintraege | Where-Object { $_.verfolgt -and $null -ne $_.x } | Select-Object -First 1
+    $r = if ($heim -and $z) { Get-Route $heim $z.ort }
+    if ($r) { $s = [Math]::Max(1, [Math]::Ceiling($r.punkte.Count / 600)); $aus.route = @(for ($i = 0; $i -lt $r.punkte.Count; $i += $s) { "$((& $f $r.punkte[$i][1]).ToString($script:Inv)),$((& $f $r.punkte[$i][0]).ToString($script:Inv))" }) -join ' ' }
+    $aus
+}

@@ -1,5 +1,5 @@
 ﻿# Das Fenster auf dem Desktop. -Bild <pfad.png> speichert nur eine Ansicht und beendet sich.
-param([string]$Bild, [ValidateSet('Leiste', 'Quests', 'Kalender', 'Glossar', 'Chronik', 'Gourmet', 'Optionen')][string]$Ansicht = 'Leiste', [switch]$Optionen)
+param([string]$Bild, [ValidateSet('Leiste', 'Quests', 'Kalender', 'Karte', 'Glossar', 'Chronik', 'Gourmet', 'Optionen')][string]$Ansicht = 'Leiste', [switch]$Optionen)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
 . (Join-Path $PSScriptRoot 'questlib.ps1')
@@ -9,6 +9,7 @@ $gewaehlt = ''; try { $gewaehlt = [string](ConvertFrom-Json ([IO.File]::ReadAllT
 Set-Sprache $gewaehlt
 . (Join-Path $PSScriptRoot 'Design.ps1')
 . (Join-Path $PSScriptRoot 'Karte.ps1')
+. (Join-Path $PSScriptRoot 'Weltkarte.ps1')
 . (Join-Path $PSScriptRoot 'Wetter.ps1')
 . (Join-Path $PSScriptRoot 'Questbuch.ps1')
 . (Join-Path $PSScriptRoot 'Wiederholung.ps1')
@@ -133,7 +134,7 @@ $xaml = @'
       <StackPanel x:Name="Karte" DockPanel.Dock="Top" Margin="6,10,6,0">
         <Grid x:Name="KarteFeld" HorizontalAlignment="Center">
           <Grid.ColumnDefinitions><ColumnDefinition Width="34"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="34"/></Grid.ColumnDefinitions>
-          <Grid Grid.Column="1" Width="188" Height="188">
+          <Grid x:Name="KarteKnopf" Grid.Column="1" Width="188" Height="188" Background="Transparent" Cursor="Hand" AutomationProperties.Name="Große Karte öffnen">
             <Ellipse Fill="{DynamicResource Feld}" Margin="4"/>
             <Canvas x:Name="KarteBild" Width="176" Height="176" ClipToBounds="False">
               <Canvas.Clip><EllipseGeometry Center="88,88" RadiusX="88" RadiusY="88"/></Canvas.Clip>
@@ -151,7 +152,7 @@ $xaml = @'
             <Button x:Name="Naeher" Style="{StaticResource Knopf}" Content="&#xE710;" ToolTip="Näher ran" AutomationProperties.Name="Näher ran"/>
             <Button x:Name="Weiter" Style="{StaticResource Knopf}" Content="&#xE738;" ToolTip="Weiter weg" AutomationProperties.Name="Weiter weg"/>
           </StackPanel>
-          <TextBlock Grid.ColumnSpan="3" Text="© OpenStreetMap" FontSize="10" Foreground="{DynamicResource Leise}" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,-14"/>
+          <TextBlock Grid.ColumnSpan="3" Text="© OpenMapTiles © OpenStreetMap" FontSize="10" Foreground="{DynamicResource Leise}" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,-14"/>
         </Grid>
         <TextBlock x:Name="KarteInfo" FontSize="12.5" TextAlignment="Center" TextWrapping="Wrap" Margin="0,16,0,0"/>
         <Button x:Name="KarteEinrichten" Style="{StaticResource Knopf}" FontFamily="Segoe UI" FontSize="12.5" Width="Auto" Content="Minimap: Startort festlegen" Foreground="{DynamicResource Akzent}"/>
@@ -175,7 +176,7 @@ Read-Einstellungen
 Update-Farben
 $fenster.Resources.MergedDictionaries.Add($script:farben)
 $ui = @{}
-foreach ($n in 'Kopf', 'TagName', 'TagDatum', 'Zurueck', 'Heute', 'Vor', 'Kalender', 'Quests', 'Rueck', 'Wetter', 'WetterKopf', 'WetterBild', 'WetterGrad', 'WetterText', 'WetterWerte', 'WetterAnziehen', 'WetterHinweise', 'Karte', 'KarteFeld', 'KarteBild', 'KarteNord', 'KarteInfo', 'KarteEinrichten', 'Naeher', 'Weiter', 'Pin', 'Zu', 'Balken', 'Stand', 'Meldung', 'Eingabe', 'Hinweis', 'Liste', 'Mikro') { $ui[$n] = $fenster.FindName($n) }
+foreach ($n in 'Kopf', 'TagName', 'TagDatum', 'Zurueck', 'Heute', 'Vor', 'Kalender', 'Quests', 'Rueck', 'Wetter', 'WetterKopf', 'WetterBild', 'WetterGrad', 'WetterText', 'WetterWerte', 'WetterAnziehen', 'WetterHinweise', 'Karte', 'KarteKnopf', 'KarteFeld', 'KarteBild', 'KarteNord', 'KarteInfo', 'KarteEinrichten', 'Naeher', 'Weiter', 'Pin', 'Zu', 'Balken', 'Stand', 'Meldung', 'Eingabe', 'Hinweis', 'Liste', 'Mikro') { $ui[$n] = $fenster.FindName($n) }
 
 $script:heute = (Get-Date).Date
 $script:tag = $script:heute
@@ -428,6 +429,7 @@ $ui.Heute.Add_Click({ $script:tag = (Get-Date).Date; Update-Leiste })
 $ui.Kalender.Add_Click({ Show-Buch 'Kalender' })
 $ui.Quests.Add_Click({ Show-Buch 'Quests' })
 $ui.KarteEinrichten.Add_Click({ Show-Buch 'Optionen'; [void]$bu.Startort.Focus() })
+$ui.KarteKnopf.Add_MouseLeftButtonUp({ Show-Weltkarte $script:einst.verfolgt })
 $ui.Naeher.Add_Click({ $script:einst.zoom = [Math]::Min(17, $script:einst.zoom + 1); Update-Karte })
 $ui.Weiter.Add_Click({ $script:einst.zoom = [Math]::Max(9, $script:einst.zoom - 1); Update-Karte })
 $ui.Rueck.Add_Click({ Invoke-Aktion { Undo-Befehl }; if (-not $script:rueck) { Show-Meldung (L 'Zurückgenommen.') 'Fertig' } })
@@ -460,7 +462,7 @@ Set-Pin ([bool]$s.vorn)
 
 $fenster.Add_Closing({
     if ($script:buch) { $script:buch.Close() }
-    Stop-Befehl; Stop-Pruefung; Stop-Kalender; Stop-Zeichnung; Stop-Handy; $sprechuhr.Stop(); $kartenuhr.Stop()
+    Stop-Befehl; Stop-Pruefung; Stop-Kalender; Stop-Zeichnung; Stop-Handy; $sprechuhr.Stop(); $kartenuhr.Stop(); $paketuhr.Stop()
     $script:einst.links = $fenster.Left; $script:einst.oben = $fenster.Top
     Save-Einstellungen
 })
@@ -476,11 +478,12 @@ function Save-Bild($von) {
 }
 if ($Bild) {
     $fenster.Add_ContentRendered({
-        if ($Ansicht -eq 'Leiste') {
+        if ($Ansicht -in 'Leiste', 'Karte') {
+            if ($Ansicht -eq 'Karte') { Show-Weltkarte $script:einst.verfolgt }
             # Karte fertig laden lassen, höchstens 20 Sekunden
             $script:bildEnde = (Get-Date).AddSeconds(20)
             $w = New-Object Windows.Threading.DispatcherTimer; $w.Interval = [timespan]::FromMilliseconds(700)
-            $w.Add_Tick({ if ((Get-Date) -gt $script:bildEnde -or -not ($script:abrufe.Count + $script:ortSchlange.Count)) { $this.Stop(); Save-Bild $fenster; $fenster.Close() } })
+            $w.Add_Tick({ if ((Get-Date) -gt $script:bildEnde -or -not ($script:abrufe.Count + $script:ortSchlange.Count)) { $this.Stop(); Save-Bild $(if ($Ansicht -eq 'Karte') { $script:buch } else { $fenster }); $fenster.Close() } })
             $w.Start(); return
         }
         Show-Buch $Ansicht

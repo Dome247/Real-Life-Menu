@@ -181,12 +181,13 @@ function Save-HandyAuswahl($zeilen) {
 $script:HandyLesen = @'
 param($adb, $gewaehlt, $geduld, $spalten, $st, $modus, $daten)
 $quelle = "content://org.questleiste.handy.abgleich/daten"
-function Adb([string]$befehl, [int]$ms, [string]$ein, [switch]$nurAus) {
+function Adb([string]$befehl, [int]$ms, [string]$ein, [switch]$nurAus, [byte[]]$roh) {
     $psi = New-Object Diagnostics.ProcessStartInfo $adb, "-P 5038 $befehl"   # eigener Anschluss, stört Android Studio nicht
     $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
-    $psi.StandardOutputEncoding = New-Object Text.UTF8Encoding($false); $psi.RedirectStandardInput = [bool]$ein
+    $psi.StandardOutputEncoding = New-Object Text.UTF8Encoding($false); $psi.RedirectStandardInput = $ein -or $roh
     $p = [Diagnostics.Process]::Start($psi); $aus = $p.StandardOutput.ReadToEndAsync(); $err = $p.StandardError.ReadToEndAsync()
-    if ($ein) { $y = [Text.Encoding]::ASCII.GetBytes($ein); $p.StandardInput.BaseStream.Write($y, 0, $y.Length); $p.StandardInput.Close() }
+    if ($ein) { $roh = [Text.Encoding]::ASCII.GetBytes($ein) }
+    if ($roh) { $y = $roh; $p.StandardInput.BaseStream.Write($y, 0, $y.Length); $p.StandardInput.Close() }
     if (-not $p.WaitForExit($ms)) { try { $p.Kill() } catch { }; throw 'zeit' }
     if ($nurAus) { $aus.Result } else { $aus.Result + $err.Result }
 }
@@ -220,8 +221,11 @@ try {
     if ($modus -eq 'schreiben') {
         $st.status = 'schreiben'; [void](Adb "-s $nummer shell -T `"content write --uri $quelle`"" 30000 $daten.json)
         # Angekommen ist es erst, wenn das Handy es genauso zurückgibt.
-        foreach ($i in 1..6) { if ((Adb "-s $nummer exec-out content read --uri $quelle" 15000 -nurAus).Contains("`"abgeglichen`":`"$($daten.abgeglichen)`"")) { $st.ergebnis = 'fertig'; return }; Start-Sleep -Milliseconds 400 }
-        $st.ergebnis = 'abgelehnt'; return
+        foreach ($i in 1..6) { if ((Adb "-s $nummer exec-out content read --uri $quelle" 15000 -nurAus).Contains("`"abgeglichen`":`"$($daten.abgeglichen)`"")) { $st.ergebnis = 'fertig'; break }; Start-Sleep -Milliseconds 400 }
+        if ($st.ergebnis -ne 'fertig') { $st.ergebnis = 'abgelehnt'; return }
+        # Die Karte ist groß und geht nur hinüber, wenn das Handy eine andere hat.
+        if ($daten.karte) { try { $st.status = 'karte'; [void](Adb "-s $nummer shell -T `"content write --uri $($quelle.Replace('/daten', '/karte'))`"" 180000 -roh ([IO.File]::ReadAllBytes($daten.karte))) } catch { } }
+        return
     }
     $st.status = 'lesen'; $st.geraet = $nummer
     $app = Adb "-s $nummer exec-out content read --uri $quelle" 20000 -nurAus
@@ -270,6 +274,7 @@ $handyuhr.Add_Tick({
         $l.zeigt = $st.status
         if ($st.status -eq 'erlauben') { Show-HandyErgebnis (L 'Tipp am Handy auf »Zulassen« und kreuz »Von diesem Computer immer zulassen« an.') 'Akzent' (-not $l.vonHand) }
         elseif ($st.status -eq 'installieren') { Set-HandyStatus (L 'App wird installiert. Bestätige es am Handy, falls es fragt …') 'Leise' }
+        elseif ($st.status -eq 'karte') { Set-HandyStatus (L 'Karte wird übertragen …') 'Leise' }
         elseif ($st.status -eq 'holen') { Set-HandyStatus (L 'Neue Version wird vom Handy geholt …') 'Leise' }
         elseif ($st.status -in 'lesen', 'schreiben') { Set-HandyStatus (L 'Handy wird abgeglichen …') 'Leise' }
     }

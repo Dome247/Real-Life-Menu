@@ -150,6 +150,14 @@ function Get-HandyKarte {
             nord = @([Math]::Round([Windows.Controls.Canvas]::GetLeft($ui.KarteNord) / (2 * $r), 3), [Math]::Round([Windows.Controls.Canvas]::GetTop($ui.KarteNord) / (2 * $r), 3)) }
     } catch { }
 }
+# Eigene Bilder klein mitschicken, die mitgelieferten hat die App selbst.
+function Get-HandyLogo([string]$name) {
+    try {
+        $b = Get-Symbolbild $name; if (-not $b) { return }
+        $k = New-Object Windows.Media.Imaging.JpegBitmapEncoder; $k.QualityLevel = 85; $k.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($b)); $s = New-Object IO.MemoryStream; $k.Save($s)
+        'data:image/jpeg;base64,' + [Convert]::ToBase64String($s.ToArray())
+    } catch { }
+}
 # Liefert, was ans Handy geht, oder nichts, wenn die Fragen abgebrochen wurden.
 function Merge-HandyApp([string]$text, [scriptblock]$fragen) {
     $app = ConvertFrom-Json $text; $basis = Read-HandyBasis $app.kennung; $wahl = @{}
@@ -170,15 +178,18 @@ function Merge-HandyApp([string]$text, [scriptblock]$fragen) {
         $anzahl = (Merge-Zaehler $vorher)
     }
     $quests = @(Get-Quests); $glossar = @(Get-Glossar); $gegessen = @(Get-Gegessen); $p = Get-Palette
-    $bilder = @{}; $eigene = Get-QuestBilder; foreach ($q in $quests) { $b = $eigene[[string]$q.id]; if ($b -and $script:Symbole.Contains($b)) { $bilder[$q.id] = $b } }
+    $bilder = @{}; $logos = @{}; $eigene = Get-QuestBilder; foreach ($q in $quests) { $b = $eigene[[string]$q.id]; if ($b -and $script:Symbole.Contains($b)) { $bilder[$q.id] = $b } elseif ($b -and ($l = Get-HandyLogo $b)) { $bilder[$q.id] = $b; $logos[$b] = $l } }
+    $karte = Get-HandyKarte; if (-not $karte) { $karte = @{} }; $kd = Get-HandyKartendaten; foreach ($x in $kd.Keys) { $karte[$x] = $kd[$x] }
+    foreach ($o in $karte.orte.Values) { if (-not $script:Symbole.Contains($o.bild) -and -not $logos[$o.bild] -and ($l = Get-HandyLogo $o.bild)) { $logos[$o.bild] = $l } }
     $neu = [pscustomobject]@{
         kennung = $app.kennung; version = $app.version; quests = $quests; glossar = $glossar; kategorien = @(Get-Kategorien); gegessen = $gegessen; gourmet = Get-HandyGourmet; abgeglichen = (Get-Date).ToString('s')
-        aussehen = @{ sprache = $script:sprache; hinten = @($p.hinten); schrift = $p.schrift; akzent = $p.akzent; zier = [bool]$script:Designs[[string]$script:einst.design].zier; bilder = $bilder; verfolgt = [string]$script:einst.verfolgt; wetter = Get-HandyWetter; karte = Get-HandyKarte }
+        aussehen = @{ sprache = $script:sprache; hinten = @($p.hinten); schrift = $p.schrift; akzent = $p.akzent; zier = [bool]$script:Designs[[string]$script:einst.design].zier; bilder = $bilder; logos = $logos; verfolgt = [string]$script:einst.verfolgt; wetter = Get-HandyWetter; karte = $karte }
     }
     $json = ConvertTo-Json $neu -Depth 7 -Compress
     # Nur einfache Zeichen, dann kann auf dem Weg durch Windows und adb nichts verloren gehen.
     $json = [regex]::Replace($json, '[^\x20-\x7E]', { param($z) '\u{0:x4}' -f [int][char]$z.Value })
-    @{ kennung = $app.kennung; json = $json; abgeglichen = $neu.abgeglichen; vomHandy = $anzahl; zumHandy = (Get-Unterschiede $quests $app.quests) + (Get-Unterschiede $glossar $app.glossar) + $(if ($app.PSObject.Properties['gegessen']) { Get-EssUnterschiede $gegessen $app.gegessen } else { 0 }); vorher = $vorher; nachher = Get-DatenText
+    $stand = Get-Paketstand; $paket = if ($app.app -and $app.app.PSObject.Properties['karte'] -and $stand.stand -and $app.app.karte -ne $stand.stand) { $script:PaketDatei }
+    @{ kennung = $app.kennung; json = $json; karte = $paket; abgeglichen = $neu.abgeglichen; vomHandy = $anzahl; zumHandy = (Get-Unterschiede $quests $app.quests) + (Get-Unterschiede $glossar $app.glossar) + $(if ($app.PSObject.Properties['gegessen']) { Get-EssUnterschiede $gegessen $app.gegessen } else { 0 }); vorher = $vorher; nachher = Get-DatenText
         basis = ConvertTo-Json @{ quests = $quests; glossar = $glossar; gegessen = $gegessen } -Depth 6 -Compress }
 }
 function Merge-Zaehler([string]$vorher) {

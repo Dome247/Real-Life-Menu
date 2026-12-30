@@ -1,0 +1,34 @@
+# Aussehen der Karte, für PC (Kartenmaler.cs) und Handy (handy\web\karte.js). Von oben nach unten gezeichnet.
+# Ebene | Klassen (leer = alle) | flaeche oder linie | Farbe | Breite bei Stufe 14 | ab Stufe | bis Stufe | Strichelung
+grund||flaeche|#E8DBB8||0|24|
+landcover|farmland|flaeche|#EADFB6||0|24|
+landcover|grass|flaeche|#CFD3A0||0|24|
+landcover|wood|flaeche|#A9B783||0|24|
+landcover|wetland|flaeche|#BCCBA8||0|24|
+landcover|sand|flaeche|#F0E0AC||0|24|
+landcover|rock|flaeche|#CFC4AE||0|24|
+landcover|ice|flaeche|#F3F2EA||0|24|
+landuse|residential,suburb,quarter,neighbourhood|flaeche|#DFCDA6||0|24|
+landuse|industrial,commercial,retail,railway|flaeche|#D6C6AC||9|24|
+landuse|cemetery,pitch,playground,stadium,track,zoo,theme_park|flaeche|#C3CD9A||11|24|
+landuse|hospital,school,university,kindergarten,college,library|flaeche|#E4CFB0||12|24|
+park||flaeche|#D5D5A6||10|11|
+water||flaeche|#7FA9AE||0|24|
+waterway|river,canal|linie|#7FA9AE|3|7|24|
+waterway|stream,drain,ditch|linie|#7FA9AE|1.2|12|24|
+aeroway|runway,taxiway|linie|#CDBE9E|5|11|24|
+building||flaeche|#C4A878||14|24|
+building||linie|#A78A5C|0.35|15|24|
+transportation|path,track|linie|#A98F63|0.8|13|24|3,2
+transportation|minor,service|linie|#B79C6E|2.6|13|24|
+transportation|tertiary,secondary|linie|#8F6F42|4.2|11|24|
+transportation|primary,trunk|linie|#7C5A33|5.4|8|24|
+transportation|motorway|linie|#6B4526|6.4|6|24|
+transportation|minor,service|linie|#F5ECD2|1.7|14|24|
+transportation|tertiary,secondary|linie|#F2DFA8|2.9|12|24|
+transportation|primary,trunk|linie|#E9C46F|3.8|10|24|
+transportation|motorway|linie|#DB9A4E|4.4|8|24|
+transportation|rail,transit|linie|#7D6F5E|1.3|10|24|5,3
+transportation|ferry|linie|#5F8A90|1|9|24|4,4
+boundary|2|linie|#9A5B3C|1.6|0|24|6,4
+boundary|4|linie|#A97F5C|1|5|24|4,4

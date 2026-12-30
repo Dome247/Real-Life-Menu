@@ -43,7 +43,7 @@ function Set-QuestBild([string]$id, [string]$bild) {
     $alle = Get-QuestBilder
     if ($bild) { $alle[$id] = $bild } else { $alle.Remove($id) }
     [IO.File]::WriteAllText($script:BilderDatei, (ConvertTo-Json $alle), $script:Utf8)
-    $script:buchStand = ''
+    $script:buchStand = ''; $script:bilderStand++
 }
 # Reihenfolge: selbst gewählt, von der KI beim Eintragen vorgeschlagen, passend zum Titel, sonst allgemein
 function Get-BildName($q) {
@@ -125,8 +125,8 @@ function Show-BildMenue($knopf) {
     if ((Get-QuestBilder)[$q.id]) { New-Menuepunkt $m (L 'Zurücksetzen') $q.id { Set-QuestBild $this.Tag ''; Update-Buch } }
     $m.PlacementTarget = $knopf; $m.Placement = 'Bottom'; $m.IsOpen = $true
 }
-function Show-Symbolauswahl([string]$id) {
-    $p = New-Object Windows.Controls.Primitives.Popup; $p.StaysOpen = $false; $p.AllowsTransparency = $true; $p.PlacementTarget = $bu.FBild; $p.Placement = 'Bottom'
+function Show-Symbolauswahl([string]$id, $knopf = $bu.FBild) {
+    $p = New-Object Windows.Controls.Primitives.Popup; $p.StaysOpen = $false; $p.AllowsTransparency = $true; $p.PlacementTarget = $knopf; $p.Placement = 'Bottom'
     $script:symbolPopup = $p
     $r = New-Object Windows.Controls.Border; $r.Padding = 12; $r.CornerRadius = 6; $r.BorderThickness = 1; $r.Resources.MergedDictionaries.Add($script:farben)
     $r.SetResourceReference([Windows.Controls.Border]::BackgroundProperty, 'HinterFest'); $r.SetResourceReference([Windows.Controls.Border]::BorderBrushProperty, 'Akzent')

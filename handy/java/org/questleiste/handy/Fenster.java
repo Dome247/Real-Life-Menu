@@ -7,8 +7,10 @@ import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.util.Base64;
 import android.view.View;
 import android.webkit.JavascriptInterface;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
@@ -19,6 +21,7 @@ import android.webkit.WebViewClient;
 public final class Fenster extends Activity {
     private WebView web;
     private long gefragt;
+    private Kompass kompass;
 
     @Override protected void onCreate(Bundle stand) {
         super.onCreate(stand);
@@ -32,14 +35,18 @@ public final class Fenster extends Activity {
         web.addJavascriptInterface(new Bruecke(), "Handy");
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return true; }
+            // Braucht das Handy Speicher, beendet Android die Anzeige. Ohne das hier bliebe das Fenster leer.
+            @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) { recreate(); return true; }
         });
         web.setWebChromeClient(new WebChromeClient());
+        kompass = new Kompass(this, g -> web.evaluateJavascript("window.richtung && richtung(" + g + ")", null));
         setContentView(web);
         web.loadUrl("file:///android_asset/web/index.html");
         Speicher.beiNeuem = () -> web.evaluateJavascript("window.neuerStand && neuerStand()", null);
     }
     // Nach Mitternacht oder einem Abgleich im Hintergrund soll der richtige Tag dastehen.
-    @Override protected void onResume() { super.onResume(); neu(); holen(); }
+    @Override protected void onResume() { super.onResume(); kompass.vorn(true); neu(); holen(); }
+    @Override protected void onPause() { kompass.vorn(false); super.onPause(); }
     private void neu() { web.evaluateJavascript("window.neuerStand && neuerStand()", null); }
     private void holen() { new Thread(() -> { if (Quellen.holen(getApplicationContext())) runOnUiThread(() -> { if (!isDestroyed()) neu(); }); }).start(); }
     @Override public void onRequestPermissionsResult(int nr, String[] rechte, int[] antwort) {
@@ -70,6 +77,10 @@ public final class Fenster extends Activity {
         @JavascriptInterface public String version() {
             try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { return ""; }
         }
+        /** Eine Kachel der Karte, Base64. Leer, wenn sie nicht dabei ist. */
+        @JavascriptInterface public String kachel(String name) { return Base64.encodeToString(Kartendatei.kachel(Fenster.this, name), Base64.NO_WRAP); }
+        @JavascriptInterface public String kartenStand() { return Kartendatei.stand(Fenster.this); }
+        @JavascriptInterface public void kompass(boolean an, double lat, double lon) { runOnUiThread(() -> kompass.wunsch(an, lat, lon)); }
         @JavascriptInterface public void holen() { Fenster.this.holen(); }
         @JavascriptInterface public void leiste(String farbe, boolean hell) {
             runOnUiThread(() -> {

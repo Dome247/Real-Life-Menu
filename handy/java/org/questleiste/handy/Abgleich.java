@@ -28,7 +28,8 @@ public final class Abgleich extends ContentProvider {
         try {
             final ParcelFileDescriptor[] rohr = ParcelFileDescriptor.createPipe();
             if (modus.contains("w")) {
-                new Thread(() -> empfangen(rohr[0])).start();
+                final boolean karte = "/karte".equals(uri.getPath());
+                new Thread(() -> { if (karte) karteEmpfangen(rohr[0]); else empfangen(rohr[0]); }).start();
                 return rohr[1];
             }
             // Neues aus Kalender und Kontakten geht gleich mit, auch wenn die App zu ist. Beim Prüfen kurz danach nicht nochmal.
@@ -51,11 +52,18 @@ public final class Abgleich extends ContentProvider {
         } catch (Exception e) { Log.w("Questleiste", "Abgleich nicht übernommen: " + e.getClass().getSimpleName()); }
     }
 
+    /** Die Karte ist eine ZIP-Datei mit Kacheln. Sie ersetzt die alte erst, wenn sie ganz da ist und sich öffnen lässt. */
+    private void karteEmpfangen(ParcelFileDescriptor rohr) {
+        try {
+            if (Kartendatei.ersetzen(getContext(), new ParcelFileDescriptor.AutoCloseInputStream(rohr))) melden();
+        } catch (IOException e) { Log.w("Questleiste", "Karte nicht übernommen: " + e.getClass().getSimpleName()); }
+    }
+
     /** Der PC vergleicht die Version mit seiner eigenen, die ältere Seite wird aktualisiert. */
     private static String mitVersion(Context c, String text) throws IOException {
         try {
             PackageInfo p = c.getPackageManager().getPackageInfo(c.getPackageName(), 0);
-            return new JSONObject(text).put("app", new JSONObject().put("nr", p.versionCode).put("name", p.versionName)).toString();
+            return new JSONObject(text).put("app", new JSONObject().put("nr", p.versionCode).put("name", p.versionName).put("karte", Kartendatei.stand(c))).toString();
         } catch (JSONException | PackageManager.NameNotFoundException e) { throw new IOException(e); }
     }
 
