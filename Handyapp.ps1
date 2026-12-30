@@ -276,8 +276,8 @@ function Complete-HandyApp($st, $a, [bool]$vonHand) {
     $viel = [bool]($a.vomHandy + $a.zumHandy)
     Show-HandyErgebnis (L "Mit dem Handy abgeglichen. Vom Handy: {0}, zum Handy: {1}" $a.vomHandy $a.zumHandy) 'Fertig' ($viel -and (-not $vonHand -or $a.vomHandy))
     if ($st.karte -eq 'fehlt') { Show-HandyErgebnis (L 'Abgeglichen, aber die Karte kam nicht am Handy an. Bitte nochmal abgleichen.') 'Fehler' (-not $vonHand) }
-    if ($a.vomHandy) { $ui.Rueck.Visibility = 'Visible' }
     Update-Version
+    if ($a.vomHandy) { $ui.Rueck.Visibility = 'Visible' }   # zuletzt, jede Meldung blendet den Knopf aus
 }
 
 # --- Neuere Version übernehmen ---
