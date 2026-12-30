@@ -305,6 +305,8 @@ function Update-Karte {
 # "Göttingen, Landkreis Göttingen, Niedersachsen, Deutschland" -> "Göttingen, Niedersachsen, Deutschland"
 function Get-KurzName([string]$name) {
     $t = @($name -split '\s*,\s*' | Where-Object { $_ -and $_ -notmatch '^\d{4,5}$|^(Landkreis|Kreis|Regierungsbezirk)\b' })
+    # Adresse: "5, Hauptstraße, Altstadt, Göttingen, ..." -> "Hauptstraße 5, Göttingen"
+    if ($t.Count -ge 5 -and $t[0] -match '^\d+\s*[a-zA-Z]?$') { return "$($t[1]) $($t[0]), $($t[-3])" }
     if ($t.Count -le 3) { $t -join ', ' } else { "$($t[0]), $($t[-2]), $($t[-1])" }
 }
 function Set-Verfolgt([string]$id) { $script:einst.verfolgt = $id; Save-Einstellungen; $script:buchStand = '' }
