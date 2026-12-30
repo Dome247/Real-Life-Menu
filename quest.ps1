@@ -2,7 +2,7 @@
 param(
     [Parameter(Position = 0)][ValidateSet('liste', 'neu', 'aendern', 'fertig', 'offen', 'loeschen')][string]$Befehl = 'liste',
     [string]$Id, [string]$Titel,
-    [string]$Datum,   # yyyy-MM-dd, leer = irgendwann
+    [string]$Datum,   # yyyy-MM-dd, leer = Notizbuch
     [string]$Zeit,    # HH:mm
     [string]$Ort, [string]$Notiz,
     [ValidateSet('', 'taeglich', 'werktags', 'woechentlich', 'monatlich')][string]$Wiederholung,

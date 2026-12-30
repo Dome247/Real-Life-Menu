@@ -78,16 +78,16 @@ function Get-TagesQuests($quests, [datetime]$tag, [datetime]$heute) {
             $zeigen = if ([string]::CompareOrdinal($q.datum, $q.erledigtAm) -gt 0) { $q.datum } else { $q.erledigtAm }
             if ($zeigen -eq $t) { $fertig = $true; $bereich = if ($q.zeit) { 'Termine' } else { 'Aufgaben' } }
         } elseif (-not $q.datum) {
-            if ($t -eq $h) { $bereich = 'Irgendwann' }
+            continue   # ohne Tag: steht im Notizbuch
         } elseif ($q.datum -eq $t -and [string]::CompareOrdinal($t, $h) -ge 0) {
             $bereich = if ($q.zeit) { 'Termine' } else { 'Aufgaben' }
         } elseif ($t -eq $h -and [string]::CompareOrdinal($q.datum, $h) -lt 0) {
             $bereich = 'Noch offen'
         }
-        if ($q.bonus -and $bereich -and $bereich -ne 'Irgendwann') { $bereich = 'Bonusquests' }
+        if ($q.bonus -and $bereich) { $bereich = 'Bonusquests' }
         if ($bereich) { [pscustomobject]@{ quest = $q; bereich = $bereich; fertig = $fertig; nr = $nr } }
     }
-    $treffer | Sort-Object @{ e = { [array]::IndexOf(@('Noch offen', 'Termine', 'Aufgaben', 'Bonusquests', 'Irgendwann'), $_.bereich) } },
+    $treffer | Sort-Object @{ e = { [array]::IndexOf(@('Noch offen', 'Termine', 'Aufgaben', 'Bonusquests'), $_.bereich) } },
         @{ e = { if ($_.bereich -eq 'Noch offen') { $_.quest.datum } else { '' } } }, @{ e = { $_.quest.zeit } }, @{ e = { $_.fertig } }, nr
 }
 
@@ -113,10 +113,10 @@ $script:Zahlwort = @{ eins = 1; ein = 1; zwei = 2; drei = 3; vier = 4; 'fünf' =
 function Split-Freitext([string]$Text) {
     $wt = $script:Wochentage -join '|'
     $t = " $Text "
-    # "Quest" beginnt immer etwas Neues. B/N = Bonus/normal, Mehrzahl gilt bis zur nächsten Ansage.
-    $t = [regex]::Replace($t, '(?i)\b(?:(bonus|normale|neue|haupt)[\s-]*)?quest(s)?\b\s*[:.,]?', {
+    # "Quest" beginnt immer etwas Neues. B/N/L = Bonus/normal/langfristig, Mehrzahl gilt bis zur nächsten Ansage.
+    $t = [regex]::Replace($t, '(?i)\b(?:(bonus|normale|neue|haupt|langfristige)[\s-]*)?quest(s)?\b\s*[:.,]?', {
         param($m)
-        $art = if ($m.Groups[1].Value -eq 'bonus') { 'B' } else { 'N' }
+        $art = switch ($m.Groups[1].Value) { 'bonus' { 'B' } 'langfristige' { 'L' } default { 'N' } }
         if ($m.Groups[2].Success) { $art += '+' }
         "`n[$art] "
     })
@@ -124,7 +124,7 @@ function Split-Freitext([string]$Text) {
     $t = $t -replace '(?i)[,\s]\s*(?:und\s+)?(?:dann|danach|außerdem|ausserdem)\s', "`n"
     # "und"/Komma trennt nur nach einem Verb, einer Uhrzeit oder einem Tag, damit "Milch und Brot kaufen" ganz bleibt.
     $t = $t -creplace "(?<=\b[a-zäöüß]+(?:en|ern|eln|un)|[Uu]hr|\d:\d\d|\b[Aa]m (?i:$wt))(?:\s*,\s*(?:und\s+)?|\s+und\s+)", "`n"
-    $t = $t -replace "(?i),\s*(?:und\s+)?(?=(?:heute|morgen|übermorgen|am\s+(?:$wt)|$wt|jeden)\s)", "`n"
+    $t = $t -replace "(?i),\s*(?:und\s+)?(?=(?:heute|morgen|übermorgen|am\s+(?:$wt|\d{1,2}\.\s?\d{1,2}\.)|$wt|jeden)\s)", "`n"
     $t -split "`n"
 }
 
@@ -136,8 +136,11 @@ function ConvertFrom-Freitext([string]$Text, [datetime]$Standardtag) {
     $art = 'N'
     $ergebnis = foreach ($teil in (Split-Freitext $Text)) {
         $rest = " $($teil.Trim()) "; $zeit = ''; $ort = ''; $notiz = ''; $serie = ''; $eigenerTag = $null
-        if ($rest -match '^ \[(B\+?|N\+?)\]') { $art = $Matches[1]; $rest = $rest.Substring($Matches[0].Length) }
+        if ($rest -match '^ \[([BNL]\+?)\]') { $art = $Matches[1]; $rest = $rest.Substring($Matches[0].Length) }
         if ($rest -match '^(.*\S)\s+@\s*(.+?)\s*$') { $rest = "$($Matches[1]) "; $ort = $Matches[2] }
+
+        $ohneTag = $art -like 'L*'
+        if ($rest -match '(?i)\s(?:irgendwann(?:\s+mal)?|langfristig|(?:ins|fürs|für\s+das)\s+notizbuch)(?=[\s,.:])') { $ohneTag = $true; $rest = $rest.Replace($Matches[0], ' ') }
 
         # Tag
         if ($rest -match "(?i)\s(?:(jeden\s+tag|täglich)|(?:jeden\s+($wt)))(?=[\s,])") {
@@ -195,7 +198,7 @@ function ConvertFrom-Freitext([string]$Text, [datetime]$Standardtag) {
         $titel = $titel.Substring(0, 1).ToUpper() + $titel.Substring(1)
 
         $datum = if ($null -ne $eigenerTag) { $eigenerTag } else { $tag }
-        New-Quest -Titel $titel -Datum (ConvertTo-Tag $datum) -Zeit $zeit -Ort $ort -Notiz $notiz -Wiederholung $serie -Bonus ($art -like 'B*')
+        New-Quest -Titel $titel -Datum $(if (-not $ohneTag) { ConvertTo-Tag $datum }) -Zeit $(if (-not $ohneTag) { $zeit }) -Ort $ort -Notiz $notiz -Wiederholung $serie -Bonus ($art -like 'B*')
         if ($art -notlike '*+') { $art = 'N' }
     }
     if (-not $ergebnis) { throw 'Da fehlt noch, was zu tun ist.' }

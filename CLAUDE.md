@@ -18,7 +18,7 @@ Claude trägt es über `quest.ps1` ein. Das Fenster (`Questleiste.ps1`) zeigt Ä
 
 - Wiederholung: `taeglich`, `werktags`, `woechentlich`, `monatlich`; Ende mit `-Bis`.
 - Bonusquests (Freiwilliges, Belohnungen) mit `-Bonus`; sie haben eine eigene Rubrik und zählen nicht im Fortschritt.
-- Ohne `-Datum` landet die Aufgabe unter „Irgendwann“.
+- Ohne `-Datum` landet die Aufgabe im Notizbuch (langfristig, nicht aktiv). Längere Notizen kommen in `-Notiz`.
 - Vor dem Eintragen das heutige Datum prüfen und `liste` ansehen, um Doppeltes zu vermeiden.
 - Aus einer Erzählung jede Aufgabe einzeln eintragen, kurze Titel. Uhrzeiten nicht erfinden.
   Ist bei einem Termin Tag oder Uhrzeit unklar, das Klare eintragen und kurz nachfragen.
