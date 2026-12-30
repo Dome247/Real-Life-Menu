@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Kein Internet, der Abgleich läuft nur über das USB-Kabel. Kalender und Kontakte darf die App nur lesen, und nur wenn der Nutzer es erlaubt. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.questleiste.handy"
-    android:versionCode="4" android:versionName="1.2">
+    android:versionCode="5" android:versionName="1.2.1">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34"/>
     <uses-permission android:name="android.permission.READ_CALENDAR"/>
     <uses-permission android:name="android.permission.READ_CONTACTS"/>

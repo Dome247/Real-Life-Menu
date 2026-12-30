@@ -79,15 +79,18 @@ $z = [IO.Compression.ZipFile]::Open("$bau\roh.apk", 'Update'); [void][IO.Compres
 foreach ($f in Get-ChildItem "$bau\assets" -Recurse -File) { [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($z, $f.FullName, $f.FullName.Substring($bau.Length + 1).Replace('\', '/')) }
 $z.Dispose()
 # Jede Datei der App mit Prüfsumme, dazu die Unterschrift. Der PC nimmt nur eine App an, in der alles dazu passt.
-$z = [IO.Compression.ZipFile]::Open("$bau\roh.apk", 'Update'); $sha = [Security.Cryptography.SHA256]::Create()
-$summen = @(foreach ($e in $z.Entries) { $s = $e.Open(); try { @{ name = $e.FullName; summe = [BitConverter]::ToString($sha.ComputeHash($s)).Replace('-', '').ToLower() } } finally { $s.Dispose() } })
+# Zum Lesen nur lesend öffnen: Sonst packt .NET beim Schließen alles neu, und Android verlangt resources.arsc ungepackt.
+$z = [IO.Compression.ZipFile]::OpenRead("$bau\roh.apk"); $sha = [Security.Cryptography.SHA256]::Create()
+$summen = @(foreach ($e in $z.Entries) { $s = $e.Open(); try { @{ name = $e.FullName; summe = [BitConverter]::ToString($sha.ComputeHash($s)).Replace('-', '').ToLower() } } finally { $s.Dispose() } }); $z.Dispose()
 $manifest = [IO.File]::ReadAllText("$PSScriptRoot\AndroidManifest.xml")
 $liste = $u.GetBytes((ConvertTo-Json @{ nr = [int][regex]::Match($manifest, 'versionCode="(\d+)"').Groups[1].Value; name = [regex]::Match($manifest, 'versionName="([^"]+)"').Groups[1].Value; dateien = $dateien; summen = $summen } -Depth 4 -Compress))
 $rsa = [Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPrivateKey($ausweis)
 $unterschrift = $rsa.SignData($liste, [Security.Cryptography.HashAlgorithmName]::SHA256, [Security.Cryptography.RSASignaturePadding]::Pkcs1)
+$z = [IO.Compression.ZipFile]::Open("$bau\roh.apk", 'Update')
 foreach ($x in @(@('liste.json', $liste), @('liste.sig', $unterschrift))) { $s = $z.CreateEntry("assets/pc/$($x[0])").Open(); $s.Write($x[1], 0, $x[1].Length); $s.Dispose() }
 $z.Dispose()
-$z = [IO.Compression.ZipFile]::OpenRead("$bau\roh.apk"); $namen = @($z.Entries | ForEach-Object FullName); $z.Dispose()
+$z = [IO.Compression.ZipFile]::OpenRead("$bau\roh.apk"); $namen = @($z.Entries | ForEach-Object FullName); $r = $z.GetEntry('resources.arsc'); $gepackt = $r.CompressedLength -ne $r.Length; $z.Dispose()
+if ($gepackt) { throw 'resources.arsc ist gepackt, so installiert Android die App nicht.' }
 if ($namen -match '\\' -or 'assets/web/index.html' -cnotin $namen) { throw 'Die Dateinamen in der App stimmen nicht.' }
 Aufruf "$sdk\zipalign.exe" @('-f', '4', "$bau\roh.apk", "$bau\fertig.apk")
 

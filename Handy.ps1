@@ -433,7 +433,7 @@ function Complete-HandyInstallation($st, [bool]$vonHand) {
     Show-HandyErgebnis $(if ($st.abgelegt) { (L 'Dein Handy installiert nichts per Kabel. Version {0} der App liegt dort jetzt bei den Downloads: Tipp auf Questleiste.apk, um sie zu installieren.' (Get-ProgrammVersion).name) }
         elseif ($st.meldung -match 'USER_RESTRICTED|canceled by user') { (L 'Das Handy hat die Installation abgelehnt. Bei Xiaomi zuerst in den Entwickleroptionen »Installieren über USB« erlauben.') }
         elseif ($st.meldung -match 'UPDATE_INCOMPATIBLE') { (L 'Auf dem Handy ist die App mit einer anderen Unterschrift. Gleich sie erst ab und lösch sie dann am Handy.') }
-        else { (L "App nicht installiert: {0}" ([regex]::Match($st.meldung, 'INSTALL_\w+|[^\r\n]+').Value)) }) $(if ($st.abgelegt) { 'Akzent' } else { 'Fehler' }) (-not $vonHand)
+        else { (L "App nicht installiert: {0}" $(if ($st.meldung -match 'INSTALL_\w+') { $Matches[0] } else { @($st.meldung -split '\r?\n' | Where-Object { $_.Trim() })[-1] })) }) $(if ($st.abgelegt) { 'Akzent' } else { 'Fehler' }) (-not $vonHand)
 }
 
 # Beim Schließen: laufendes Lesen abbrechen, den Dienst von Google nicht zurücklassen
