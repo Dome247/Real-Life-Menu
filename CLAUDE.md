@@ -5,6 +5,8 @@ Claude trägt es über `quest.ps1` ein. Das Fenster (`Questleiste.ps1`) zeigt Ä
 
 ## So eintragen
 
+Persönliche Daten liegen in `~\Questleiste-Daten`, nie im Repo. Keine echten Quests, Namen oder Orte des Nutzers in Code, Beispiele oder Commits übernehmen.
+
 `quests.json` nie von Hand bearbeiten, immer den Befehl nutzen (er sperrt und sichert die Datei):
 
 ```powershell

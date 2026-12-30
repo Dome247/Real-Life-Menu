@@ -1,7 +1,9 @@
 ﻿# Gemeinsame Funktionen für quest.ps1 (Befehle) und Questleiste.ps1 (Fenster).
-# Daten: quests.json im selben Ordner (für Tests über $env:QUEST_DATEI umlenkbar).
+# Persönliche Daten liegen bewusst außerhalb des Programmordners, damit sie nie im Git-Repo landen.
+# Für Tests über $env:QUEST_DATEI umlenkbar.
 
-$script:QuestDatei = if ($env:QUEST_DATEI) { $env:QUEST_DATEI } else { Join-Path $PSScriptRoot 'quests.json' }
+$script:QuestDatei = if ($env:QUEST_DATEI) { $env:QUEST_DATEI } else { Join-Path $HOME 'Questleiste-Daten\quests.json' }
+[void][IO.Directory]::CreateDirectory((Split-Path $script:QuestDatei))
 $script:Utf8 = New-Object System.Text.UTF8Encoding($false)
 $script:De = [Globalization.CultureInfo]::GetCultureInfo('de-DE')
 $script:Inv = [Globalization.CultureInfo]::InvariantCulture

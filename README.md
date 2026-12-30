@@ -59,4 +59,5 @@ von Windows. Ohne Claude trägt die Leiste nur einfache Sätze wie „morgen 14:
 | `Einrichten.ps1` | Legt die Verknüpfungen an |
 | `CLAUDE.md` | Anleitung für Claude Code zum Eintragen |
 
-Quests und Glossar liegen in `quests.json` und bleiben auf dem eigenen PC (`.gitignore`).
+Alle persönlichen Daten (Quests, Glossar, Einstellungen, Kartenspeicher) liegen getrennt vom Programm in `Questleiste-Daten` im
+eigenen Benutzerordner. Dieses Repo enthält nur das Programm. Neue Installationen starten leer.
