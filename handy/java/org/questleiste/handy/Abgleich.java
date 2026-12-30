@@ -17,6 +17,8 @@ import java.nio.charset.StandardCharsets;
 
 /** Hierüber liest und schreibt der PC per Kabel: "content read" und "content write" in der Shell von adb. */
 public final class Abgleich extends ContentProvider {
+    private static volatile long zuletzt;
+
     @Override public ParcelFileDescriptor openFile(Uri uri, String modus) throws FileNotFoundException {
         try {
             final ParcelFileDescriptor[] rohr = ParcelFileDescriptor.createPipe();
@@ -24,6 +26,8 @@ public final class Abgleich extends ContentProvider {
                 new Thread(() -> empfangen(rohr[0])).start();
                 return rohr[1];
             }
+            // Neues aus Kalender und Kontakten geht gleich mit, auch wenn die App zu ist. Beim Prüfen kurz danach nicht nochmal.
+            if (System.currentTimeMillis() - zuletzt > 60000) { if (Quellen.holen(getContext())) melden(); zuletzt = System.currentTimeMillis(); }
             final byte[] daten = Speicher.lesen(getContext()).getBytes(StandardCharsets.UTF_8);
             new Thread(() -> {
                 try (FileOutputStream s = new ParcelFileDescriptor.AutoCloseOutputStream(rohr[1])) { s.write(daten); } catch (IOException e) { Log.w("Questleiste", "Lesen abgebrochen"); }
@@ -38,12 +42,11 @@ public final class Abgleich extends ContentProvider {
             byte[] teil = new byte[65536];
             for (int n; (n = s.read(teil)) > 0; ) b.write(teil, 0, n);
             // Ein abgerissenes Kabel hinterlässt unvollständiges JSON, das lehnt der Speicher ab.
-            if (Speicher.ersetzen(getContext(), new String(b.toByteArray(), StandardCharsets.UTF_8))) {
-                Runnable r = Speicher.beiNeuem;
-                if (r != null) new Handler(Looper.getMainLooper()).post(r);
-            }
+            if (Speicher.ersetzen(getContext(), new String(b.toByteArray(), StandardCharsets.UTF_8))) melden();
         } catch (Exception e) { Log.w("Questleiste", "Abgleich nicht übernommen: " + e.getClass().getSimpleName()); }
     }
+
+    private static void melden() { Runnable r = Speicher.beiNeuem; if (r != null) new Handler(Looper.getMainLooper()).post(r); }
 
     @Override public boolean onCreate() { return true; }
     @Override public String getType(Uri uri) { return "application/json"; }

@@ -100,6 +100,12 @@ const Logik = (() => {
     if (!art) q.bis = '';
   }
 
+  // Rubrik im Questbuch, wie Get-Gruppe und Get-Chronik am PC
+  const GRUPPEN = ['Aktive Quests', 'Bonusquests', 'Geplant', 'Wiederkehrend', 'Notizbuch', 'Vergangene Termine'];
+  const gruppe = (q, h) => q.erledigtAm || q.beendet ? 'Erledigt' : !q.datum ? 'Notizbuch' : q.wiederholung ? 'Wiederkehrend' : istTermin(q) && q.datum < h ? 'Vergangene Termine' : q.bonus ? 'Bonusquests' : q.datum <= h ? 'Aktive Quests' : 'Geplant';
+  const chronik = quests => quests.flatMap(q => [...new Set(tageVon(q).concat(q.erledigtAm || []))].map(tag => ({ tag, quest: q })))
+    .sort((a, b) => a.tag < b.tag ? 1 : a.tag > b.tag ? -1 : (a.quest.zeit || '').localeCompare(b.quest.zeit || '') || a.quest.titel.localeCompare(b.quest.titel));
+
   // --- Felder und Kategorien ---
   const FRAGEN = { 'Besondere Orte': 'Wo', 'Besondere Personen': 'Wer', 'Orte': 'Wo', 'Personen': 'Wer', 'Allgemein': '' };
   const gleich = (a, b) => a.toLowerCase() === b.toLowerCase();
@@ -151,6 +157,6 @@ const Logik = (() => {
     }
     return bester;
   }
-  return { heute, plus, plusMonate, wochentag, monatsTage, abstandTage, istTermin, istTerminAuto, setzeTermin, istFest, serieAmTag, naechster, tagesQuests, setzeFertig, setzeWiederholung, tageVon,
+  return { heute, plus, plusMonate, wochentag, monatsTage, abstandTage, istTermin, istTerminAuto, setzeTermin, istFest, serieAmTag, naechster, tagesQuests, setzeFertig, setzeWiederholung, tageVon, gruppe, chronik, GRUPPEN,
     kategorien, felder, feldwert, setzeFeld, questFelder, suchform, findeSymbol, BEREICHE };
 })();

@@ -1,8 +1,8 @@
 // Oberfläche der Handy-App. Texte laufen wie am PC über L, der deutsche Text ist der Schlüssel.
 'use strict';
 const $ = id => document.getElementById(id);
-const speicher = window.Handy || { laden: () => window.TESTDATEN, speichern: t => { const d = JSON.parse(t); d.version++; window.TESTDATEN = JSON.stringify(d); return true; }, leiste: () => {} };
-let daten, sprache = 'de', seite = 'Quests', monat, auswahl, suche = '', notizbuchOffen = false, heute = Logik.heute(), hinweisUhr;
+const speicher = window.Handy || { laden: () => window.TESTDATEN, speichern: t => { const d = JSON.parse(t); d.version++; window.TESTDATEN = JSON.stringify(d); return true; }, leiste: () => {}, darf: () => '', erlauben: () => {}, holen: () => {} };
+let daten, sprache = 'de', seite = 'Leiste', tag = Logik.heute(), monat, auswahl, suche = '', questSuche = '', chronikSuche = '', zugeklappt = {}, heute = Logik.heute(), hinweisUhr;
 
 function L(text, ...werte) {
   const u = TEXTE[sprache] || {}; let t = u[text] || (sprache !== 'de' && TEXTE.en[text]) || text;
@@ -40,7 +40,9 @@ function aendern(tun) {
   }
   zeigeHinweis(L('Nicht gespeichert. Bitte nochmal versuchen.')); return false;
 }
-window.neuerStand = () => { heute = Logik.heute(); daten = laden(); gestalten(); zeichnen(); };
+// Wer auf »Heute« stand, rückt nach Mitternacht mit.
+window.neuerStand = () => { const h = Logik.heute(); if (tag === heute) tag = h; heute = h; daten = laden(); gestalten(); if (!tippt()) zeichnen(); };
+const tippt = () => { const e = document.activeElement; return e && $('seite').contains(e) && e.matches('input') && e.value; };
 
 // --- Aussehen, kommt vom PC ---
 const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
@@ -74,16 +76,24 @@ function wiederholText(q) {
   if (n > 1) { const t = { taeglich: L('alle {0} Tage', n), woechentlich: L('alle {0} Wochen', n), monatlich: L('alle {0} Monate', n), jaehrlich: L('alle {0} Jahre', n) }[w]; if (t) return t; }
   return { taeglich: L('täglich'), werktags: L('werktags'), woechentlich: L('wöchentlich'), monatlich: L('monatlich'), jaehrlich: L('jährlich') }[w] || L('einmalig');
 }
-function questZeile(q, tag, fertig, davor) {
-  const unter = [davor, q.zeit, q.ort, q.wer, q.wiederholung && wiederholText(q)].filter(Boolean).join(' · ');
-  const raute = el('button', { klasse: 'raute', role: 'checkbox', 'aria-checked': String(fertig), 'aria-label': q.titel, onclick: () => { if (aendern(d => { const x = d.quests.find(y => y.id === q.id); if (x) Logik.setzeFertig(x, !fertig, tag || heute, heute); })) zeichnen(); } }, el('i'));
-  return el('div', { klasse: 'quest' + (fertig ? ' fertig' : '') + (q.bonus ? ' bonus' : '') }, raute,
-    el('button', { klasse: 'eintrag', onclick: () => questBlatt(q) }, bild(q), el('span', {}, el('b', { text: q.titel }), unter && el('small', { text: unter }))));
+const ersteZeile = n => { const z = (n || '').trim().split(/\r?\n/)[0]; return z.length > 80 ? z.slice(0, 78).trimEnd() + ' …' : z !== (n || '').trim() ? z + ' …' : z; };
+const angaben = q => [q.ort, q.wer, ...Object.values(q.angaben || {})].filter(Boolean);
+function dauer(zeit) {
+  const j = new Date(), [s, m] = zeit.split(':').map(Number), min = Math.ceil((new Date(j.getFullYear(), j.getMonth(), j.getDate(), s, m) - j) / 60000);
+  return min < 60 ? L('in {0} Min.', min) : L('in {0} Std. {1} Min.', Math.floor(min / 60), min % 60);
 }
-function gruppen(eintraege, tag) {
+function questZeile(q, am, fertig, naechster) {
+  const kurz = t => datum(t, KURZ), offen = !fertig && !q.wiederholung && q.datum && q.datum < heute && !Logik.istTermin(q);
+  const unter = [naechster && dauer(q.zeit), fertig && q.wiederholung === 'nachErledigung' && q.datum > heute && L('wieder am ') + kurz(q.datum), offen && L('seit ') + kurz(q.datum), ...angaben(q), ersteZeile(q.notiz)].filter(Boolean).join(' · ');
+  const verfolgt = !fertig && daten.aussehen && daten.aussehen.verfolgt === q.id;
+  const raute = el('button', { klasse: 'raute', role: 'checkbox', 'aria-checked': String(fertig), 'aria-label': q.titel, onclick: () => { if (aendern(d => { const x = d.quests.find(y => y.id === q.id); if (x) Logik.setzeFertig(x, !fertig, am || heute, heute); })) zeichnen(); } }, el('i'));
+  return el('div', { klasse: 'quest' + (fertig ? ' fertig' : '') }, raute,
+    el('button', { klasse: 'eintrag', onclick: () => questBlatt(q) }, el('span', {}, q.zeit && el('em', { text: q.zeit }), verfolgt && zeichen('ziel'), el('b', { text: q.titel }), unter && el('small', { text: unter }))));
+}
+function gruppen(eintraege, tag, naechste) {
   return Logik.BEREICHE.flatMap(b => {
     const teil = eintraege.filter(e => e.bereich === b);
-    return teil.length ? [el('h2', { text: { Termine: L('Termine'), Aufgaben: L('Aufgaben'), Bonusquests: L('Bonusquests') }[b] }), ...teil.map(e => questZeile(e.quest, tag, e.fertig))] : [];
+    return teil.length ? [el('h2', { klasse: b === 'Bonusquests' ? 'bonus' : null, text: { Termine: L('Termine'), Aufgaben: L('Aufgaben'), Bonusquests: L('Bonusquests') }[b] }), ...teil.map(e => questZeile(e.quest, tag, e.fertig, e.quest.id === naechste))] : [];
   });
 }
 function zeigeHinweis(text, knopf, tun) {
@@ -92,24 +102,106 @@ function zeigeHinweis(text, knopf, tun) {
   hinweisUhr = setTimeout(() => { h.hidden = true; }, knopf ? 7000 : 3500);
 }
 
+// --- Zeichen ---
+const PFADE = { zurueck: 'M15 5l-7 7 7 7', vor: 'M9 5l7 7-7 7', heute: 'M4 11l8-7 8 7M6 10v10h12V10', kalender: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M8 14h.01M12 14h.01M16 14h.01M8 17h.01M12 17h.01', buch: 'M6 4h12v16H7a2 2 0 0 1 0-4h11M5 18V6a2 2 0 0 1 2-2M9 8h6', zu: 'M6 6l12 12M18 6L6 18', plus: 'M12 5v14M5 12h14',
+  auf: 'M6 9l6 6 6-6', ziel: 'M12 13V4l5 2.5L12 9M7 12l-3 8h16l-3-8', info: 'M12 3a9 9 0 1 0 .01 0M12 11v5M12 8h.01', warnung: 'M12 4l9 16H3zM12 10v4M12 17h.01',
+  '☀': 'M12 8a4 4 0 1 0 .01 0M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2', '☽': 'M19 15A8 8 0 1 1 9 5a7 7 0 0 0 10 10z', '⛅': 'M8 4v2M3 8l2 1M14 5l-1 2M6 11a3 3 0 0 1 5-3M7 19h10a4 4 0 0 0 0-8 5 5 0 0 0-9-.500A4 4 0 0 0 7 19z', '☁': 'M7 18h10a4 4 0 0 0 0-8 5 5 0 0 0-10 0 4 4 0 0 0 0 8z',
+  '⚡': 'M13 2L5 14h6l-1 8 9-13h-6z', '❄': 'M12 2v20M3.500 7l17 10M20.500 7l-17 10M9 3l3 3 3-3M9 21l3-3 3 3', '☔': 'M12 7v13a2 2 0 0 1-4 0M3 14a9 8 0 0 1 18 0zM7 2v2M12 1v2M17 2v2' };
+function zeichen(name) {
+  const NS = 'http://www.w3.org/2000/svg', s = document.createElementNS(NS, 'svg'), p = document.createElementNS(NS, 'path');
+  s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', 'zeichen'); s.setAttribute('aria-hidden', 'true'); p.setAttribute('d', PFADE[name] || PFADE.info); s.append(p); return s;
+}
+const symbolKnopf = (name, text, tun) => el('button', { klasse: 'symbol', 'aria-label': text, onclick: tun }, zeichen(name));
+
 // --- Seiten ---
-function seiteQuests() {
-  const jetzt = Logik.tagesQuests(daten.quests, heute, heute), zaehlt = jetzt.filter(e => e.bereich !== 'Bonusquests'), fertig = zaehlt.filter(e => e.fertig).length;
-  const teile = [el('h1', { text: datum(heute, LANG) })];
-  if (!daten.abgeglichen) teile.push(el('p', { klasse: 'karte', text: L('Schließ das Handy per Kabel an den PC an, dann kommen deine Quests herüber. Eintragen kannst du schon jetzt.') }));
-  if (zaehlt.length) teile.push(el('div', { klasse: 'leise', text: L('{0} von {1} erledigt', fertig, zaehlt.length) }), el('div', { klasse: 'balken' }, el('i', { style: `width:${100 * fertig / zaehlt.length}%` })));
-  teile.push(...(jetzt.length ? gruppen(jetzt, heute) : [el('p', { klasse: 'leise', text: L('Nichts geplant.') })]));
+// Wetter und Karte zeichnet der PC beim Abgleich. Für die nächsten Tage ist die Vorhersage dabei.
+function wetterFeld() {
+  const w = daten.aussehen && daten.aussehen.wetter; if (!w || tag < heute) return [];
+  const frisch = tag === heute && (Date.now() - new Date(w.zeit)) / 3600000 < 6 && w.jetzt, x = frisch ? w.jetzt : [].concat(w.tage || []).find(t => t.tag === tag);
+  if (!x) return [];
+  const stand = new Date(w.zeit), wann = stand.toLocaleString(kultur(), { ...(Logik.plus(heute, 0) === w.zeit.slice(0, 10) ? {} : { day: 'numeric', month: 'short' }), hour: '2-digit', minute: '2-digit' });
+  return [el('div', { klasse: 'wetter' }, zeichen(x.bild), el('b', { text: x.grad }), el('span', {}, x.text, el('small', { text: x.werte + (Date.now() - stand > 3600000 ? L(' · Stand {0}', wann) : '') }))),
+    ...(frisch ? [w.anziehen && el('p', { klasse: 'klein', text: w.anziehen }), ...[].concat(w.hinweise || []).map(h => el('p', { klasse: 'klein warn' + h.stufe }, zeichen(h.stufe >= 2 ? 'warnung' : 'info'), el('span', { text: h.text })))] : [])];
+}
+function karteFeld() {
+  const k = daten.aussehen && daten.aussehen.karte; if (!k || !k.bild || tag !== heute) return [];
+  const q = daten.quests.find(x => x.id === k.quest), da = q && !q.erledigtAm && !q.beendet;
+  return [el('div', { klasse: 'minimap' }, el('img', { src: k.bild, alt: L('Minimap') }), el('i', { style: `left:${k.nord[0] * 100}%;top:${k.nord[1] * 100}%`, text: 'N' })), el('p', { klasse: 'quelle', text: '© OpenStreetMap' }),
+    (da || !k.quest) && k.info && el(da ? 'button' : 'p', { klasse: 'karteninfo', text: k.info, onclick: da ? () => questBlatt(q) : null })];
+}
+function neueZeile() {
+  const feld = el('input', { placeholder: L('Neue Quest, z. B. Zahnarzt 14:30'), 'aria-label': L('Neue Quest'), enterkeyhint: 'done', onkeydown: e => { if (e.key === 'Enter') anlegen(); } });
+  const anlegen = () => {
+    const text = feld.value.trim(); if (!text) { questBlatt(null, tag < heute ? heute : tag); return; }
+    const m = text.match(/(^|\s)([01]?\d|2[0-3]):([0-5]\d)(?=\s|$)/), titel = m ? text.replace(m[0], ' ').replace(/\s+/g, ' ').trim() : text;
+    if (aendern(d => { d.quests.push({ id: neueId(), titel: titel || text, datum: tag < heute ? heute : tag, zeit: m && titel ? m[2].padStart(2, '0') + ':' + m[3] : '', ort: '', wer: '', notiz: '', wiederholung: '', bis: '', bonus: false, abstand: 0, erledigtAm: '', erledigtTage: [] }); })) { feld.value = ''; if (tag < heute) tag = heute; feld.blur(); zeichnen(); }
+  };
+  return el('div', { klasse: 'neuzeile' }, feld, symbolKnopf('plus', L('Neue Quest'), anlegen));
+}
+function seiteLeiste() {
+  const jetzt = Logik.tagesQuests(daten.quests, tag, heute), zaehlt = jetzt.filter(e => e.bereich !== 'Bonusquests'), fertig = zaehlt.filter(e => e.fertig).length, bonus = jetzt.filter(e => e.bereich === 'Bonusquests' && e.fertig).length;
+  const n = Logik.abstandTage(heute, tag), geh = t => { tag = t; zeichnen(); }, uhr = new Date().toTimeString().slice(0, 5), q = daten.quellen || {};
+  const naechste = n === 0 && jetzt.find(e => e.bereich === 'Termine' && !e.fertig && e.quest.zeit > uhr);
   const bald = [];
-  for (let i = 1; i <= 7; i++) { const t = Logik.plus(heute, i); for (const e of Logik.tagesQuests(daten.quests, t, heute)) bald.push(questZeile(e.quest, t, e.fertig, i === 1 ? L('Morgen') : datum(t, KURZ))); }
-  if (bald.length) teile.push(el('h2', { text: L('Demnächst') }), ...bald);
-  const notizbuch = daten.quests.filter(q => !q.datum && !q.wiederholung && !q.erledigtAm && !q.beendet);
-  if (notizbuch.length) {
-    teile.push(el('h2', {}, el('button', { text: `${L('Notizbuch')} (${notizbuch.length})`, 'aria-expanded': String(notizbuchOffen), style: 'min-height:44px', onclick: () => { notizbuchOffen = !notizbuchOffen; zeichnen(); } })));
-    if (notizbuchOffen) teile.push(...notizbuch.map(q => questZeile(q, heute, false)));
-  }
-  if (daten.abgeglichen) teile.push(el('p', { klasse: 'leise', style: 'margin-top:28px', text: L('Zuletzt mit dem PC abgeglichen: {0}', new Date(daten.abgeglichen).toLocaleString(kultur(), { ...KURZ, hour: '2-digit', minute: '2-digit' })) }));
-  teile.push(el('button', { klasse: 'neu', text: L('Neue Quest'), onclick: () => questBlatt(null, heute) }));
-  return teile;
+  if (n === 0) for (let i = 1; i <= 14 && bald.length < 3; i++) { const t = Logik.plus(heute, i); for (const e of Logik.tagesQuests(daten.quests, t, heute)) if (!e.fertig && bald.length < 3 && (['', undefined, null, 'jaehrlich'].includes(e.quest.wiederholung) || (['woechentlich', 'monatlich'].includes(e.quest.wiederholung) && e.quest.abstand > 1))) bald.push([t, e.quest]); }
+  return [el('section', { klasse: 'leiste' },
+    el('div', { klasse: 'kopf' }, el('div', {}, el('h1', { text: n === 0 ? L('Heute') : n === 1 ? L('Morgen') : n === -1 ? L('Gestern') : datum(tag, { weekday: 'long' }) }), el('div', { klasse: 'leise', text: datum(tag, Math.abs(n) <= 1 ? LANG : { day: 'numeric', month: 'long', year: 'numeric' }) })),
+      el('div', { klasse: 'symbole' }, symbolKnopf('zurueck', L('Tag zurück'), () => geh(Logik.plus(tag, -1))), n !== 0 && symbolKnopf('heute', L('Zurück zu heute'), () => geh(heute)), symbolKnopf('vor', L('Tag vor'), () => geh(Logik.plus(tag, 1))),
+        symbolKnopf('kalender', L('Kalender'), () => { monat = tag.slice(0, 7); auswahl = tag; gehe('Kalender'); }), symbolKnopf('buch', L('Questbuch und Glossar'), () => gehe('Quests')))),
+    el('div', { klasse: 'stand' }, el('div', { klasse: 'balken' }, el('i', { style: `width:${zaehlt.length ? 100 * fertig / zaehlt.length : 0}%` })), el('span', { klasse: 'leise', text: L('{0} von {1} erledigt', fertig, zaehlt.length) + (bonus ? L(' · +{0} Bonus', bonus) : '') })),
+    !daten.abgeglichen && el('p', { klasse: 'karte', text: L('Schließ das Handy per Kabel an den PC an, dann kommen deine Quests herüber. Eintragen kannst du schon jetzt.') }),
+    !q.kalenderAn && !q.kontakteAn && !q.gefragt && el('div', { klasse: 'karte' }, L('Soll die App Termine und Kontakte von diesem Handy übernehmen? Sie liest nur und ändert dort nichts.'),
+      el('div', { klasse: 'wahl' }, el('button', { klasse: 'knopf', text: L('Nein danke'), onclick: () => { aendern(d => { (d.quellen = d.quellen || {}).gefragt = true; }); zeichnen(); } }), el('button', { klasse: 'knopf voll', text: L('Auswählen'), onclick: () => gehe('Optionen') }))),
+    ...wetterFeld(), ...karteFeld(),
+    ...(jetzt.length ? gruppen(jetzt, tag, naechste && naechste.quest.id) : [el('p', { klasse: 'leise', text: L('Nichts geplant.') })]),
+    bald.length > 0 && el('h2', { text: L('Demnächst') }), ...bald.map(([t, x]) => el('button', { klasse: 'bald', onclick: () => questBlatt(x) }, el('span', { text: datum(t, KURZ) }), [x.zeit, x.titel].filter(Boolean).join(' ')))), neueZeile()];
+}
+// Aufklappbare Rubrik wie im Questbuch
+function rubrik(name, titel, anzahl, inhalt, immerOffen) {
+  const zu = !immerOffen && zugeklappt[name];
+  return [el('button', { klasse: 'rubrik' + (zu ? ' zu' : ''), 'aria-expanded': String(!zu), onclick: () => { zugeklappt[name] = !zugeklappt[name]; zeichnen(); } }, zeichen('auf'), el('b', { text: titel }), el('small', { text: anzahl })), ...(zu ? [] : inhalt())];
+}
+const buchZeile = (q, unter, tun) => el('button', { klasse: 'eintrag buchzeile' + (q.bonus ? ' bonus' : ''), onclick: tun }, bild(q), el('span', {}, el('b', { text: q.titel }), unter && el('small', { text: unter })));
+// Suchfeld, das beim Tippen stehen bleibt
+function suchSeite(text, wert, setze, liste) {
+  const teil = el('div', {}, liste());
+  return [el('input', { type: 'search', placeholder: text, 'aria-label': text, value: wert, oninput: e => { setze(e.target.value); teil.replaceChildren(...liste()); } }), teil];
+}
+const passt = (worte, t) => { const s = Logik.suchform(t); return Logik.suchform(worte).trim().split(' ').filter(Boolean).every(w => s.includes(w)); };
+const NAMEN = () => ({ 'Aktive Quests': L('Aktive Quests'), Bonusquests: L('Bonusquests'), Geplant: L('Geplant'), Wiederkehrend: L('Wiederkehrend'), Notizbuch: L('Notizbuch'), 'Vergangene Termine': L('Vergangene Termine') });
+function questListe() {
+  const alle = daten.quests.filter(q => !questSuche || passt(questSuche, [q.titel, ...angaben(q), q.notiz, q.datum && datum(q.datum, { ...LANG, year: 'numeric' })].join(' ')));
+  const aus = Logik.GRUPPEN.flatMap(g => {
+    const teil = alle.filter(q => Logik.gruppe(q, heute) === g).sort((a, b) => ((a.datum || '') + (a.zeit || '')).localeCompare((b.datum || '') + (b.zeit || '')));
+    return teil.length ? rubrik(g, NAMEN()[g], teil.length, () => teil.map(q => {
+      const n = q.wiederholung ? (q.wiederholung === 'nachErledigung' ? q.datum : Logik.naechster(q, heute)) : q.datum;
+      return buchZeile(q, [daten.aussehen && daten.aussehen.verfolgt === q.id && L('Verfolgt'), n && datum(n, KURZ) + (q.zeit ? ' ' + q.zeit : ''), q.wiederholung && wiederholText(q), ...angaben(q), !q.datum && ersteZeile(q.notiz)].filter(Boolean).join(' · '), () => questBlatt(q));
+    }), questSuche) : [];
+  });
+  return aus.length ? aus : [el('p', { klasse: 'leise', text: questSuche ? L('Nichts gefunden zu »{0}«.', questSuche) : L('Nichts geplant.') })];
+}
+const seiteQuests = () => [...suchSeite(L('In den Quests suchen'), questSuche, w => { questSuche = w; }, questListe), el('button', { klasse: 'neu', text: L('Neue Quest'), onclick: () => questBlatt(null, heute) })];
+function chronikListe() {
+  const alle = Logik.chronik(daten.quests).filter(c => !chronikSuche || passt(chronikSuche, [c.quest.titel, ...angaben(c.quest), c.quest.notiz, datum(c.tag, { ...LANG, year: 'numeric' })].join(' '))), da = alle.slice(0, 200);
+  if (!da.length) return [el('p', { klasse: 'leise', text: chronikSuche ? L('Nichts gefunden zu »{0}«.', chronikSuche) : L('Hier steht alles, was du erledigt hast, nach Tagen sortiert.') })];
+  const aus = [...new Set(da.map(c => c.tag))].flatMap(t => {
+    const teil = da.filter(c => c.tag === t), n = Logik.abstandTage(t, heute);
+    return rubrik('c' + t, n === 0 ? L('Heute') : n === 1 ? L('Gestern') : datum(t, { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' }), teil.length, () => teil.map(c => buchZeile(c.quest, [c.quest.zeit, ...angaben(c.quest), ersteZeile(c.quest.notiz)].filter(Boolean).join(' · '), () => questBlatt(c.quest, null, t))), chronikSuche);
+  });
+  return alle.length > 200 ? [...aus, el('p', { klasse: 'leise', text: L('{0} ältere Einträge findest du über die Suche.', alle.length - 200) })] : aus;
+}
+const seiteChronik = () => suchSeite(L('In der Chronik suchen'), chronikSuche, w => { chronikSuche = w; }, chronikListe);
+function seiteOptionen() {
+  const q = daten.quellen || {}, darf = speicher.darf(), setze = tun => { if (aendern(d => { tun(d.quellen = d.quellen || {}); })) { speicher.holen(); zeichnen(); } };
+  const schalter = (art, an, text, info) => [el('button', { klasse: 'schalter', role: 'switch', 'aria-checked': String(!!an), onclick: () => { setze(x => { x[art + 'An'] = !an; x.gefragt = true; }); if (!an && !darf.includes(art)) speicher.erlauben(art); } }, el('span', {}, el('b', { text }), el('small', { text: info })), el('i')),
+    an && !darf.includes(art) && el('button', { klasse: 'knopf', text: L('Zugriff erlauben'), onclick: () => speicher.erlauben(art) })];
+  return [el('h2', { text: L('Von diesem Handy übernehmen') }), el('p', { klasse: 'leise', text: L('Neues kommt von selbst dazu, sobald du die App öffnest oder das Handy an den PC anschließt. Die App liest nur, in Kalender und Kontakten ändert sie nie etwas.') }),
+    ...schalter('kalender', q.kalenderAn, L('Kalender'), L('Termine mit Uhrzeit werden Termine, ganztägige werden Aufgaben.')),
+    q.kalenderAn && [].concat(q.kalender || []).length > 0 && el('div', { klasse: 'wahl', style: 'margin:4px 0 12px' }, q.kalender.map(k => el('button', { klasse: 'knopf', text: k.name, 'aria-pressed': String(k.an), onclick: () => setze(x => { const y = x.kalender.find(z => z.id === k.id); if (y) y.an = !k.an; }) }))),
+    ...schalter('kontakte', q.kontakteAn, L('Kontakte'), L('Namen, Nummern und Adressen kommen ins Glossar, Geburtstage in den Kalender.')),
+    el('p', { klasse: 'leise', text: L('Schaltest du etwas aus, bleibt das schon Übernommene stehen.') }),
+    el('h2', { text: L('Abgleich mit dem PC') }), el('p', { klasse: 'leise', text: daten.abgeglichen ? L('Zuletzt mit dem PC abgeglichen: {0}', new Date(daten.abgeglichen).toLocaleString(kultur(), { ...KURZ, hour: '2-digit', minute: '2-digit' })) : L('Schließ das Handy per Kabel an den PC an, dann kommen deine Quests herüber. Eintragen kannst du schon jetzt.') }),
+    el('p', { klasse: 'leise', text: L('Farben, Sprache, Wetter und Minimap kommen beim Abgleich vom PC.') })];
 }
 function seiteKalender() {
   monat = monat || heute.slice(0, 7); auswahl = auswahl || heute;
@@ -123,44 +215,51 @@ function seiteKalender() {
       el('span', { klasse: t === heute ? 'heute' : null, text: da.length > 2 ? `${d}  +${da.length - 2}` : d }), el('span', { klasse: 'bilder' }, da.slice(0, 2).map(e => bild(e.quest, e.fertig ? 'ab' : null)))));
   }
   const tag = Logik.tagesQuests(daten.quests, auswahl, heute);
-  return [el('div', { klasse: 'kopf', style: 'align-items:center' }, el('h1', { text: datum(erster, { month: 'long', year: 'numeric' }) }),
-    el('div', { klasse: 'pfeile' }, el('button', { 'aria-label': L('Monat zurück'), onclick: () => blaettern(-1) }, el('i')), el('button', { 'aria-label': L('Monat vor'), onclick: () => blaettern(1) }, el('i')))),
+  return [el('div', { klasse: 'kopf mitte' }, el('h1', { text: datum(erster, { month: 'long', year: 'numeric' }) }),
+    el('div', { klasse: 'symbole' }, symbolKnopf('zurueck', L('Monat zurück'), () => blaettern(-1)), symbolKnopf('vor', L('Monat vor'), () => blaettern(1)))),
     el('div', { klasse: 'monat' }, zellen), el('p', { style: 'margin:20px 0 0;font-weight:600', text: datum(auswahl, LANG) }),
     ...(tag.length ? gruppen(tag, auswahl) : [el('p', { klasse: 'leise', text: L('Nichts geplant.') })]),
     el('button', { klasse: 'neu', text: L('Neue Quest'), onclick: () => questBlatt(null, auswahl < heute ? heute : auswahl) })];
 }
 function glossarListe() {
-  const worte = Logik.suchform(suche).trim().split(' ').filter(Boolean);
-  const treffer = daten.glossar.filter(g => { const t = Logik.suchform([g.titel, g.kategorie, g.text, g.ort].join(' ')); return worte.every(w => t.includes(w)); });
+  const treffer = daten.glossar.filter(g => passt(suche, [g.titel, anzeige(g.kategorie), g.text, g.ort].join(' ')));
   if (!treffer.length) return [el('p', { klasse: 'leise', text: suche ? L('Nichts gefunden zu »{0}«.', suche) : L('Noch nichts im Glossar.') })];
   return Logik.kategorien(treffer, []).flatMap(k => {
     const teil = treffer.filter(g => g.kategorie === k).sort((a, b) => a.titel.localeCompare(b.titel, kultur()));
-    return teil.length ? [el('h2', { text: anzeige(k) }), ...teil.map(g => { const unter = [g.ort, (g.text || '').split('\n')[0]].filter(Boolean).join(' · ');
-      return el('button', { klasse: 'eintrag', style: 'width:100%', onclick: () => glossarBlatt(g) }, el('span', {}, el('b', { text: g.titel }), unter && el('small', { text: unter }))); })] : [];
+    return teil.length ? rubrik('g' + k, anzeige(k), teil.length, () => teil.map(g => { const unter = [g.ort, (g.text || '').split('\n')[0]].filter(Boolean).join(' · ');
+      return el('button', { klasse: 'eintrag buchzeile', onclick: () => glossarBlatt(g) }, el('span', {}, el('b', { text: g.titel }), unter && el('small', { text: unter }))); }), suche) : [];
   });
 }
-function seiteGlossar() {
-  const liste = el('div', {}, glossarListe());
-  return [el('h1', { text: L('Glossar') }), el('input', { type: 'search', style: 'margin-top:14px', placeholder: L('Im Glossar suchen'), 'aria-label': L('Im Glossar suchen'), value: suche, oninput: e => { suche = e.target.value; liste.replaceChildren(...glossarListe()); } }),
-    liste, el('button', { klasse: 'neu', text: L('Neuer Glossareintrag'), onclick: () => glossarBlatt(null) })];
-}
-const SEITEN = { Quests: seiteQuests, Kalender: seiteKalender, Glossar: seiteGlossar };
+const seiteGlossar = () => [...suchSeite(L('Im Glossar suchen'), suche, w => { suche = w; }, glossarListe), el('button', { klasse: 'neu', text: L('Neuer Glossareintrag'), onclick: () => glossarBlatt(null) })];
+const SEITEN = { Leiste: seiteLeiste, Quests: seiteQuests, Kalender: seiteKalender, Glossar: seiteGlossar, Chronik: seiteChronik, Optionen: seiteOptionen };
 let gezeichnet = '';
+function gehe(n) { seite = n; zeichnen(); }
 function zeichnen() {
-  const s = $('seite'), oben = gezeichnet === seite ? s.scrollTop : 0;
-  s.replaceChildren(...SEITEN[seite]()); s.scrollTop = oben; gezeichnet = seite;
-  $('reiter').replaceChildren(...Object.keys(SEITEN).map(n => el('button', { text: { Quests: L('Quests'), Kalender: L('Kalender'), Glossar: L('Glossar') }[n], 'aria-current': n === seite ? 'page' : null, onclick: () => { seite = n; zeichnen(); } })));
+  const s = $('seite'), oben = gezeichnet === seite ? s.scrollTop : 0, reiter = $('reiter');
+  s.replaceChildren(...SEITEN[seite]().filter(Boolean)); s.scrollTop = oben; document.body.classList.toggle('istleiste', seite === 'Leiste');
+  reiter.hidden = seite === 'Leiste';
+  if (!reiter.hidden) {
+    const namen = { Quests: L('Quests'), Kalender: L('Kalender'), Glossar: L('Glossar'), Chronik: L('Chronik'), Optionen: L('Optionen') };
+    reiter.replaceChildren(el('div', {}, Object.keys(namen).map(n => el('button', { text: namen[n], 'aria-current': n === seite ? 'page' : null, onclick: () => gehe(n) }))), symbolKnopf('zu', L('Schließen'), () => gehe('Leiste')));
+    if (gezeichnet !== seite) reiter.querySelector('[aria-current]').scrollIntoView({ inline: 'center', block: 'nearest' });
+  }
+  gezeichnet = seite;
 }
+// Wischen blättert in der Leiste durch die Tage.
+let wisch = null;
+$('seite').addEventListener('touchstart', e => { wisch = seite === 'Leiste' && e.touches.length === 1 ? [e.touches[0].clientX, e.touches[0].clientY] : null; }, { passive: true });
+$('seite').addEventListener('touchend', e => { if (!wisch) return; const x = e.changedTouches[0].clientX - wisch[0], y = e.changedTouches[0].clientY - wisch[1]; if (Math.abs(x) > 70 && Math.abs(x) > 2.5 * Math.abs(y)) { tag = Logik.plus(tag, x < 0 ? 1 : -1); zeichnen(); } }, { passive: true });
+setInterval(() => { if (seite === 'Leiste' && $('blatt').hidden && !tippt()) neuerStand(); }, 60000);
 
 // --- Bearbeiten ---
-function blattAuf(titel, inhalt, speichern, loeschen) {
+function blattAuf(titel, inhalt, speichern, loeschen, symbol) {
   const b = $('blatt');
-  b.replaceChildren(el('div', { klasse: 'inhalt' }, el('h1', { text: titel }), inhalt),
+  b.replaceChildren(el('div', { klasse: 'inhalt' }, el('div', { klasse: 'blattkopf' }, symbol, el('h1', { text: titel })), inhalt),
     el('div', { klasse: 'fuss' }, loeschen && el('button', { klasse: 'knopf weg', text: L('Löschen'), onclick: loeschen }), el('button', { klasse: 'knopf', text: L('Abbrechen'), onclick: blattZu }), el('button', { klasse: 'knopf voll', text: L('Speichern'), onclick: speichern })));
   b.hidden = false; b.firstChild.scrollTop = 0;
 }
 function blattZu() { $('blatt').hidden = true; $('blatt').replaceChildren(); zeichnen(); }
-window.zurueck = () => { if (!$('blatt').hidden) { blattZu(); return true; } if (seite !== 'Quests') { seite = 'Quests'; zeichnen(); return true; } return false; };
+window.zurueck = () => { if (!$('blatt').hidden) { blattZu(); return true; } if (seite !== 'Leiste') { gehe('Leiste'); return true; } if (tag !== heute) { tag = heute; zeichnen(); return true; } return false; };
 const beschriftet = (text, feld) => el('label', {}, el('span', { text }), feld);
 function wahl(moeglich, start, beiWahl) {
   const w = el('div', { klasse: 'wahl' }); w.wert = start;
@@ -179,7 +278,8 @@ function mitVorschlag(feld, kategorien, mehrere) {
   feld.addEventListener('input', zeige); feld.addEventListener('focus', zeige);
   return el('div', {}, feld, v);
 }
-function questBlatt(q, tag) {
+// erledigt: der Tag, wenn die Quest aus der Chronik geöffnet wurde
+function questBlatt(q, tag, erledigt) {
   const alt = q || { titel: '', datum: tag, zeit: '', ort: '', wer: '', notiz: '', wiederholung: '', bis: '', bonus: false, abstand: 0, erledigtAm: '', erledigtTage: [] };
   // Bei laufenden Serien steht der nächste Tag da, nicht der Anfang.
   const start = Logik.istFest(alt) ? Logik.naechster(alt, heute) || alt.datum : alt.datum || '';
@@ -227,8 +327,8 @@ function questBlatt(q, tag) {
     blattZu();
     if (weg) zeigeHinweis(L('Gelöscht'), L('Rückgängig'), () => { aendern(d => { const i = d.quests.findIndex(y => y.id === weg.id); if (i >= 0) d.quests[i] = weg; else d.quests.splice(stelle, 0, weg); }); zeichnen(); });
   });
-  blattAuf(q ? L('Quest') : L('Neue Quest'), el('div', {}, beschriftet(L('Titel'), titel), el('div', { klasse: 'paar' }, beschriftet(L('Wann'), wann), beschriftet(L('Uhrzeit'), zeit)), el('div', { klasse: 'feld' }, el('span', { text: L('Art') }), art, artInfo),
-    beschriftet(L('Wiederholung'), serie), abstandFeld, bisFeld, felder.map(f => f.teil), beschriftet(L('Notizen'), notiz), el('div', { klasse: 'feld' }, bonus)), speichern, loeschen);
+  blattAuf(q ? q.titel : L('Neue Quest'), el('div', {}, erledigt && el('div', { klasse: 'wahl', style: 'align-items:center;margin-top:14px' }, el('span', { klasse: 'leise', text: L('Erledigt am {0}', datum(erledigt, { ...KURZ, year: 'numeric' })) }), !q.beendet && el('button', { klasse: 'knopf', text: L('Wieder öffnen'), onclick: () => { if (aendern(d => { const x = d.quests.find(y => y.id === q.id); if (x) Logik.setzeFertig(x, false, erledigt, heute); })) blattZu(); } })), beschriftet(L('Titel'), titel), el('div', { klasse: 'paar' }, beschriftet(L('Wann'), wann), beschriftet(L('Uhrzeit'), zeit)), el('div', { klasse: 'feld' }, el('span', { text: L('Art') }), art, artInfo),
+    beschriftet(L('Wiederholung'), serie), abstandFeld, bisFeld, felder.map(f => f.teil), beschriftet(L('Notizen'), notiz), el('div', { klasse: 'feld' }, bonus)), speichern, loeschen, q && bild(q, 'gross'));
   if (!q) titel.focus();
 }
 function glossarBlatt(g) {
@@ -257,7 +357,7 @@ function glossarBlatt(g) {
     if (!aendern(d => { stelle = d.glossar.findIndex(y => y.id === g.id); if (stelle >= 0) weg = d.glossar.splice(stelle, 1)[0]; })) return;
     blattZu(); if (weg) zeigeHinweis(L('Gelöscht'), L('Rückgängig'), () => { aendern(d => { d.glossar.splice(stelle, 0, weg); }); zeichnen(); });
   });
-  blattAuf(g ? L('Glossar') : L('Neuer Glossareintrag'), el('div', {}, beschriftet(L('Name'), titel), beschriftet(L('Kategorie'), kategorie), neueFeld, beschriftet(L('Adresse'), ort), beschriftet(L('Notizen'), text)), speichern, loeschen);
+  blattAuf(g ? g.titel : L('Neuer Glossareintrag'), el('div', {}, beschriftet(L('Name'), titel), beschriftet(L('Kategorie'), kategorie), neueFeld, beschriftet(L('Adresse'), ort), beschriftet(L('Notizen'), text)), speichern, loeschen);
   if (!g) titel.focus();
 }
 if (window.Handy || window.TESTDATEN) neuerStand();

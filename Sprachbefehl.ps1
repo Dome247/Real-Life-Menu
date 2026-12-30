@@ -17,7 +17,11 @@ function Get-BefehlsText([string]$befehl) {
     $tage = foreach ($i in 0..14) { $jetzt.AddDays($i).ToString('dddd yyyy-MM-dd', $script:Kultur) }
     $grenze = ConvertTo-Tag $jetzt.AddDays(-14)
     $kurz = { param($t) $t = [string]$t; if ($t.Length -gt 300) { $t.Substring(0, 300) + ' …' } else { $t } }
-    $quests = @(foreach ($q in @(Get-Quests)) {
+    # Übernommene Handy-Kontakte gehen die KI nichts an. Sie erfährt nur Namen, die im Befehl oder in einer Quest vorkommen, und nie Nummern.
+    $alleQuests = @(Get-Quests); $genannt = " $befehl $(@($alleQuests | Where-Object { $_.quelle -ne 'kontakt' } | ForEach-Object { "$($_.titel) $($_.wer) $($_.ort)" }) -join ' ') "
+    $kommt = { param($name) [bool]@("$name" -split '[\s,;]+' | Where-Object { $_.Length -gt 2 -and $genannt -match "(?i)(?<!\p{L})$([regex]::Escape($_))" }).Count }
+    $quests = @(foreach ($q in $alleQuests) {
+        if ($q.quelle -eq 'kontakt' -and -not (& $kommt $q.wer)) { continue }
         $getan = @(@($q.erledigtTage) + $q.erledigtAm | Where-Object { $_ -and [string]::CompareOrdinal($_, $grenze) -ge 0 } | Sort-Object -Unique)
         if (($q.erledigtAm -or $q.beendet) -and -not $getan.Count) { continue }
         $e = [ordered]@{ id = $q.id; titel = $q.titel }
@@ -31,7 +35,7 @@ function Get-BefehlsText([string]$befehl) {
         [pscustomobject]$e
     })
     # Adressen besonderer Orte bleiben hier, die KI erfährt nur, dass es sie gibt.
-    $glossar = @(foreach ($g in @(Get-Glossar)) { [pscustomobject]@{ id = $g.id; titel = $g.titel; kategorie = $g.kategorie; adresse = $(if ($g.ort) { 'hinterlegt' } else { '' }); text = (& $kurz $g.text) } })
+    $glossar = @(foreach ($g in @(Get-Glossar)) { if ($g.quelle -eq 'kontakt') { if (-not (& $kommt $g.titel)) { continue }; $g.text = '' }; [pscustomobject]@{ id = $g.id; titel = $g.titel; kategorie = $g.kategorie; adresse = $(if ($g.ort) { 'hinterlegt' } else { '' }); text = (& $kurz $g.text) } })
     $kl = @(Get-Kategorien)
     $kategorien = @(foreach ($n in (Get-KategorieNamen $glossar $kl)) { [pscustomobject]@{ kategorie = $n; feld = Get-Frage $n $kl } })
     @"

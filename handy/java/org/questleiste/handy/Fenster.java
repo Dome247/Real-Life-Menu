@@ -1,8 +1,12 @@
 package org.questleiste.handy;
 
+import android.Manifest;
 import android.app.Activity;
+import android.content.Intent;
 import android.graphics.Color;
+import android.net.Uri;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.view.View;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
@@ -14,6 +18,7 @@ import android.webkit.WebViewClient;
 /** Zeigt die Oberfläche aus assets/web. Sie ist ganz in der App enthalten, Links nach draußen gibt es nicht. */
 public final class Fenster extends Activity {
     private WebView web;
+    private long gefragt;
 
     @Override protected void onCreate(Bundle stand) {
         super.onCreate(stand);
@@ -34,7 +39,15 @@ public final class Fenster extends Activity {
         Speicher.beiNeuem = () -> web.evaluateJavascript("window.neuerStand && neuerStand()", null);
     }
     // Nach Mitternacht oder einem Abgleich im Hintergrund soll der richtige Tag dastehen.
-    @Override protected void onResume() { super.onResume(); web.evaluateJavascript("window.neuerStand && neuerStand()", null); }
+    @Override protected void onResume() { super.onResume(); neu(); holen(); }
+    private void neu() { web.evaluateJavascript("window.neuerStand && neuerStand()", null); }
+    private void holen() { new Thread(() -> { if (Quellen.holen(getApplicationContext())) runOnUiThread(() -> { if (!isDestroyed()) neu(); }); }).start(); }
+    @Override public void onRequestPermissionsResult(int nr, String[] rechte, int[] antwort) {
+        // Nach zweimal Ablehnen fragt Android nicht mehr, dann geht es nur in den Einstellungen der App.
+        if (rechte.length > 0 && !Quellen.darf(this, rechte[0]) && !shouldShowRequestPermissionRationale(rechte[0]) && System.currentTimeMillis() - gefragt < 400)
+            startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", getPackageName(), null)));
+        neu(); holen();
+    }
     @Override protected void onDestroy() { Speicher.beiNeuem = null; web.destroy(); super.onDestroy(); }
     @Override public void onBackPressed() {
         web.evaluateJavascript("window.zurueck ? zurueck() : false", w -> { if (!"true".equals(w)) moveTaskToBack(true); });
@@ -47,6 +60,14 @@ public final class Fenster extends Activity {
         @JavascriptInterface public boolean speichern(String text) {
             try { return Speicher.ersetzen(Fenster.this, text); } catch (Exception e) { return false; }
         }
+        /** Welche Quellen die App lesen darf, zum Beispiel "kalender,kontakte". */
+        @JavascriptInterface public String darf() {
+            return (Quellen.darf(Fenster.this, Manifest.permission.READ_CALENDAR) ? "kalender," : "") + (Quellen.darf(Fenster.this, Manifest.permission.READ_CONTACTS) ? "kontakte" : "");
+        }
+        @JavascriptInterface public void erlauben(String art) {
+            runOnUiThread(() -> { gefragt = System.currentTimeMillis(); requestPermissions(new String[] {"kontakte".equals(art) ? Manifest.permission.READ_CONTACTS : Manifest.permission.READ_CALENDAR}, 1); });
+        }
+        @JavascriptInterface public void holen() { Fenster.this.holen(); }
         @JavascriptInterface public void leiste(String farbe, boolean hell) {
             runOnUiThread(() -> {
                 try {

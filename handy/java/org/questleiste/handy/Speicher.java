@@ -40,6 +40,8 @@ final class Speicher {
             JSONObject neu = new JSONObject(text), alt = new JSONObject(lesen(c));
             if (neu.getInt("version") != alt.getInt("version") || !neu.getString("kennung").equals(alt.getString("kennung"))) return false;
             neu.getJSONArray("quests"); neu.getJSONArray("glossar"); neu.getJSONArray("kategorien");
+            // Was der PC nicht kennt, zum Beispiel "quellen", bleibt stehen.
+            for (java.util.Iterator<String> i = alt.keys(); i.hasNext(); ) { String k = i.next(); if (!neu.has(k)) neu.put(k, alt.get(k)); }
             neu.put("version", alt.getInt("version") + 1);
             schreiben(c, neu.toString());
             return true;

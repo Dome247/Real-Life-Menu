@@ -26,7 +26,7 @@ zum Abhaken, mit Spracheingabe. Läuft mit dem in Windows enthaltenen PowerShell
   oder wird im Fenster gewählt. Für Deutschland liegt ein Kalender bei, für andere Regionen stellt die KI auf Knopfdruck einen zusammen.
   Eigene Lebensmittel lassen sich ergänzen, ungeliebte ausblenden und Bilder austauschen.
 - Monatskalender mit Bildern und Uhrzeiten: Tag anklicken, Quests ansehen, abhaken und eintragen
-- Handy-App für Android: Quests, Kalender und Glossar für unterwegs, ganz ohne Internet. Beim Anschließen per USB-Kabel gehen Änderungen in beide Richtungen. Wurde dasselbe an beiden Geräten geändert, fragt die Leiste nach
+- Handy-App für Android, ganz ohne Internet: sieht aus wie die Leiste am PC, mit Questbuch, Kalender, Glossar und Chronik. Auf Wunsch übernimmt sie Termine und Kontakte vom Handy und liest dabei nur. Beim Anschließen per USB-Kabel gehen Änderungen in beide Richtungen. Wurde dasselbe an beiden Geräten geändert, fragt die Leiste nach
 - Handy-Kalender: Unterwegs am Android-Handy eintragen, zu Hause per USB-Kabel anschließen und aus einer Liste bestätigen, was übernommen wird. Titel mit „Person:“ oder „Ort:“ am Anfang kommen ins Glossar. Einschalten in den Optionen
 - Jede Quest bekommt von selbst ein passendes Symbol. Eigene Bilder gehen auch, und wer ChatGPT verbunden hat, lässt sich eigene Logos zeichnen
 - Wetter am Startort: Temperatur, Luftfeuchte, Wind und passende Kleidung. Hinweise erscheinen, wenn sie zählen: Regen oder
@@ -68,7 +68,7 @@ Ohne KI trägt die Leiste nur einfache Sätze wie „morgen 14:30 Zahnarzt“ ei
 - API-Schlüssel liegen verschlüsselt (Windows-Datenschutz-API) in `Questleiste-Daten\schluessel.json`. Nur dasselbe Windows-Konto kann sie lesen.
 - Startort, Orte der Quests und Adressen aus dem Glossar gehen für Karte, Ortssuche und Routen an Dienste von OpenStreetMap, aber nie Titel oder Notizen.
 - Der Handy-Kalender wird nur per Kabel gelesen, nur die gewählten Kalender und erst nach dem Einschalten in den Optionen. Am Handy ändert die App nichts. Was schon übernommen ist, steht in `Questleiste-Daten\handy.json`.
-- Die Handy-App hat keine Berechtigungen, auch keine fürs Internet. Ihre Daten liegen nur auf dem Handy, andere Apps kommen nicht heran. Der letzte gemeinsame Stand liegt in `Questleiste-Daten\handy-app\`.
+- Die Handy-App hat keinen Internetzugang. Kalender und Kontakte darf sie nur lesen, und nur wenn du es in ihren Optionen einschaltest. Ihre Daten liegen nur auf dem Handy, andere Apps kommen nicht heran. Beim Abgleich kommen übernommene Termine und Kontakte auch auf den PC. Kontakte gehen nicht an die KI, außer dem Namen, wenn ein Befehl oder eine Quest ihn nennt. Der letzte gemeinsame Stand liegt in `Questleiste-Daten\handy-app\`.
   Ohne Startort bleiben Minimap und Wetter aus und fragen nichts ab.
 - Für ein gezeichnetes Logo geht nur der Titel der Quest an ChatGPT, auf Knopfdruck oder automatisch, wenn das in den Optionen eingeschaltet ist.
 - Für einen neuen Saisonkalender geht nur der Name der Region an den KI-Anbieter, und nur nach Klick auf „Kalender erstellen“.

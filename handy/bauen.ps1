@@ -27,6 +27,10 @@ foreach ($f in Get-ChildItem "$app\sprachen" -Filter *.json) {
 }
 $symbole = [IO.File]::ReadAllText("$app\symbole\stichworte.json", $u)
 [IO.File]::WriteAllText("$web\texte.js", "const SPRACHEN = $(J $sprachen);`nconst TEXTE = $(J $texte);`nconst SYMBOLE = $symbole;`nconst SYMBOLE_SPRACHE = $(J $stichworte);`nfor (const s of Object.values(SYMBOLE_SPRACHE)) for (const n in s) s[n] = s[n].map(w => (w[0] === '=' ? '=' : '') + Logik.suchform(w).trim());`n", $u)
+# Texte für das Übernehmen aus Kalender und Kontakten
+$q = @{ de = @{ person = 'Person:'; ort = 'Ort:'; bis = 'Bis {0}'; geburtstag = 'Geburtstag von {0}' } }
+foreach ($s in $texte.Keys) { $q[$s] = @{ person = $texte[$s]['Person:']; ort = $texte[$s]['Ort:']; bis = $texte[$s]['Bis {0}']; geburtstag = $texte[$s]['Geburtstag von {0}'] } }
+[IO.File]::WriteAllText("$web\quellen.json", (J $q), $u)
 if ($NurOberflaeche) { "Oberfläche: $web"; return }
 
 # --- App ---

@@ -287,7 +287,8 @@ function Update-Karte {
 
     # Besondere Orte aus dem Glossar: kleine Kreise, nur im sichtbaren Ausschnitt
     [void](Find-BesondererOrt 'x')
-    foreach ($b in $script:besondereOrte) {
+    # Adressen aus Handy-Kontakten werden nicht alle online gesucht, nur wenn eine Quest dorthin führt.
+    foreach ($b in @($script:besondereOrte | Where-Object { $_.quelle -ne 'kontakt' })) {
         $ort = Get-Ort $b.ort $heim -genau
         if (-not $ort -or $ort.fehlt -or (Get-Entfernung $heim.lat $heim.lon $ort.lat $ort.lon) -lt 40) { continue }
         $p = $dreher.Transform((& $lage $ort.lat $ort.lon))

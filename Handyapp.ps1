@@ -24,7 +24,10 @@ function Get-Vergleich([string]$feld, $wert) {
 function Get-TageListe($q) { @($q.erledigtTage | Where-Object { $_ }) }
 function Set-Eigenschaft($e, [string]$name, $wert) { $e | Add-Member -NotePropertyName $name -NotePropertyValue $wert -Force }
 function Copy-Eintrag($e) { ConvertFrom-Json (ConvertTo-Json $e -Depth 6 -Compress) }
+# Meistens ist gar nichts anders, das zeigt der Text am schnellsten. Bei vielen Kontakten macht das den Unterschied.
+function Test-Wortgleich($a, $b) { $a -and $b -and (ConvertTo-Json $a -Depth 6 -Compress) -ceq (ConvertTo-Json $b -Depth 6 -Compress) }
 function Test-Gleich($a, $b) {
+    if (Test-Wortgleich $a $b) { return $true }
     foreach ($n in @($a.PSObject.Properties.Name) + @($b.PSObject.Properties.Name) | Select-Object -Unique) {
         if ($n -in 'id', 'stand') { continue }
         if ($n -eq 'erledigtTage') { if ((@(Get-TageListe $a | Sort-Object -Unique) -join ',') -ne (@(Get-TageListe $b | Sort-Object -Unique) -join ',')) { return $false } }
@@ -34,6 +37,7 @@ function Test-Gleich($a, $b) {
 }
 # Ein Eintrag, der auf beiden Seiten da ist. $wahl: "id/feld" -> pc oder handy
 function Merge-Eintrag($basis, $pc, $handy, $wahl, $fragen) {
+    if (Test-Wortgleich $basis $handy) { return $pc }
     $e = Copy-Eintrag $pc
     foreach ($n in @($pc.PSObject.Properties.Name) + @($handy.PSObject.Properties.Name) | Select-Object -Unique) {
         if ($n -in 'id', 'stand') { continue }
@@ -63,7 +67,7 @@ function Merge-Liste([string]$art, $basis, $pc, $handy, $wahl, $fragen) {
     $liste = New-Object 'System.Collections.Generic.List[object]'; $zumPc = New-Object 'System.Collections.Generic.List[object]'
     foreach ($p in $pc) {
         $h = $hi[$p.id]; $b = $bi[$p.id]
-        if ($h) { $e = Merge-Eintrag $b $p $h $wahl $fragen; if (Test-Gleich $e $p) { $liste.Add($p) } else { $liste.Add($e); $zumPc.Add($e) } }
+        if ($h) { $e = Merge-Eintrag $b $p $h $wahl $fragen; if ([object]::ReferenceEquals($e, $p) -or (Test-Gleich $e $p)) { $liste.Add($p) } else { $liste.Add($e); $zumPc.Add($e) } }
         elseif ($b -and (Test-Gleich $b $p)) { $zumPc.Add($p) }   # am Handy gelöscht
         else { $liste.Add($p) }
     }
@@ -96,6 +100,31 @@ function Get-Unterschiede($neu, $alt) {
     foreach ($x in $neu) { if (-not $i[$x.id] -or -not (Test-Gleich $x $i[$x.id])) { $n++ }; $i.Remove($x.id) }
     $n + $i.Count
 }
+# Das Handy ist nie online. Wetter mit Vorhersage und die gezeichnete Minimap bekommt es deshalb fertig mit.
+function Get-HandyWetter {
+    $w = $script:wetter; if (-not $script:einst.wetter -or -not $w.daten -or ((Get-Date) - $w.zeit).TotalHours -gt 6) { return }
+    $jetzt = Get-Date; $j = $w.daten.jetzt
+    @{
+        zeit = $w.zeit.ToString('s'); anziehen = [string](Get-Kleidung $w.daten $jetzt)
+        jetzt = @{ bild = Get-WetterZeichen $j.code $j.hell; grad = Format-Grad $j.temp; text = (L "{0}, gefühlt {1}" $(Get-WetterName $j.code $j.hell) $(Format-Grad $j.gefuehlt)); werte = (L "Luftfeuchte {0} % · Wind {1} km/h" $($j.feuchte) $([int]$j.wind)) + $(if ($j.boeen -ge $j.wind + 10) { (L ", Böen {0}" $([int]$j.boeen)) }) }
+        hinweise = @(Get-WetterHinweise $w.daten $w.warnungen $jetzt | Select-Object -First 5 | ForEach-Object { @{ stufe = [int]$_.stufe; text = [string]$_.text } })
+        tage = @($w.daten.tage | ForEach-Object { @{ tag = ConvertTo-Tag $_.tag; bild = Get-WetterZeichen $_.code; grad = Format-Grad $_.max; text = (L "{0}, nachts {1}" $(Get-WetterName $_.code) $(Format-Grad $_.min)); werte = (L "Böen bis {0} km/h" $([int]$_.boeen)) + $(if ($_.regen -ge 0.1) { (L " · {0} l/m² Niederschlag" $($_.regen.ToString('0.#', $script:Kultur))) }) } })
+    }
+}
+function Get-HandyKarte {
+    if (-not $ui -or -not $ui.KarteBild -or $ui.KarteFeld.Visibility -ne 'Visible' -or -not $ui.KarteBild.Children.Count) { return }
+    try {
+        $r = $script:KR; $v = New-Object Windows.Media.DrawingVisual; $z = $v.RenderOpen()
+        $pinsel = New-Object Windows.Media.VisualBrush $ui.KarteBild; $pinsel.ViewboxUnits = 'Absolute'; $o = [Windows.Media.VisualTreeHelper]::GetOffset($ui.KarteBild); $pinsel.Viewbox = New-Object Windows.Rect $o.X, $o.Y, (2 * $r), (2 * $r)
+        $z.DrawRectangle($pinsel, $null, (New-Object Windows.Rect 0, 0, 440, 440)); $z.Close()
+        $b = New-Object Windows.Media.Imaging.RenderTargetBitmap 440, 440, 96, 96, ([Windows.Media.PixelFormats]::Pbgra32); $b.Render($v)
+        $k = New-Object Windows.Media.Imaging.JpegBitmapEncoder; $k.QualityLevel = 82; $k.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($b)); $s = New-Object IO.MemoryStream; $k.Save($s)
+        # Worum es in der Zeile unter der Karte geht: die verfolgte Quest
+        $q = $script:kartenQuests | Where-Object { $_.id -eq $script:einst.verfolgt } | Select-Object -First 1
+        @{ bild = 'data:image/jpeg;base64,' + [Convert]::ToBase64String($s.ToArray()); info = [string]$ui.KarteInfo.Text; quest = [string]$q.id
+            nord = @([Math]::Round([Windows.Controls.Canvas]::GetLeft($ui.KarteNord) / (2 * $r), 3), [Math]::Round([Windows.Controls.Canvas]::GetTop($ui.KarteNord) / (2 * $r), 3)) }
+    } catch { }
+}
 # Liefert, was ans Handy geht, oder nichts, wenn die Fragen abgebrochen wurden.
 function Merge-HandyApp([string]$text, [scriptblock]$fragen) {
     $app = ConvertFrom-Json $text; $basis = Read-HandyBasis $app.kennung; $wahl = @{}
@@ -118,7 +147,7 @@ function Merge-HandyApp([string]$text, [scriptblock]$fragen) {
     $bilder = @{}; $eigene = Get-QuestBilder; foreach ($q in $quests) { $b = $eigene[[string]$q.id]; if ($b -and $script:Symbole.Contains($b)) { $bilder[$q.id] = $b } }
     $neu = [pscustomobject]@{
         kennung = $app.kennung; version = $app.version; quests = $quests; glossar = $glossar; kategorien = @(Get-Kategorien); abgeglichen = (Get-Date).ToString('s')
-        aussehen = @{ sprache = $script:sprache; hinten = @($p.hinten); schrift = $p.schrift; akzent = $p.akzent; zier = [bool]$script:Designs[[string]$script:einst.design].zier; bilder = $bilder }
+        aussehen = @{ sprache = $script:sprache; hinten = @($p.hinten); schrift = $p.schrift; akzent = $p.akzent; zier = [bool]$script:Designs[[string]$script:einst.design].zier; bilder = $bilder; verfolgt = [string]$script:einst.verfolgt; wetter = Get-HandyWetter; karte = Get-HandyKarte }
     }
     $json = ConvertTo-Json $neu -Depth 7 -Compress
     # Nur einfache Zeichen, dann kann auf dem Weg durch Windows und adb nichts verloren gehen.

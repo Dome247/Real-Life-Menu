@@ -283,6 +283,8 @@ function Complete-Handy($st, $lauf) {
     if ($lauf.modus -eq 'installieren') { Complete-HandyInstallation $st; return }
     $script:handyApp = [bool]$st.app
     if ($st.app) { Sync-HandyApp $st.app $vonHand }
+    # Übernimmt die App den Kalender schon selbst, wird hier nicht doppelt gefragt.
+    if ($st.app -and (ConvertFrom-Json $st.app).quellen.kalenderAn) { return }
     if (-not $st.kalender) { return }
     $namen = @(ConvertFrom-HandyZeilen $st.kalender @('_id', 'calendar_displayName') | ForEach-Object { $_.calendar_displayName.Trim() } | Where-Object { $_ } | Sort-Object -Unique)
     $gemerkt = Read-HandyStand; $gemerkt.kalender = $namen; Save-HandyStand $gemerkt

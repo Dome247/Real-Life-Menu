@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Keine Berechtigungen, auch kein Internet. Der Abgleich läuft nur über das USB-Kabel. -->
+<!-- Kein Internet, der Abgleich läuft nur über das USB-Kabel. Kalender und Kontakte darf die App nur lesen, und nur wenn der Nutzer es erlaubt. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.questleiste.handy"
-    android:versionCode="2" android:versionName="1.0.1">
+    android:versionCode="3" android:versionName="1.1">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34"/>
+    <uses-permission android:name="android.permission.READ_CALENDAR"/>
+    <uses-permission android:name="android.permission.READ_CONTACTS"/>
     <application android:label="Questleiste" android:icon="@mipmap/zeichen" android:allowBackup="false" android:fullBackupContent="false"
         android:dataExtractionRules="@xml/keine_sicherung" android:supportsRtl="false" android:theme="@style/Fenster">
         <meta-data android:name="android.webkit.WebView.MetricsOptOut" android:value="true"/>
