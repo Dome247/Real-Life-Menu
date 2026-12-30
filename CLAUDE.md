@@ -61,6 +61,8 @@ Kategorien sind über `ober` in der Liste `kategorien` verschachtelt (`Get-Ober`
 
 Wetterregeln stehen in `Wetter.ps1`: Schwellen für heute in `Get-TagesHinweise`, für die nächsten Tage in `Get-AusblickHinweise`.
 
+Fotos im Glossar: Der Eintrag hält nur den Namen in `foto`, die Dateien liegen in `Questleiste-Daten\fotos` und am Handy in der App. `Foto.ps1` und `Fotos.java` machen dasselbe (höchstens 1600 Pixel, ohne Aufnahmeort, Unbenutztes nach 30 Tagen weg), Änderungen immer in beiden. Eine Datei ändert sich nie, ein anderes Foto bekommt einen neuen Namen. Fotos gehen nie an eine KI. Die Kamera am Handy läuft über die Kamera-App (`Kamera.java`), ohne eigene Erlaubnis.
+
 Handy-Kalender: `Handy.ps1` liest per adb, am Handy wird nie etwas geändert. Filter laufen auf dem PC, nie in der Shell des Handys. adb wird beim Nutzer geladen und nur mit Unterschrift von Google benutzt; es gehört nicht ins Repo.
 
 Handy-App: `handy\web\logik.js` rechnet Termine und Wiederholungen genauso wie `questlib.ps1` und das Gourmet-Event wie `Gourmet.ps1` und `Gourmetspiel.ps1`, Änderungen immer in beiden Dateien machen. Texte laufen auch dort über `L('…')` und stehen in denselben Sprachdateien. Die App enthält auch das ganze PC-Programm, damit sich ältere PCs vom Handy aktualisieren. Deshalb vor jeder neuen Version, auch wenn sich nur am PC etwas ändert, `versionCode` und `versionName` im `AndroidManifest.xml` erhöhen und als Letztes `handy\bauen.ps1` ausführen. Die App darf nur Kalender und Kontakte lesen (`READ_CALENDAR`, `READ_CONTACTS`), nie schreiben, und bekommt kein Internet und keinen Standort. Der Kompass (`Kompass.java`) braucht keine Erlaubnis.

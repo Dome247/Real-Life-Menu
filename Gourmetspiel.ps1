@@ -51,7 +51,7 @@ function Get-Bild([string]$bild, [string]$name, [string]$gruppe) {
 }
 function Read-Bild([string]$datei, [int]$breite) {
     $i = New-Object Windows.Media.Imaging.BitmapImage
-    $i.BeginInit(); $i.CacheOption = 'OnLoad'; $i.DecodePixelWidth = $breite; $i.UriSource = [uri]$datei; $i.EndInit(); $i.Freeze()
+    $i.BeginInit(); $i.CacheOption = 'OnLoad'; if ($breite) { $i.DecodePixelWidth = $breite }; $i.UriSource = [uri]$datei; $i.EndInit(); $i.Freeze()
     $i
 }
 # Schneidet ein eigenes Bild quadratisch zu, verkleinert es und gibt seinen Namen zurück.

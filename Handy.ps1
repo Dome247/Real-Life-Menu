@@ -190,6 +190,12 @@ function Adb([string]$befehl, [int]$ms, [string]$ein, [switch]$nurAus) {
     if (-not $p.WaitForExit($ms)) { try { $p.Kill() } catch { }; throw 'zeit' }
     if ($nurAus) { $aus.Result } else { $aus.Result + $err.Result }
 }
+function Rohdaten([string]$befehl, [int]$ms) {   # unverändert, für Bilder
+    $psi = New-Object Diagnostics.ProcessStartInfo $adb, "-P 5038 $befehl"; $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true; $psi.RedirectStandardOutput = $true
+    $p = [Diagnostics.Process]::Start($psi); $m = New-Object IO.MemoryStream; $l = $p.StandardOutput.BaseStream.CopyToAsync($m)
+    if (-not $l.Wait($ms)) { try { $p.Kill() } catch { }; throw 'zeit' }
+    , $m.ToArray()
+}
 function Dienst([string]$befehl) {   # ohne Umleitung: der Dienst würde die Ausgabe sonst offen halten
     $psi = New-Object Diagnostics.ProcessStartInfo $adb, "-P 5038 $befehl"; $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
     $p = [Diagnostics.Process]::Start($psi); if (-not $p.WaitForExit(12000)) { try { $p.Kill() } catch { } }
@@ -222,6 +228,31 @@ try {
         # Angekommen ist es erst, wenn das Handy es genauso zurückgibt.
         foreach ($i in 1..6) { if ((Adb "-s $nummer exec-out content read --uri $quelle" 15000 -nurAus).Contains("`"abgeglichen`":`"$($daten.abgeglichen)`"")) { $st.ergebnis = 'fertig'; break }; Start-Sleep -Milliseconds 400 }
         if ($st.ergebnis -ne 'fertig') { $st.ergebnis = 'abgelehnt'; return }
+        if ($daten.fotosHin.Count + $daten.fotosHer.Count) {
+            $st.status = 'fotos'; $st.fotos = 'fehlt'; $ablage = '/data/local/tmp/questleiste-fotos.zip'; $paket = Join-Path $daten.fotoOrdner 'senden.zip'
+            try {
+                [void][IO.Directory]::CreateDirectory($daten.fotoOrdner); Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+                $fehlt = 0
+                foreach ($n in $daten.fotosHer) {
+                    $y = Rohdaten "-s $nummer exec-out content read --uri $($quelle.Replace('/daten', "/foto/$n"))" 30000; $e = $y.Length
+                    # Anfang und Ende eines JPEG, sonst ist es abgerissen
+                    if ($e -lt 100 -or $y[0] -ne 0xFF -or $y[1] -ne 0xD8 -or $y[$e - 2] -ne 0xFF -or $y[$e - 1] -ne 0xD9) { $fehlt++; continue }
+                    $d = Join-Path $daten.fotoOrdner "$n.jpg"; [IO.File]::WriteAllBytes("$d.neu", $y); if ([IO.File]::Exists($d)) { [IO.File]::Delete($d) }; [IO.File]::Move("$d.neu", $d)
+                }
+                for ($i = 0; $i -lt $daten.fotosHin.Count; $i += 40) {
+                    $teil = @($daten.fotosHin | Select-Object -Skip $i -First 40); [IO.File]::Delete($paket); $z = [IO.Compression.ZipFile]::Open($paket, 'Create')
+                    try { foreach ($n in $teil) { [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($z, (Join-Path $daten.fotoOrdner "$n.jpg"), $n, 'NoCompression') } } finally { $z.Dispose() }
+                    [void](Adb "-s $nummer push `"$paket`" $ablage" 180000); [void](Adb "-s $nummer shell `"content write --uri $($quelle.Replace('/daten', '/fotos')) < $ablage`"" 120000)
+                    $da = $false
+                    foreach ($v in 1..20) {
+                        $dort = [regex]::Match((Adb "-s $nummer exec-out content read --uri $quelle" 15000 -nurAus), '"fotos":\[([^\]]*)\]').Groups[1].Value
+                        if (-not @($teil | Where-Object { -not $dort.Contains("`"$_`"") }).Count) { $da = $true; break }; Start-Sleep -Milliseconds 500
+                    }
+                    if (-not $da) { $fehlt++; break }
+                }
+                if (-not $fehlt) { $st.fotos = 'da' }
+            } catch { } finally { try { [IO.File]::Delete($paket); [void](Adb "-s $nummer shell rm -f $ablage" 15000) } catch { } }
+        }
         # Die Karte ist groß und geht nur hinüber, wenn das Handy eine andere hat.
         # Nie über die Eingabe von adb: Unter Windows bricht sie beim ersten Byte 26 ab. Deshalb als Datei ablegen, von dort lesen, wieder löschen.
         if ($daten.karte) {
@@ -280,6 +311,7 @@ $handyuhr.Add_Tick({
         $l.zeigt = $st.status
         if ($st.status -eq 'erlauben') { Show-HandyErgebnis (L 'Tipp am Handy auf »Zulassen« und kreuz »Von diesem Computer immer zulassen« an.') 'Akzent' (-not $l.vonHand) }
         elseif ($st.status -eq 'installieren') { Set-HandyStatus (L 'App wird installiert. Bestätige es am Handy, falls es fragt …') 'Leise' }
+        elseif ($st.status -eq 'fotos') { Set-HandyStatus (L 'Fotos werden übertragen …') 'Leise' }
         elseif ($st.status -eq 'karte') { Set-HandyStatus (L 'Karte wird übertragen …') 'Leise' }
         elseif ($st.status -eq 'holen') { Set-HandyStatus (L 'Neue Version wird vom Handy geholt …') 'Leise' }
         elseif ($st.status -in 'lesen', 'schreiben') { Set-HandyStatus (L 'Handy wird abgeglichen …') 'Leise' }

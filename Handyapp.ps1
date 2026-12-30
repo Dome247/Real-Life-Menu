@@ -81,6 +81,7 @@ function Merge-Liste([string]$art, $basis, $pc, $handy, $wahl, $fragen) {
         $e = Copy-Eintrag $da; $feld = if ($art -eq 'glossar') { 'text' } else { 'notiz' }
         if ($h.$feld -and -not ([string]$e.$feld).Contains([string]$h.$feld)) { Set-Eigenschaft $e $feld "$($e.$feld)`r`n$($h.$feld)".Trim() }
         if ($h.ort -and -not $e.ort) { Set-Eigenschaft $e 'ort' $h.ort }
+        if ($h.foto -and -not $e.foto) { Set-Eigenschaft $e 'foto' $h.foto }
         if (-not (Test-Gleich $e $da)) { $liste[$liste.IndexOf($da)] = $e; $zumPc.Add($e) }
     }
     @{ liste = $liste; zumPc = $zumPc }
@@ -191,7 +192,13 @@ function Merge-HandyApp([string]$text, [scriptblock]$fragen) {
     # Nur einfache Zeichen, dann kann auf dem Weg durch Windows und adb nichts verloren gehen.
     $json = [regex]::Replace($json, '[^\x20-\x7E]', { param($z) '\u{0:x4}' -f [int][char]$z.Value })
     $stand = Get-Paketstand; $paket = if ($app.app -and $app.app.PSObject.Properties['karte'] -and $stand.stand -and $app.app.karte -ne $stand.stand) { $script:PaketDatei }
-    @{ kennung = $app.kennung; json = $json; karte = $paket; kartenstand = $stand.stand; abgeglichen = $neu.abgeglichen; vomHandy = $anzahl; zumHandy = (Get-Unterschiede $quests $app.quests) + (Get-Unterschiede $glossar $app.glossar) + $(if ($app.PSObject.Properties['gegessen']) { Get-EssUnterschiede $gegessen $app.gegessen } else { 0 }); vorher = $vorher; nachher = Get-DatenText
+    # Fotos gehen einzeln hinüber, jede Seite bekommt nur die, die ihr fehlen. Eine App vor 1.7 kennt noch keine.
+    $hin = @(); $her = @()
+    if ($app.app -and $app.app.PSObject.Properties['fotos']) {
+        $dort = @($app.app.fotos | Where-Object { $_ })
+        foreach ($n in Get-Fotonamen $glossar) { if (Get-FotoDatei $n) { if ($n -notin $dort) { $hin += $n } } elseif ($n -in $dort) { $her += $n } }
+    }
+    @{ kennung = $app.kennung; json = $json; fotosHin = $hin; fotosHer = $her; fotoOrdner = $script:FotoOrdner; karte = $paket; kartenstand = $stand.stand; abgeglichen = $neu.abgeglichen; vomHandy = $anzahl; zumHandy = (Get-Unterschiede $quests $app.quests) + (Get-Unterschiede $glossar $app.glossar) + $(if ($app.PSObject.Properties['gegessen']) { Get-EssUnterschiede $gegessen $app.gegessen } else { 0 }); vorher = $vorher; nachher = Get-DatenText
         basis = ConvertTo-Json @{ quests = $quests; glossar = $glossar; gegessen = $gegessen } -Depth 6 -Compress }
 }
 function Merge-Zaehler([string]$vorher) {
@@ -234,12 +241,13 @@ function Get-FrageWert($e, [string]$feld) {
         'kategorie' { Get-Anzeige $w }
         'angaben' { @($w.PSObject.Properties | Where-Object Value | ForEach-Object { "$($_.Name): $($_.Value)" }) -join ', ' }
         'zeigen' { @($w) -join ', ' }
+        'foto' { if ($w) { (L 'eigenes Foto') } }
         default { [string]$w }
     }
     if ($t) { $t = ([string]$t).Trim(); if ($t.Length -gt 220) { $t.Substring(0, 220) + ' …' } else { $t } } else { (L 'leer') }
 }
 function Get-FrageName([string]$feld) {
-    if ($feld -eq 'ort') { Get-Anzeige 'Wo' } elseif ($feld -eq 'wer') { Get-Anzeige 'Wer' } elseif ($feld -eq 'bonus') { (L 'Bonusquest') } elseif ($script:FeldNamen[$feld]) { L $script:FeldNamen[$feld] } else { (L 'Felder wählen') }
+    if ($feld -eq 'ort') { Get-Anzeige 'Wo' } elseif ($feld -eq 'wer') { Get-Anzeige 'Wer' } elseif ($feld -eq 'bonus') { (L 'Bonusquest') } elseif ($feld -eq 'foto') { (L 'Foto') } elseif ($script:FeldNamen[$feld]) { L $script:FeldNamen[$feld] } else { (L 'Felder wählen') }
 }
 function Show-HandyFragen($fragen) {
     $stile = [regex]::Match($script:BuchXaml, '(?s)<Window\.Resources>.*?(?=</Window\.Resources>)').Value + $script:WahlStil
@@ -275,6 +283,8 @@ function Complete-HandyApp($st, $a, [bool]$vonHand) {
     Save-HandyBasis $a
     $viel = [bool]($a.vomHandy + $a.zumHandy)
     Show-HandyErgebnis (L "Mit dem Handy abgeglichen. Vom Handy: {0}, zum Handy: {1}" $a.vomHandy $a.zumHandy) 'Fertig' ($viel -and (-not $vonHand -or $a.vomHandy))
+    if ($a.fotosHer.Count) { Update-NachFoto }
+    if ($st.fotos -eq 'fehlt') { Show-HandyErgebnis (L 'Abgeglichen, aber nicht alle Fotos kamen an. Bitte nochmal abgleichen.') 'Fehler' (-not $vonHand) }
     if ($st.karte -eq 'fehlt') { Show-HandyErgebnis (L 'Abgeglichen, aber die Karte kam nicht am Handy an. Bitte nochmal abgleichen.') 'Fehler' (-not $vonHand) }
     Update-Version
     if ($a.vomHandy) { $ui.Rueck.Visibility = 'Visible' }   # zuletzt, jede Meldung blendet den Knopf aus

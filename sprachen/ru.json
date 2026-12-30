@@ -744,7 +744,19 @@
     "{0} aufklappen": "Развернуть {0}",
     "alles": "всё",
     "nichts": "ничего",
-    "Abgeglichen, aber die Karte kam nicht am Handy an. Bitte nochmal abgleichen.": "Синхронизировано, но карта не дошла до телефона. Синхронизируй ещё раз."
+    "Abgeglichen, aber die Karte kam nicht am Handy an. Bitte nochmal abgleichen.": "Синхронизировано, но карта не дошла до телефона. Синхронизируй ещё раз.",
+    "Foto ändern …": "Изменить фото…",
+    "Foto hinzufügen …": "Добавить фото…",
+    "Das Foto kommt beim nächsten Abgleich.": "Фото появится при следующей синхронизации.",
+    "Foto": "Фото",
+    "Fotos werden übertragen …": "Фото передаются…",
+    "eigenes Foto": "своё фото",
+    "Abgeglichen, aber nicht alle Fotos kamen an. Bitte nochmal abgleichen.": "Синхронизировано, но дошли не все фото. Повтори синхронизацию.",
+    "Foto entfernen": "Удалить фото",
+    "Foto groß zeigen": "Открыть фото крупно",
+    "Dafür fehlt auf diesem Handy eine App.": "На этом телефоне нет подходящего приложения.",
+    "Foto aufnehmen": "Сделать фото",
+    "Foto auswählen": "Выбрать фото"
   },
   "lebensmittel": {
     "Äpfel": "Яблоки",

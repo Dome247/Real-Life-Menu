@@ -2,12 +2,16 @@ package org.questleiste.handy;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.ClipData;
 import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
+import android.provider.MediaStore;
 import android.provider.Settings;
 import android.util.Base64;
+import android.util.Log;
 import android.view.View;
 import android.webkit.JavascriptInterface;
 import android.webkit.RenderProcessGoneDetail;
@@ -16,15 +20,22 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import java.io.IOException;
 
 /** Zeigt die Oberfläche aus assets/web. Sie ist ganz in der App enthalten, Links nach draußen gibt es nicht. */
 public final class Fenster extends Activity {
     private WebView web;
     private long gefragt;
     private Kompass kompass;
+    private static final int KAMERA = 2, GALERIE = 3;
+    /** Zu welchem Eintrag das Foto gehört, und das fertige als "eintrag name". Ohne Namen ließ es sich nicht öffnen. */
+    private String fotoFuer = "";
+    private static volatile String fotoDa = "";
 
     @Override protected void onCreate(Bundle stand) {
         super.onCreate(stand);
+        if (stand != null) fotoFuer = stand.getString("fotoFuer", "");
+        new Thread(() -> Fotos.aufraeumen(getApplicationContext())).start();
         web = new WebView(this);
         web.setBackgroundColor(getColor(R.color.grund));
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
@@ -55,6 +66,21 @@ public final class Fenster extends Activity {
             startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", getPackageName(), null)));
         neu(); holen();
     }
+    // Solange die Kamera offen ist, beendet Android die App manchmal. Der Eintrag muss das überstehen.
+    @Override protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); b.putString("fotoFuer", fotoFuer); }
+    @Override protected void onActivityResult(int nr, int ergebnis, Intent antwort) {
+        super.onActivityResult(nr, ergebnis, antwort);
+        final Uri von = nr == KAMERA ? Kamera.ZIEL : nr == GALERIE && antwort != null ? antwort.getData() : null;
+        if (ergebnis != RESULT_OK || von == null) return;
+        final String fuer = fotoFuer;
+        new Thread(() -> {
+            String name = "";
+            try { name = Fotos.aufnehmen(getApplicationContext(), von); } catch (IOException | RuntimeException | OutOfMemoryError e) { Log.w("Questleiste", "Foto nicht übernommen: " + e.getClass().getSimpleName()); }
+            if (nr == KAMERA) Kamera.datei(getApplicationContext()).delete();
+            fotoDa = fuer + " " + name;
+            runOnUiThread(() -> { if (!isDestroyed()) web.evaluateJavascript("window.fotoAngekommen && fotoAngekommen()", null); });
+        }).start();
+    }
     @Override protected void onDestroy() { Speicher.beiNeuem = null; web.destroy(); super.onDestroy(); }
     @Override public void onBackPressed() {
         web.evaluateJavascript("window.zurueck ? zurueck() : false", w -> { if (!"true".equals(w)) moveTaskToBack(true); });
@@ -79,6 +105,21 @@ public final class Fenster extends Activity {
         }
         /** Eine Kachel der Karte, Base64. Leer, wenn sie nicht dabei ist. */
         @JavascriptInterface public String kachel(String name) { return Base64.encodeToString(Kartendatei.kachel(Fenster.this, name), Base64.NO_WRAP); }
+        /** Ein Foto aus dem Glossar, Base64. Leer, wenn es noch nicht da ist. */
+        @JavascriptInterface public String foto(String name) { return Base64.encodeToString(Fotos.lesen(Fenster.this, name), Base64.NO_WRAP); }
+        @JavascriptInterface public void fotoHolen(boolean kamera, String eintrag) {
+            runOnUiThread(() -> {
+                fotoFuer = eintrag;
+                Intent i = new Intent(kamera ? MediaStore.ACTION_IMAGE_CAPTURE : Intent.ACTION_GET_CONTENT);
+                if (kamera) {
+                    i.putExtra(MediaStore.EXTRA_OUTPUT, Kamera.ZIEL); i.setClipData(ClipData.newRawUri("", Kamera.ZIEL));
+                    i.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                } else i.setType("image/*").addCategory(Intent.CATEGORY_OPENABLE);
+                try { startActivityForResult(i, kamera ? KAMERA : GALERIE); }
+                catch (ActivityNotFoundException | SecurityException e) { web.evaluateJavascript("window.fotoGehtNicht && fotoGehtNicht()", null); }
+            });
+        }
+        @JavascriptInterface public String fotoAbholen() { String f = fotoDa; fotoDa = ""; return f; }
         @JavascriptInterface public String kartenStand() { return Kartendatei.stand(Fenster.this); }
         @JavascriptInterface public void kompass(boolean an, double lat, double lon) { runOnUiThread(() -> kompass.wunsch(an, lat, lon)); }
         @JavascriptInterface public void holen() { Fenster.this.holen(); }

@@ -744,7 +744,19 @@
     "{0} aufklappen": "Expand {0}",
     "alles": "all",
     "nichts": "none",
-    "Abgeglichen, aber die Karte kam nicht am Handy an. Bitte nochmal abgleichen.": "Synced, but the map did not reach the phone. Please sync again."
+    "Abgeglichen, aber die Karte kam nicht am Handy an. Bitte nochmal abgleichen.": "Synced, but the map did not reach the phone. Please sync again.",
+    "Foto ändern …": "Change photo …",
+    "Foto hinzufügen …": "Add photo …",
+    "Das Foto kommt beim nächsten Abgleich.": "The photo will arrive with the next sync.",
+    "Foto": "Photo",
+    "Fotos werden übertragen …": "Transferring photos …",
+    "eigenes Foto": "own photo",
+    "Abgeglichen, aber nicht alle Fotos kamen an. Bitte nochmal abgleichen.": "Synced, but not all photos came through. Please sync again.",
+    "Foto entfernen": "Remove photo",
+    "Foto groß zeigen": "View photo full size",
+    "Dafür fehlt auf diesem Handy eine App.": "This phone doesn't have an app for that.",
+    "Foto aufnehmen": "Take photo",
+    "Foto auswählen": "Choose photo"
   },
   "lebensmittel": {
     "Äpfel": "Apples",

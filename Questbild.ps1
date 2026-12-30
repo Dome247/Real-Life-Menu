@@ -258,6 +258,7 @@ function Update-LogoOptionen {
     }) + (L ' An ChatGPT geht nur der Titel der Quest. Ohne Logo zeigt die App ein passendes Symbol.')
 }
 function Register-BildKlicks {
+    Register-FotoKlicks
     $bu.FBild.Add_Click({ Show-Bildfenster $script:offen[$script:seite] }); $bu.KBild.Add_Click({ Show-Bildfenster $script:offen[$script:seite] })
     $bu.LogoAuto.Add_Click({
         if (-not $script:einst.logoAuto -and -not (Get-Zeichenweg)) { Show-Meldung (L 'Verbinde zuerst ChatGPT, wie es unter dem Knopf steht.'); return }

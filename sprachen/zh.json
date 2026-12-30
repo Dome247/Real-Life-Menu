@@ -744,7 +744,19 @@
     "{0} aufklappen": "展开 {0}",
     "alles": "全部",
     "nichts": "无",
-    "Abgeglichen, aber die Karte kam nicht am Handy an. Bitte nochmal abgleichen.": "已同步，但地图没有传到手机。请再同步一次。"
+    "Abgeglichen, aber die Karte kam nicht am Handy an. Bitte nochmal abgleichen.": "已同步，但地图没有传到手机。请再同步一次。",
+    "Foto ändern …": "更换照片…",
+    "Foto hinzufügen …": "添加照片…",
+    "Das Foto kommt beim nächsten Abgleich.": "照片会在下次同步时传来。",
+    "Foto": "照片",
+    "Fotos werden übertragen …": "正在传输照片…",
+    "eigenes Foto": "自己的照片",
+    "Abgeglichen, aber nicht alle Fotos kamen an. Bitte nochmal abgleichen.": "已同步，但部分照片未送达。请再同步一次。",
+    "Foto entfernen": "移除照片",
+    "Foto groß zeigen": "查看大图",
+    "Dafür fehlt auf diesem Handy eine App.": "这部手机上缺少可执行此操作的应用。",
+    "Foto aufnehmen": "拍照",
+    "Foto auswählen": "选择照片"
   },
   "lebensmittel": {
     "Äpfel": "苹果",

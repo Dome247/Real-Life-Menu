@@ -28,18 +28,27 @@ public final class Abgleich extends ContentProvider {
         try {
             final ParcelFileDescriptor[] rohr = ParcelFileDescriptor.createPipe();
             if (modus.contains("w")) {
-                final boolean karte = "/karte".equals(uri.getPath());
-                new Thread(() -> { if (karte) karteEmpfangen(rohr[0]); else empfangen(rohr[0]); }).start();
+                final String wohin = uri.getPath();
+                new Thread(() -> { if ("/karte".equals(wohin)) karteEmpfangen(rohr[0]); else if ("/fotos".equals(wohin)) fotosEmpfangen(rohr[0]); else empfangen(rohr[0]); }).start();
                 return rohr[1];
             }
+            if (uri.getPath() != null && uri.getPath().startsWith("/foto/")) { final byte[] b = Fotos.lesen(getContext(), uri.getLastPathSegment()); senden(rohr[1], b); return rohr[0]; }
             // Neues aus Kalender und Kontakten geht gleich mit, auch wenn die App zu ist. Beim Prüfen kurz danach nicht nochmal.
             if (System.currentTimeMillis() - zuletzt > 60000) { if (Quellen.holen(getContext())) melden(); zuletzt = System.currentTimeMillis(); }
             final byte[] daten = mitVersion(getContext(), Speicher.lesen(getContext())).getBytes(StandardCharsets.UTF_8);
-            new Thread(() -> {
-                try (FileOutputStream s = new ParcelFileDescriptor.AutoCloseOutputStream(rohr[1])) { s.write(daten); } catch (IOException e) { Log.w("Questleiste", "Lesen abgebrochen"); }
-            }).start();
+            senden(rohr[1], daten);
             return rohr[0];
         } catch (IOException e) { throw new FileNotFoundException(e.getMessage()); }
+    }
+
+    private static void senden(ParcelFileDescriptor rohr, byte[] b) {
+        new Thread(() -> {
+            try (FileOutputStream s = new ParcelFileDescriptor.AutoCloseOutputStream(rohr)) { s.write(b); } catch (IOException e) { Log.w("Questleiste", "Lesen abgebrochen"); }
+        }).start();
+    }
+    private void fotosEmpfangen(ParcelFileDescriptor rohr) {
+        try { Fotos.empfangen(getContext(), new ParcelFileDescriptor.AutoCloseInputStream(rohr)); melden(); }
+        catch (IOException e) { Log.w("Questleiste", "Fotos nicht übernommen: " + e.getClass().getSimpleName()); }
     }
 
     private void empfangen(ParcelFileDescriptor rohr) {
@@ -63,7 +72,7 @@ public final class Abgleich extends ContentProvider {
     private static String mitVersion(Context c, String text) throws IOException {
         try {
             PackageInfo p = c.getPackageManager().getPackageInfo(c.getPackageName(), 0);
-            return new JSONObject(text).put("app", new JSONObject().put("nr", p.versionCode).put("name", p.versionName).put("karte", Kartendatei.stand(c))).toString();
+            return new JSONObject(text).put("app", new JSONObject().put("nr", p.versionCode).put("name", p.versionName).put("karte", Kartendatei.stand(c)).put("fotos", Fotos.liste(c))).toString();
         } catch (JSONException | PackageManager.NameNotFoundException e) { throw new IOException(e); }
     }
 

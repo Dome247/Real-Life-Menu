@@ -20,6 +20,7 @@ zum Abhaken, mit Spracheingabe. Läuft mit dem in Windows enthaltenen PowerShell
   zum Beispiel „Werkzeug“ als „Womit“. Welche Felder zu sehen sind, lässt sich für jede Quest einzeln wählen.
 - Suche in Quests und Glossar. Im Glossar steht unter „Aktuell“, was bald in Quests vorkommt oder neu ist, dazu täglich wechselnde Einträge.
 - Kategorien im Glossar lassen sich verschachteln, zum Beispiel Restaurants unter Orte. Jede bekommt ein Bild, das für alle Einträge darin gilt, die kein eigenes haben.
+- Fotos im Glossar: Jeder Eintrag kann ein eigenes Foto bekommen, am PC aus einer Datei, am Handy mit der Kamera oder aus der Galerie. Der Abgleich per Kabel nimmt sie in beide Richtungen mit.
 - Glossar für Personen, Orte und Dinge. Einträge mit Adresse wie „Zuhause“ erscheinen auf der Minimap und gelten in Quests als Ort.
   Quests und Einträge verlinken aufeinander.
 - Gourmet-Event: jeden Monat regionale Lebensmittel der Saison als Bildkarten zum Probieren und Abhaken, mit Punkten, Stufen,
@@ -73,6 +74,7 @@ Ohne KI trägt die Leiste nur einfache Sätze wie „morgen 14:30 Zahnarzt“ ei
 - Der Handy-Kalender wird nur per Kabel gelesen, nur die gewählten Kalender und erst nach dem Einschalten in den Optionen. Am Handy ändert die App nichts. Was schon übernommen ist, steht in `Questleiste-Daten\handy.json`.
 - Die Handy-App hat keinen Internetzugang und fragt nie nach dem Standort. Die Karte bekommt sie per Kabel, den Kompass liest sie nur, solange die Minimap zu sehen ist. Kalender und Kontakte darf sie nur lesen, und nur wenn du es in ihren Optionen einschaltest. Ihre Daten liegen nur auf dem Handy, andere Apps kommen nicht heran. Beim Abgleich kommen übernommene Termine und Kontakte auch auf den PC. Kontakte gehen nicht an die KI, außer dem Namen, wenn ein Befehl oder eine Quest ihn nennt. Der letzte gemeinsame Stand liegt in `Questleiste-Daten\handy-app\`.
   Ohne Startort bleiben Minimap und Wetter aus und fragen nichts ab.
+- Fotos aus dem Glossar bleiben auf PC und Handy und gehen an keinen Dienst. Gespeichert wird eine kleinere Kopie ohne Aufnahmeort, dein Original bleibt unverändert.
 - Die Datei mit deinen Google-Rezensionen wird nur auf dem PC gelesen. Übernommene Rezensionen liegen im Glossar in `Questleiste-Daten`, veröffentlicht werden sie nirgends. Die KI bekommt eine davon nur, wenn ein Befehl oder eine Quest den Ort nennt.
 - Für ein gezeichnetes Bild gehen nur der Titel und dein Wunsch an ChatGPT, bei Personen aus dem Glossar nur der Wunsch, auf Knopfdruck oder automatisch, wenn das in den Optionen eingeschaltet ist.
 - Für einen neuen Saisonkalender geht nur der Name der Region an den KI-Anbieter, und nur nach Klick auf „Kalender erstellen“.
@@ -106,6 +108,7 @@ Ohne KI trägt die Leiste nur einfache Sätze wie „morgen 14:30 Zahnarzt“ ei
 | `Questbild.ps1`, `symbole\` | Symbole der Quests, Bilder im Kalender und Logos über ChatGPT |
 | `Bildauswahl.ps1` | Fenster zum Ändern von Bildern, mit neuen Vorschlägen |
 | `Karte.ps1` | Minimap, Ortssuche und Routen |
+| `Foto.ps1` | Fotos zu Glossareinträgen |
 | `Rezension.ps1` | Sterne im Glossar und Übernahme der Google-Rezensionen |
 | `Weltkarte.ps1` | Große Karte und das Kartenpaket fürs Handy |
 | `Kartenmaler.cs`, `kartenstil.txt` | Zeichnet die Karte aus den Rohdaten, Farben und Linien stehen in der Textdatei |

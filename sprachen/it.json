@@ -744,7 +744,19 @@
     "{0} aufklappen": "Espandi {0}",
     "alles": "tutto",
     "nichts": "niente",
-    "Abgeglichen, aber die Karte kam nicht am Handy an. Bitte nochmal abgleichen.": "Sincronizzato, ma la mappa non è arrivata sul telefono. Sincronizza di nuovo."
+    "Abgeglichen, aber die Karte kam nicht am Handy an. Bitte nochmal abgleichen.": "Sincronizzato, ma la mappa non è arrivata sul telefono. Sincronizza di nuovo.",
+    "Foto ändern …": "Cambia foto …",
+    "Foto hinzufügen …": "Aggiungi foto …",
+    "Das Foto kommt beim nächsten Abgleich.": "La foto arriverà alla prossima sincronizzazione.",
+    "Foto": "Foto",
+    "Fotos werden übertragen …": "Trasferimento delle foto …",
+    "eigenes Foto": "foto personale",
+    "Abgeglichen, aber nicht alle Fotos kamen an. Bitte nochmal abgleichen.": "Sincronizzazione riuscita, ma non tutte le foto sono arrivate. Sincronizza di nuovo.",
+    "Foto entfernen": "Rimuovi foto",
+    "Foto groß zeigen": "Ingrandisci foto",
+    "Dafür fehlt auf diesem Handy eine App.": "Su questo telefono manca un'app per farlo.",
+    "Foto aufnehmen": "Scatta foto",
+    "Foto auswählen": "Scegli foto"
   },
   "lebensmittel": {
     "Äpfel": "Mele",

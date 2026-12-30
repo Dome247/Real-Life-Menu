@@ -58,6 +58,7 @@ nav:not([hidden]) + main { margin-top: 14px; }
 .knopf { min-height: 46px; padding: 0 16px; border: 1px solid var(--rand); border-radius: 5px; background: var(--feld); }
 .knopf.voll { background: var(--akzent); border-color: var(--akzent); color: var(--verlauf); font-weight: 600; }
 .knopf.weg { color: var(--fehler); }
+.foto { margin-bottom: 16px; } .foto img { display: block; max-width: 100%; max-height: 38vh; margin: 0 auto 10px; border-radius: 6px; } .foto img.ganz { max-height: none; width: 100%; } .foto .wahl { justify-content: center; }
 .wahl { display: flex; gap: 8px; flex-wrap: wrap; } .wahl .knopf[aria-pressed=true] { border-color: var(--akzent); color: var(--akzent); }
 label, .feld { display: block; margin-top: 16px; } label > span, .feld > span { display: block; font-size: 14px; color: var(--leise); margin-bottom: 5px; }
 input, select, textarea { width: 100%; min-height: 46px; padding: 9px 12px; background: var(--feld); border: 1px solid var(--rand); border-radius: 5px; user-select: text; color-scheme: dark; }

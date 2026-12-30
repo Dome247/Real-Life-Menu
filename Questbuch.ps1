@@ -173,9 +173,12 @@ $script:BuchXaml = @'
                 <Button x:Name="KPlanen" Style="{StaticResource Flach}" Content="Tag wählen" Margin="0,0,8,6"/>
                 <Button x:Name="KNotizbuch" Style="{StaticResource Flach}" Content="Ins Notizbuch" Margin="0,0,8,6"/>
                 <Button x:Name="KBild" Style="{StaticResource Flach}" Content="Bild ändern …" Margin="0,0,8,6"/>
+                <Button x:Name="KFoto" Style="{StaticResource Flach}" Margin="0,0,8,6"/>
+                <Button x:Name="KFotoWeg" Style="{StaticResource Flach}" Content="Foto entfernen" Margin="0,0,8,6"/>
               </WrapPanel>
             </DockPanel>
             <TextBlock x:Name="FStand" DockPanel.Dock="Bottom" Foreground="{DynamicResource Leise}" FontSize="12.5" Margin="0,6,0,0"/>
+            <Button x:Name="FFoto" DockPanel.Dock="Right" Style="{StaticResource Flach}" Padding="0" Margin="14,0,0,0" VerticalAlignment="Top" AutomationProperties.Name="Foto groß zeigen"/>
             <TextBox x:Name="FText" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Padding="12" AutomationProperties.Name="Notizen"/>
           </DockPanel>
         </Grid>
@@ -591,7 +594,7 @@ function Update-Liste {
     if ($wort -and -not $alle.Count) { [void]$bu.Eintraege.Children.Add((New-Text (L "Nichts gefunden zu »{0}«." $wort) 'Leise')) }
     $bu.FeldLeer.Text = if ($istChronik) { $(if ($chronik.Count) { (L 'Hier steht alles, was du erledigt hast, nach Tagen sortiert.') } elseif ($script:chronikSuche) { (L 'Dazu gibt es nichts in der Chronik.') } else { (L 'Noch leer. Sobald du eine Quest abhakst, steht sie hier.') }) } elseif ($quests) { (L 'Wähle links eine Quest. Ins Notizbuch kommen Quests ohne Tag, die gerade ruhen.') } else { (L 'Im Glossar hältst du fest, was du über Personen, Orte und Dinge wissen willst. Schreib links einen Namen und drück Enter, oder sag zum Beispiel: »Schreib ins Glossar unter Lisa, dass sie keine Erdnüsse verträgt.« Mit einer Adresse wird ein Eintrag zum besonderen Ort, zum Beispiel Zuhause.') }
     if (-not $eintrag) { return }
-    Update-QuestBildfeld $eintrag (-not $quests)
+    Update-QuestBildfeld $eintrag (-not $quests); Update-Foto $eintrag (-not $quests)
     $bu.FQuest.Visibility = if ($quests) { 'Visible' } else { 'Collapsed' }
     $bu.FGlossar.Visibility = if ($quests) { 'Collapsed' } else { 'Visible' }
     $offeneQuest = $quests -and -not $eintrag.erledigtAm -and -not $eintrag.beendet

@@ -744,7 +744,19 @@
     "{0} aufklappen": "Desplegar {0}",
     "alles": "todo",
     "nichts": "nada",
-    "Abgeglichen, aber die Karte kam nicht am Handy an. Bitte nochmal abgleichen.": "Sincronizado, pero el mapa no llegó al móvil. Sincroniza otra vez."
+    "Abgeglichen, aber die Karte kam nicht am Handy an. Bitte nochmal abgleichen.": "Sincronizado, pero el mapa no llegó al móvil. Sincroniza otra vez.",
+    "Foto ändern …": "Cambiar foto…",
+    "Foto hinzufügen …": "Añadir foto…",
+    "Das Foto kommt beim nächsten Abgleich.": "La foto llegará en la próxima sincronización.",
+    "Foto": "Foto",
+    "Fotos werden übertragen …": "Transfiriendo fotos…",
+    "eigenes Foto": "foto propia",
+    "Abgeglichen, aber nicht alle Fotos kamen an. Bitte nochmal abgleichen.": "Sincronizado, pero no han llegado todas las fotos. Vuelve a sincronizar.",
+    "Foto entfernen": "Quitar foto",
+    "Foto groß zeigen": "Ver foto en grande",
+    "Dafür fehlt auf diesem Handy eine App.": "A este móvil le falta una app para eso.",
+    "Foto aufnehmen": "Hacer foto",
+    "Foto auswählen": "Elegir foto"
   },
   "lebensmittel": {
     "Äpfel": "Manzanas",

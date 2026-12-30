@@ -744,7 +744,19 @@
     "{0} aufklappen": "Déplier {0}",
     "alles": "tout",
     "nichts": "rien",
-    "Abgeglichen, aber die Karte kam nicht am Handy an. Bitte nochmal abgleichen.": "Synchronisé, mais la carte n’est pas arrivée sur le téléphone. Synchronise encore une fois."
+    "Abgeglichen, aber die Karte kam nicht am Handy an. Bitte nochmal abgleichen.": "Synchronisé, mais la carte n’est pas arrivée sur le téléphone. Synchronise encore une fois.",
+    "Foto ändern …": "Changer la photo …",
+    "Foto hinzufügen …": "Ajouter une photo …",
+    "Das Foto kommt beim nächsten Abgleich.": "La photo arrivera à la prochaine synchronisation.",
+    "Foto": "Photo",
+    "Fotos werden übertragen …": "Transfert des photos …",
+    "eigenes Foto": "photo perso",
+    "Abgeglichen, aber nicht alle Fotos kamen an. Bitte nochmal abgleichen.": "Synchronisé, mais certaines photos ne sont pas arrivées. Relance la synchronisation.",
+    "Foto entfernen": "Supprimer la photo",
+    "Foto groß zeigen": "Agrandir la photo",
+    "Dafür fehlt auf diesem Handy eine App.": "Il manque une appli sur ce téléphone pour faire ça.",
+    "Foto aufnehmen": "Prendre une photo",
+    "Foto auswählen": "Choisir une photo"
   },
   "lebensmittel": {
     "Äpfel": "Pommes",

@@ -16,6 +16,7 @@ Set-Sprache $gewaehlt
 . (Join-Path $PSScriptRoot 'Kategorien.ps1')
 . (Join-Path $PSScriptRoot 'Gourmet.ps1')
 . (Join-Path $PSScriptRoot 'Gourmetspiel.ps1')
+. (Join-Path $PSScriptRoot 'Foto.ps1')
 . (Join-Path $PSScriptRoot 'Ki.ps1')
 . (Join-Path $PSScriptRoot 'Questbild.ps1')
 . (Join-Path $PSScriptRoot 'Bildauswahl.ps1')
@@ -505,7 +506,7 @@ $uhrwerk.Add_Tick({
     if ((Get-Date).Minute -ne $script:minute -or [IO.File]::GetLastWriteTimeUtc($script:QuestDatei) -ne $script:stempel) { Update-Leiste }
 })
 $uhrwerk.Start()
-if (-not $Bild) { Register-Handy; if ($script:einst.handy) { $fenster.Add_ContentRendered({ Start-Handy }) } }
+if (-not $Bild) { try { Clear-Fotos } catch { }; Register-Handy; if ($script:einst.handy) { $fenster.Add_ContentRendered({ Start-Handy }) } }
 if ($Optionen) { $fenster.Add_ContentRendered({ Show-Buch 'Optionen' }) }
 [void]$fenster.ShowDialog()
 $uhrwerk.Stop()

@@ -744,7 +744,19 @@
     "{0} aufklappen": "Rozwiń: {0}",
     "alles": "wszystko",
     "nichts": "nic",
-    "Abgeglichen, aber die Karte kam nicht am Handy an. Bitte nochmal abgleichen.": "Zsynchronizowano, ale mapa nie dotarła na telefon. Zsynchronizuj jeszcze raz."
+    "Abgeglichen, aber die Karte kam nicht am Handy an. Bitte nochmal abgleichen.": "Zsynchronizowano, ale mapa nie dotarła na telefon. Zsynchronizuj jeszcze raz.",
+    "Foto ändern …": "Zmień zdjęcie…",
+    "Foto hinzufügen …": "Dodaj zdjęcie…",
+    "Das Foto kommt beim nächsten Abgleich.": "Zdjęcie pojawi się przy następnej synchronizacji.",
+    "Foto": "Zdjęcie",
+    "Fotos werden übertragen …": "Przesyłanie zdjęć…",
+    "eigenes Foto": "własne zdjęcie",
+    "Abgeglichen, aber nicht alle Fotos kamen an. Bitte nochmal abgleichen.": "Zsynchronizowano, ale nie wszystkie zdjęcia dotarły. Zsynchronizuj jeszcze raz.",
+    "Foto entfernen": "Usuń zdjęcie",
+    "Foto groß zeigen": "Powiększ zdjęcie",
+    "Dafür fehlt auf diesem Handy eine App.": "Na tym telefonie brakuje potrzebnej aplikacji.",
+    "Foto aufnehmen": "Zrób zdjęcie",
+    "Foto auswählen": "Wybierz zdjęcie"
   },
   "lebensmittel": {
     "Äpfel": "Jabłka",

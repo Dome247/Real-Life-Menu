@@ -1,7 +1,7 @@
 // Oberfläche der Handy-App. Texte laufen wie am PC über L, der deutsche Text ist der Schlüssel.
 'use strict';
 const $ = id => document.getElementById(id);
-const speicher = window.Handy || { laden: () => window.TESTDATEN, speichern: t => { const d = JSON.parse(t); d.version++; window.TESTDATEN = JSON.stringify(d); return true; }, leiste: () => {}, darf: () => '', erlauben: () => {}, holen: () => {}, version: () => '', kachel: n => (window.TESTKACHELN || {})[n] || '', kartenStand: () => window.TESTKACHELN ? 'test' : '', kompass: () => {} };
+const speicher = window.Handy || { laden: () => window.TESTDATEN, speichern: t => { const d = JSON.parse(t); d.version++; window.TESTDATEN = JSON.stringify(d); return true; }, leiste: () => {}, darf: () => '', erlauben: () => {}, holen: () => {}, version: () => '', kachel: n => (window.TESTKACHELN || {})[n] || '', kartenStand: () => window.TESTKACHELN ? 'test' : '', kompass: () => {}, foto: n => (window.TESTFOTOS || {})[n] || '', fotoHolen: () => {}, fotoAbholen: () => '' };
 let daten, sprache = 'de', seite = 'Leiste', tag = Logik.heute(), monat, auswahl, suche = '', questSuche = '', chronikSuche = '', zugeklappt = {}, heute = Logik.heute(), hinweisUhr;
 
 function L(text, ...werte) {
@@ -41,7 +41,17 @@ function aendern(tun) {
   zeigeHinweis(L('Nicht gespeichert. Bitte nochmal versuchen.')); return false;
 }
 // Wer auf »Heute« stand, rückt nach Mitternacht mit.
-window.neuerStand = () => { const h = Logik.heute(); if (tag === heute) tag = h; heute = h; daten = laden(); gestalten(); if (kartenAlt !== speicher.kartenStand()) { kartenAlt = speicher.kartenStand(); Karte.vergiss(); } if (!tippt()) zeichnen(); };
+// Fertiges Foto aus der Kamera oder Galerie. Hat Android die App dazwischen beendet, ist die offene Seite weg, dann kommt es direkt zum Eintrag.
+let fotoZiel = null;
+window.fotoAngekommen = () => {
+  const t = speicher.fotoAbholen(); if (!t) return;
+  const [id, name] = t.split(' ');
+  if (!name) zeigeHinweis(L('Diese Datei lässt sich nicht als Bild öffnen.'));
+  else if (fotoZiel && fotoZiel.id === id) fotoZiel.setze(name);
+  else if (daten.glossar.some(g => g.id === id)) { aendern(d => { d.glossar.find(g => g.id === id).foto = name; }); zeichnen(); zeigeHinweis(L('Gespeichert')); }
+};
+window.fotoGehtNicht = () => zeigeHinweis(L('Dafür fehlt auf diesem Handy eine App.'));
+window.neuerStand = () => { const h = Logik.heute(); if (tag === heute) tag = h; heute = h; daten = laden(); gestalten(); if (kartenAlt !== speicher.kartenStand()) { kartenAlt = speicher.kartenStand(); Karte.vergiss(); } if (!tippt()) zeichnen(); fotoAngekommen(); if (fotoZiel) fotoZiel.zeige(); };
 let kartenAlt = '';
 const tippt = () => { const e = document.activeElement; return e && $('seite').contains(e) && e.matches('input') && e.value; };
 
@@ -473,12 +483,12 @@ setInterval(() => { if (seite === 'Leiste' && $('blatt').hidden && !tippt()) neu
 
 // --- Bearbeiten ---
 function blattAuf(titel, inhalt, speichern, loeschen, symbol) {
-  const b = $('blatt');
+  const b = $('blatt'); fotoZiel = null;
   b.replaceChildren(el('div', { klasse: 'inhalt' }, el('div', { klasse: 'blattkopf' }, symbol, el('h1', { text: titel })), inhalt),
     el('div', { klasse: 'fuss' }, loeschen && el('button', { klasse: 'knopf weg', text: L('Löschen'), onclick: loeschen }), el('button', { klasse: 'knopf', text: L('Abbrechen'), onclick: blattZu }), el('button', { klasse: 'knopf voll', text: L('Speichern'), onclick: speichern })));
   b.hidden = false; b.firstChild.scrollTop = 0;
 }
-function blattZu() { $('blatt').hidden = true; $('blatt').replaceChildren(); zeichnen(); }
+function blattZu() { fotoZiel = null; $('blatt').hidden = true; $('blatt').replaceChildren(); zeichnen(); }
 window.zurueck = () => { if (!$('blatt').hidden) { blattZu(); return true; } if (seite !== 'Leiste') { gehe('Leiste'); return true; } if (tag !== heute) { tag = heute; zeichnen(); return true; } return false; };
 const beschriftet = (text, feld) => el('label', {}, el('span', { text }), feld);
 function wahl(moeglich, start, beiWahl) {
@@ -568,7 +578,7 @@ function glossarBlatt(g) {
       if (!x) { x = { id: g ? g.id : neueId(), titel: name, kategorie: k, text: '', ort: '' }; d.glossar.push(x); }
       // Quests, die den alten Namen nennen, ziehen mit.
       if (x.titel !== name) for (const q of d.quests) { if (q.ort === x.titel) q.ort = name; if (q.wer) q.wer = q.wer.split(/(\s*[,;&]\s*)/).map(t => t === x.titel ? name : t).join(''); }
-      x.titel = name; x.kategorie = k; x.ort = ort.value.trim(); if (n !== sterne(x)) x.sterne = n;
+      x.titel = name; x.kategorie = k; x.ort = ort.value.trim(); if (n !== sterne(x)) x.sterne = n; if (foto !== (alt.foto || '')) x.foto = foto;
       if (text.value.trim() !== (alt.text || '').replace(/\r/g, '').trim()) x.text = text.value.trim().replace(/\n/g, '\r\n');
     });
     if (ok) blattZu();
@@ -576,12 +586,20 @@ function glossarBlatt(g) {
   let n = sterne(alt); const reihe = el('div', { klasse: 'sterne', role: 'group', 'aria-label': L('Bewertung') });
   const zeigeSterne = () => reihe.replaceChildren(...[1, 2, 3, 4, 5].map(i => el('button', { type: 'button', klasse: i <= n ? 'an' : null, 'aria-label': L('{0} von 5 Sternen', i), 'aria-pressed': String(i === n), text: i <= n ? '★' : '☆', onclick: () => { n = i === n ? 0 : i; zeigeSterne(); } })));
   zeigeSterne();
+  let foto = alt.foto || ''; const fotoId = g ? g.id : 'neu', fotoFeld = el('div', { klasse: 'foto' });
+  const zeigeFoto = () => {
+    const b = foto && speicher.foto(foto), knopf = (t, tun) => el('button', { type: 'button', klasse: 'knopf', text: t, onclick: tun });
+    fotoFeld.replaceChildren(...(b ? [el('img', { src: 'data:image/jpeg;base64,' + b, alt: L('Foto'), onclick: e => e.target.classList.toggle('ganz') })] : foto ? [el('p', { klasse: 'leise', text: L('Das Foto kommt beim nächsten Abgleich.') })] : []),
+      el('div', { klasse: 'wahl' }, knopf(L('Foto aufnehmen'), () => speicher.fotoHolen(true, fotoId)), knopf(L('Foto auswählen'), () => speicher.fotoHolen(false, fotoId)), foto && knopf(L('Foto entfernen'), () => { foto = ''; zeigeFoto(); })));
+  };
+  zeigeFoto();
   const loeschen = g && (() => {
     let weg, stelle;
     if (!aendern(d => { stelle = d.glossar.findIndex(y => y.id === g.id); if (stelle >= 0) weg = d.glossar.splice(stelle, 1)[0]; })) return;
     blattZu(); if (weg) zeigeHinweis(L('Gelöscht'), L('Rückgängig'), () => { aendern(d => { d.glossar.splice(stelle, 0, weg); }); zeichnen(); });
   });
-  blattAuf(g ? g.titel : L('Neuer Glossareintrag'), el('div', {}, beschriftet(L('Name'), titel), beschriftet(L('Kategorie'), kategorie), neueFeld, beschriftet(L('Adresse'), ort), el('div', { klasse: 'feld' }, el('span', { text: L('Bewertung') }), reihe), beschriftet(L('Notizen'), text)), speichern, loeschen);
+  blattAuf(g ? g.titel : L('Neuer Glossareintrag'), el('div', {}, fotoFeld, beschriftet(L('Name'), titel), beschriftet(L('Kategorie'), kategorie), neueFeld, beschriftet(L('Adresse'), ort), el('div', { klasse: 'feld' }, el('span', { text: L('Bewertung') }), reihe), beschriftet(L('Notizen'), text)), speichern, loeschen);
+  fotoZiel = { id: fotoId, setze: name => { foto = name; zeigeFoto(); }, zeige: zeigeFoto };
   if (!g) titel.focus();
 }
 if (window.Handy || window.TESTDATEN) neuerStand();
