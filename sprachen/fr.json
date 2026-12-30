@@ -759,7 +759,8 @@
     "Foto auswählen": "Choisir une photo",
     "Das Handy ist nie online. Dein PC zeichnet drei Vorschläge mit ChatGPT, sobald du es ansteckst. Hinaus gehen nur der Titel und dein Wunsch, bei Personen nur der Wunsch.": "Le téléphone n’est jamais en ligne. Ton PC dessine trois propositions avec ChatGPT dès que tu le branches. Seuls le titre et ton souhait sont envoyés, et pour les personnes, uniquement le souhait.",
     "Dein PC zeichnet gerade, das dauert ein paar Minuten. Danach kommen die Vorschläge beim Abgleich hierher.": "Ton PC est en train de dessiner, ça prend quelques minutes. Les propositions arriveront ensuite ici lors de la synchronisation.",
-    "Vorgemerkt. Steck das Handy an deinen PC, dann zeichnet er die Vorschläge.": "C’est noté. Branche le téléphone à ton PC et il dessinera les propositions."
+    "Vorgemerkt. Steck das Handy an deinen PC, dann zeichnet er die Vorschläge.": "C’est noté. Branche le téléphone à ton PC et il dessinera les propositions.",
+    "Dein Handy steckt, antwortet aber nicht. Schalte dort in den Entwickleroptionen »USB-Debugging« aus und wieder ein.": "Ton téléphone est branché, mais ne répond pas. Dans ses Options pour les développeurs, désactive puis réactive « Débogage USB »."
   },
   "lebensmittel": {
     "Äpfel": "Pommes",

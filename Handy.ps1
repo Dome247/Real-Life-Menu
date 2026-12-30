@@ -207,6 +207,10 @@ try {
         $liste = Adb 'devices' 8000
         if ($liste -match '(?m)^(\S+)\tdevice\s*$') { $nummer = $Matches[1]; break }
         if ($liste -match '(?m)^\S+\tunauthorized') { $st.status = 'erlauben'; if ($uhr.Elapsed.TotalSeconds -gt 60) { $st.ergebnis = 'verweigert'; return } }
+        elseif ($liste -match '(?m)^\S+\toffline') {
+            if (-not $geweckt -and $uhr.Elapsed.TotalSeconds -gt 3) { $geweckt = $true; [void](Adb 'reconnect offline' 5000) }
+            if ($uhr.Elapsed.TotalSeconds -gt 15) { $st.ergebnis = 'offline'; return }
+        }
         elseif ($uhr.Elapsed.TotalSeconds -gt $geduld) { $st.ergebnis = 'keins'; return }
         Start-Sleep -Milliseconds 700
     }
@@ -297,7 +301,6 @@ try {
     }
     $st.ergebnis = if ($st.termine -match '(?m)^Error while accessing|SecurityException') { 'gesperrt' } else { 'fertig' }
 } catch { $st.fehler = $_.Exception.Message; $st.ergebnis = 'fehler' }
-finally { try { Dienst 'kill-server' } catch { } }
 '@
 
 function Start-Handy([switch]$vonHand) { Start-HandyLauf 'lesen' ([bool]$vonHand) $null }
@@ -350,11 +353,13 @@ $handyuhr.Add_Tick({
     if ($l.modus -eq 'horchen') {
         $d = $script:handyDanach; $script:handyDanach = $null
         if ($d) { Start-HandyLauf $d.modus $d.vonHand $d.daten } elseif ($st.ergebnis -eq 'neu') { Start-Handy }
-        return
+        if (-not $script:handyLauf) { Stop-HandyDienst }; return
     }
     try { Complete-Handy $st $l } catch { Show-HandyErgebnis (L "Handy nicht abgeglichen: {0}" $_.Exception.Message) 'Fehler' (-not $l.vonHand) }
     if ($script:handyNochmal -and -not $script:handyLauf) { $script:handyNochmal = $false; Start-Handy }   # inzwischen fertige Bilder
     if (-not $script:handyLauf -and $st.ergebnis -in 'fertig', 'abgelehnt') { Start-HandyHorchen $l }
+    # Der Dienst bleibt an, solange es weitergeht. Ständiges Beenden und Starten lässt manche Handys auf »offline« hängen.
+    if (-not $script:handyLauf) { Stop-HandyDienst }
 })
 # Nur ein Programm auf einmal bekommt die Verbindung. Andere benutzen adb am üblichen Anschluss 5037.
 function Test-HandyBelegt { [bool]@([Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners() | Where-Object Port -eq 5037).Count }
@@ -362,6 +367,7 @@ function Complete-Handy($st, $lauf) {
     $vonHand = $lauf.vonHand
     switch ($st.ergebnis) {
         'keins' { if ($vonHand -and (Test-HandyBelegt)) { Set-HandyStatus (L 'Ein anderes Programm benutzt das Handy gerade, zum Beispiel ASUS GlideX oder Android Studio. Beende es und versuch es nochmal.') 'Fehler' } elseif ($vonHand) { Set-HandyStatus (L 'Kein Handy gefunden. Ist es entsperrt, per Kabel verbunden und das USB-Debugging an?') 'Fehler' }; return }
+        'offline' { Show-HandyErgebnis (L 'Dein Handy steckt, antwortet aber nicht. Schalte dort in den Entwickleroptionen »USB-Debugging« aus und wieder ein.') 'Fehler' (-not $vonHand); return }
         'verweigert' { Show-HandyErgebnis (L 'Das Handy hat den Zugriff nicht erlaubt.') 'Fehler' (-not $vonHand); return }
         'gesperrt' { Show-HandyErgebnis (L 'Dieses Handy gibt seinen Kalender nicht frei.') 'Fehler' (-not $vonHand); return }
         { $_ -in 'fertig', 'abgelehnt' } { }
@@ -514,12 +520,14 @@ function Complete-HandyInstallation($st, [bool]$vonHand) {
         else { (L "App nicht installiert: {0}" $(if ($st.meldung -match 'INSTALL_\w+') { $Matches[0] } else { @($st.meldung -split '\r?\n' | Where-Object { $_.Trim() })[-1] })) }) $(if ($st.abgelegt) { 'Akzent' } else { 'Fehler' }) (-not $vonHand)
 }
 
+function Stop-HandyDienst {
+    try { $psi = New-Object Diagnostics.ProcessStartInfo (Get-AdbPfad), '-P 5038 kill-server'; $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true; [void][Diagnostics.Process]::Start($psi).WaitForExit(3000) } catch { }
+}
 # Beim Schließen: laufendes Lesen abbrechen, den Dienst von Google nicht zurücklassen
 function Stop-Handy {
     $handyuhr.Stop(); $ladeuhr.Stop(); if ($script:handyLaden) { $script:handyLaden.netz.CancelAsync() }
     if (-not $script:handyLauf) { return }
-    $script:handyLauf = $null
-    try { $psi = New-Object Diagnostics.ProcessStartInfo (Get-AdbPfad), '-P 5038 kill-server'; $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true; [void][Diagnostics.Process]::Start($psi).WaitForExit(3000) } catch { }
+    $script:handyLauf = $null; Stop-HandyDienst
 }
 
 # --- Optionen ---

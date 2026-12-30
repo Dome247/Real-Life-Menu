@@ -759,7 +759,8 @@
     "Foto auswählen": "Choose photo",
     "Das Handy ist nie online. Dein PC zeichnet drei Vorschläge mit ChatGPT, sobald du es ansteckst. Hinaus gehen nur der Titel und dein Wunsch, bei Personen nur der Wunsch.": "Your phone is never online. Your PC draws three suggestions with ChatGPT as soon as you plug it in. Only the title and your request are sent, and for people only your request.",
     "Dein PC zeichnet gerade, das dauert ein paar Minuten. Danach kommen die Vorschläge beim Abgleich hierher.": "Your PC is drawing right now, this takes a few minutes. The suggestions will then show up here the next time you sync.",
-    "Vorgemerkt. Steck das Handy an deinen PC, dann zeichnet er die Vorschläge.": "Noted. Connect your phone to your PC and it will draw the suggestions."
+    "Vorgemerkt. Steck das Handy an deinen PC, dann zeichnet er die Vorschläge.": "Noted. Connect your phone to your PC and it will draw the suggestions.",
+    "Dein Handy steckt, antwortet aber nicht. Schalte dort in den Entwickleroptionen »USB-Debugging« aus und wieder ein.": "Your phone is plugged in but not responding. In its Developer options, turn “USB debugging” off and on again."
   },
   "lebensmittel": {
     "Äpfel": "Apples",

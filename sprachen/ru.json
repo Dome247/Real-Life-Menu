@@ -759,7 +759,8 @@
     "Foto auswählen": "Выбрать фото",
     "Das Handy ist nie online. Dein PC zeichnet drei Vorschläge mit ChatGPT, sobald du es ansteckst. Hinaus gehen nur der Titel und dein Wunsch, bei Personen nur der Wunsch.": "Телефон никогда не выходит в интернет. Как только ты подключишь его к компьютеру, тот нарисует три варианта с помощью ChatGPT. Отправляются только название и твоё пожелание, а для персонажей – только пожелание.",
     "Dein PC zeichnet gerade, das dauert ein paar Minuten. Danach kommen die Vorschläge beim Abgleich hierher.": "Компьютер сейчас рисует, это займёт несколько минут. Потом варианты появятся здесь при синхронизации.",
-    "Vorgemerkt. Steck das Handy an deinen PC, dann zeichnet er die Vorschläge.": "Запланировано. Подключи телефон к компьютеру, и он нарисует варианты."
+    "Vorgemerkt. Steck das Handy an deinen PC, dann zeichnet er die Vorschläge.": "Запланировано. Подключи телефон к компьютеру, и он нарисует варианты.",
+    "Dein Handy steckt, antwortet aber nicht. Schalte dort in den Entwickleroptionen »USB-Debugging« aus und wieder ein.": "Телефон подключён, но не отвечает. Выключи и снова включи на нём «Отладку по USB» в параметрах разработчика."
   },
   "lebensmittel": {
     "Äpfel": "Яблоки",
