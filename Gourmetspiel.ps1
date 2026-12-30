@@ -34,7 +34,8 @@ function Find-Bild([string]$name) {
 }
 # Name des Bilds, das gezeigt wird: selbst gewählt, sonst nach Name, sonst nach Gruppe
 function Get-Bilddatei([string]$bild) { foreach ($o in $script:EigeneBilder, $script:BilderOrdner) { $d = Join-Path $o "$bild.jpg"; if (Test-Path -LiteralPath $d) { return $d } } }
-function Get-Bildname([string]$bild, [string]$name, [string]$gruppe) {
+# PowerShell unterscheidet keine Großbuchstaben: Get-BildName in Questbild.ps1 ist eine andere Funktion.
+function Get-EssBildname([string]$bild, [string]$name, [string]$gruppe) {
     foreach ($b in { $bild }, { Find-Bild $name }, { ConvertTo-Bildname $gruppe }) { $n = & $b; if ($n -match '^[a-z0-9-]+$' -and (Get-Bilddatei $n)) { return $n } }
     'weiteres'
 }

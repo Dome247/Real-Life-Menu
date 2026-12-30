@@ -279,6 +279,12 @@ function Test-Bezug($q, [string]$titel) {
     foreach ($n in (Get-AngabenNamen $q)) { if ((Get-Werte $n $q.angaben.$n) -contains $titel) { return $true } }
     $false
 }
+# Wie Test-Bezug, dazu Quests, die den Eintrag nur im Titel nennen, zum Beispiel "Geburtstag von Lisa"
+function Test-Nennung($q, [string]$titel) {
+    if (Test-Bezug $q $titel) { return $true }
+    $cjk = Test-Schriftzeichen $titel; if ($titel.Length -le 2 -and -not $cjk) { return $false }   # Chinesisch kennt keine Wortgrenzen
+    $q.titel -match $(if ($cjk) { [regex]::Escape($titel) } else { "(?i)(?<!\w)$([regex]::Escape($titel))(?!\w)" })
+}
 # Wird ein Eintrag umbenannt, ziehen die Quests mit.
 function Rename-Bezug($ql, $eintrag, [string]$alt) {
     if ($eintrag.titel -ceq $alt) { return }
@@ -408,9 +414,7 @@ function Get-GlossarRang($gl, $ql, [datetime]$heute) {
         if ($tag -and ($tag - $heute).Days -le 14) { [pscustomobject]@{ quest = $q; tag = $tag; tage = ($tag - $heute).Days } }
     }) | Sort-Object tage, { $_.quest.zeit }
     foreach ($g in $gl) {
-        # Chinesisch kennt keine Wortgrenzen
-        $name = if (Test-Schriftzeichen $g.titel) { [regex]::Escape($g.titel) } else { "(?i)(?<!\w)$([regex]::Escape($g.titel))(?!\w)" }
-        $e = $bald | Where-Object { (Test-Bezug $_.quest $g.titel) -or (($g.titel.Length -gt 2 -or (Test-Schriftzeichen $g.titel)) -and $_.quest.titel -match $name) } | Select-Object -First 1
+        $e = $bald | Where-Object { Test-Nennung $_.quest $g.titel } | Select-Object -First 1
         if ($e) {
             $wann = switch ($e.tage) { 0 { (L 'Heute') } 1 { (L 'Morgen') } default { $e.tag.ToString((L 'ddd, d. MMM'), $script:Kultur) } }
             $rang[$g.id] = [pscustomobject]@{ rang = $e.tage; grund = "$wann · $($e.quest.titel)" }

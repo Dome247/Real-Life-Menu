@@ -63,6 +63,10 @@ Wetterregeln stehen in `Wetter.ps1`: Schwellen für heute in `Get-TagesHinweise`
 
 Fotos im Glossar: Der Eintrag hält nur den Namen in `foto`, die Dateien liegen in `Questleiste-Daten\fotos` und am Handy in der App. `Foto.ps1` und `Fotos.java` machen dasselbe (höchstens 1600 Pixel, ohne Aufnahmeort, Unbenutztes nach 30 Tagen weg), Änderungen immer in beiden. Eine Datei ändert sich nie, ein anderes Foto bekommt einen neuen Namen. Fotos gehen nie an eine KI. Die Kamera am Handy läuft über die Kamera-App (`Kamera.java`), ohne eigene Erlaubnis.
 
+Verknüpfungen zwischen Quests und Glossar: `Test-Bezug` und `Test-Nennung` (auch nur im Titel genannt) in `questlib.ps1`, `bezug` und `nennt` in `logik.js`, ebenso `Get-GlossarRang`/`glossarRang` und `Get-GlossarBild`/`glossarBild`, Änderungen immer in beiden. Am Handy gewählte Bilder stehen in `bildwahl` (Kennung -> Symbol, Fotoname oder leer für zurückgesetzt), `Merge-Bildwahl` übernimmt sie beim Abgleich in `bilder.json`. Gezeichnet wird nur am PC.
+
+PowerShell unterscheidet bei Funktionsnamen keine Großbuchstaben. Zwei Dateien dürfen deshalb nie denselben Namen in anderer Schreibweise haben, die zuletzt geladene gewinnt.
+
 Handy-Kalender: `Handy.ps1` liest per adb, am Handy wird nie etwas geändert. Filter laufen auf dem PC, nie in der Shell des Handys. adb wird beim Nutzer geladen und nur mit Unterschrift von Google benutzt; es gehört nicht ins Repo.
 
 Handy-App: `handy\web\logik.js` rechnet Termine und Wiederholungen genauso wie `questlib.ps1` und das Gourmet-Event wie `Gourmet.ps1` und `Gourmetspiel.ps1`, Änderungen immer in beiden Dateien machen. Texte laufen auch dort über `L('…')` und stehen in denselben Sprachdateien. Die App enthält auch das ganze PC-Programm, damit sich ältere PCs vom Handy aktualisieren. Deshalb vor jeder neuen Version, auch wenn sich nur am PC etwas ändert, `versionCode` und `versionName` im `AndroidManifest.xml` erhöhen und als Letztes `handy\bauen.ps1` ausführen. Die App darf nur Kalender und Kontakte lesen (`READ_CALENDAR`, `READ_CONTACTS`), nie schreiben, und bekommt kein Internet und keinen Standort. Der Kompass (`Kompass.java`) braucht keine Erlaubnis.

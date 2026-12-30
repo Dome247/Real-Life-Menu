@@ -58,6 +58,11 @@ nav:not([hidden]) + main { margin-top: 14px; }
 .knopf { min-height: 46px; padding: 0 16px; border: 1px solid var(--rand); border-radius: 5px; background: var(--feld); }
 .knopf.voll { background: var(--akzent); border-color: var(--akzent); color: var(--verlauf); font-weight: 600; }
 .knopf.weg { color: var(--fehler); }
+.buchzeile img.glossar { border-radius: 50%; object-fit: cover; }
+.taten { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; } .taten:empty { display: none; } .taten .knopf { min-height: 42px; padding: 0 13px; }
+.bezug { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; } .bezug button { display: flex; align-items: center; gap: 9px; min-height: 46px; padding: 4px 14px 4px 5px; border: 1px solid var(--rand); border-radius: 23px; text-align: left; } .bezug img { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; }
+.bildknopf { flex: none; padding: 0; } .bildknopf img { display: block; object-fit: cover; } .gross.rund { border-radius: 50%; }
+.bildwahl { display: grid; grid-template-columns: repeat(auto-fill, minmax(68px, 1fr)); gap: 9px; margin-top: 18px; } .bildwahl button { padding: 0; border: 3px solid transparent; border-radius: 9px; } .bildwahl button[aria-pressed=true] { border-color: var(--akzent); } .bildwahl img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; }
 .foto { margin-bottom: 16px; } .foto img { display: block; max-width: 100%; max-height: 38vh; margin: 0 auto 10px; border-radius: 6px; } .foto img.ganz { max-height: none; width: 100%; } .foto .wahl { justify-content: center; }
 .wahl { display: flex; gap: 8px; flex-wrap: wrap; } .wahl .knopf[aria-pressed=true] { border-color: var(--akzent); color: var(--akzent); }
 label, .feld { display: block; margin-top: 16px; } label > span, .feld > span { display: block; font-size: 14px; color: var(--leise); margin-bottom: 5px; }

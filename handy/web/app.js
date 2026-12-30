@@ -48,6 +48,7 @@ window.fotoAngekommen = () => {
   const [id, name] = t.split(' ');
   if (!name) zeigeHinweis(L('Diese Datei lässt sich nicht als Bild öffnen.'));
   else if (fotoZiel && fotoZiel.id === id) fotoZiel.setze(name);
+  else if (id.startsWith('bild:')) { setzeBild(id.slice(5), name); zeichnen(); }
   else if (daten.glossar.some(g => g.id === id)) { aendern(d => { d.glossar.find(g => g.id === id).foto = name; }); zeichnen(); zeigeHinweis(L('Gespeichert')); }
 };
 window.fotoGehtNicht = () => zeigeHinweis(L('Dafür fehlt auf diesem Handy eine App.'));
@@ -63,7 +64,7 @@ const helligkeit = h => rgb(h).map(x => x / 255).map(c => c <= .04045 ? c / 12.9
 function gestalten() {
   const a = daten.aussehen || {}, eigene = (navigator.language || 'en').slice(0, 2);
   sprache = a.sprache && SPRACHEN.includes(a.sprache) ? a.sprache : SPRACHEN.includes(eigene) ? eigene : 'en';
-  document.documentElement.lang = sprache;
+  document.documentElement.lang = sprache; Logik.setzeUnd(UND[sprache]);
   const h = [].concat(a.hinten || '#1B2026'), oben = h[0], unten = h[1] || h[0], s = a.schrift || '#F1EBDD', mitte = mische(oben, unten, .5), dunkel = helligkeit(mitte) < .18;
   const w = { hinten: oben, verlauf: unten, schrift: s, akzent: a.akzent || '#E3B341', leise: mische(s, mitte, .25), feld: mische(mitte, s, .08), rand: mische(mitte, s, .28),
     fertig: dunkel ? '#8FBF7A' : '#3A6E27', bonus: dunkel ? '#8EC5E8' : '#1B557D', fehler: dunkel ? '#F0907F' : '#A32A18', zier: a.zier ? '"Noto Serif", Georgia, serif' : 'Roboto, sans-serif' };
@@ -72,8 +73,20 @@ function gestalten() {
   speicher.leiste(unten, !dunkel);
 }
 const symbole = {};
+// Am Handy gewählt: Symbol, Name eines Fotos oder '' für zurückgesetzt. Beim Abgleich übernimmt es der PC.
+const gewaehlt = id => (daten.bildwahl || {})[id];
+const eigenesBild = id => { const w = gewaehlt(id); return w !== undefined ? w : ((daten.aussehen || {}).bilder || {})[id] || ''; };
+// Wie Get-GlossarBild am PC
+function glossarBild(g) {
+  const k = (daten.aussehen || {}).karte || {}, eigen = eigenesBild(g.id); if (eigen) return eigen;
+  if (Logik.ortskennung(g.titel) === 'zuhause') return 'zuhause';
+  const kat = (k.gruppen || {})[g.kategorie]; if (kat && kat !== 'reise') return kat;
+  if (Logik.schluessel(Logik.frage(g.kategorie, daten.kategorien), daten.kategorien) === 'wer') return 'freunde';
+  return Logik.findeSymbol(g.titel, [SYMBOLE_SPRACHE[sprache] || {}, SYMBOLE]) || 'reise';
+}
 function bildName(q) {
-  const a = daten.aussehen || {}, eigen = (a.bilder || {})[q.id]; if (eigen && (SYMBOLE[eigen] || (a.logos || {})[eigen])) return eigen;
+  if (gewaehlt(q.id)) return gewaehlt(q.id);
+  const a = daten.aussehen || {}, eigen = eigenesBild(q.id); if (eigen && (SYMBOLE[eigen] || (a.logos || {})[eigen])) return eigen;
   if (q.symbol && SYMBOLE[q.symbol]) return q.symbol;
   const k = sprache + q.titel;
   if (!(k in symbole)) symbole[k] = Logik.findeSymbol(q.titel, [SYMBOLE_SPRACHE[sprache] || {}, SYMBOLE]);
@@ -92,7 +105,12 @@ function ladeBild(src, ersatz, klasse, platz) {
   }
   e.runde = runde; e.className = klasse || ''; return e;
 }
-const bildQuelle = n => ((daten.aussehen || {}).logos || {})[n] || `symbole/${n}.jpg`;
+const fotoSpeicher = new Map();
+function bildQuelle(n) {
+  if (!/^[a-f0-9]{32}$/.test(n)) return ((daten.aussehen || {}).logos || {})[n] || `symbole/${n}.jpg`;
+  if (!fotoSpeicher.get(n)) fotoSpeicher.set(n, speicher.foto(n));
+  return fotoSpeicher.get(n) ? 'data:image/jpeg;base64,' + fotoSpeicher.get(n) : 'symbole/aufgabe.jpg';
+}
 const bild = (q, klasse) => ladeBild(bildQuelle(bildName(q)), 'symbole/aufgabe.jpg', klasse);
 
 // --- Bausteine ---
@@ -209,7 +227,7 @@ function kartenZiele(nurHeute) {
     const fertig = !!q.erledigtAm || !!q.beendet; if (nurHeute && (fertig || !ort)) continue;
     dazu(q, 'quest', ort, { gruppe: q.bonus ? '*Bonusquests' : '*Quests', bonus: q.bonus, fertig, aktiv: !fertig && (jetzt.has(q.id) || q.id === verfolgt), verfolgt: q.id === verfolgt, bild: bildQuelle(bildName(q)), unter: [q.datum && datum(q.datum, KURZ) + (q.zeit ? ' ' + q.zeit : ''), wo || q.wer].filter(Boolean).join(' · '), suche: [q.titel, q.ort, q.wer, q.notiz].join(' ') });
   }
-  for (const g of daten.glossar) if (g.ort && (!nurHeute || g.id === verfolgt)) { const o = gleich(orte[g.id], g, 'glossar'); dazu(g, 'glossar', o, { gruppe: g.kategorie, aktiv: true, verfolgt: g.id === verfolgt, rezension: sterneText(g) && (g.text || '').trim(), bild: bildQuelle((orte[g.id] || {}).bild || 'reise'), unter: [sterneText(g), anzeige(g.kategorie), g.ort].filter(Boolean).join(' · '), suche: [g.titel, kategoriepfad(g.kategorie), g.ort, g.text].join(' ') }); }
+  for (const g of daten.glossar) if (g.ort && (!nurHeute || g.id === verfolgt)) { const o = gleich(orte[g.id], g, 'glossar'); dazu(g, 'glossar', o, { gruppe: g.kategorie, aktiv: true, verfolgt: g.id === verfolgt, rezension: sterneText(g) && (g.text || '').trim(), bild: bildQuelle(glossarBild(g)), unter: [sterneText(g), anzeige(g.kategorie), g.ort].filter(Boolean).join(' · '), suche: [g.titel, kategoriepfad(g.kategorie), g.ort, g.text].join(' ') }); }
   return aus;
 }
 // --- Eigene Bewertungen: "sterne" 1 bis 5 am Glossareintrag, wie in Rezension.ps1 am PC ---
@@ -448,21 +466,24 @@ function seiteKalender() {
 function glossarListe() {
   const treffer = daten.glossar.filter(g => passt(suche, [g.titel, kategoriepfad(g.kategorie), g.text, g.ort].join(' ')));
   if (!treffer.length) return [el('p', { klasse: 'leise', text: suche ? L('Nichts gefunden zu »{0}«.', suche) : L('Noch nichts im Glossar.') })];
-  const kl = daten.kategorien, zu = new Set();
-  return Logik.kategoriebaum(treffer, kl, anzeige).flatMap(({ name: k, tiefe, ober }) => {
+  const kl = daten.kategorien, zu = new Set(), rang = Logik.glossarRang(treffer, daten.quests, heute), wichtig = g => rang.has(g.id) ? rang.get(g.id).rang : 1000;
+  const zeile = (g, unter) => el('button', { klasse: 'eintrag buchzeile', onclick: () => glossarBlatt(g) }, ladeBild(bildQuelle(glossarBild(g)), 'symbole/reise.jpg', 'glossar'), el('span', {}, el('b', { text: g.titel }), unter && el('small', { text: unter })));
+  const grund = g => { const r = rang.get(g.id); if (!r) return L('Wieder mal ansehen'); if (!r.quest) return L('Vor Kurzem geändert'); return `${r.rang === 0 ? L('Heute') : r.rang === 1 ? L('Morgen') : datum(r.tag, KURZ)} · ${r.quest.titel}`; };
+  const aktuell = suche ? [] : Logik.aktuelle(treffer, rang, heute);
+  return (aktuell.length ? rubrik('*Aktuell', L('Aktuell'), aktuell.length, () => aktuell.map(g => zeile(g, grund(g)))) : []).concat(Logik.kategoriebaum(treffer, kl, anzeige).flatMap(({ name: k, tiefe, ober }) => {
     const baum = Logik.teilbaum(k, kl), anzahl = treffer.filter(g => baum.includes(g.kategorie)).length;
     if (!anzahl || zu.has(ober)) { zu.add(k); return []; } if (!suche && zugeklappt['g' + k]) zu.add(k);
-    const teil = treffer.filter(g => g.kategorie === k).sort((a, b) => a.titel.localeCompare(b.titel, kultur()));
+    const teil = treffer.filter(g => g.kategorie === k).sort((a, b) => wichtig(a) - wichtig(b) || a.titel.localeCompare(b.titel, kultur()));
     const aus = rubrik('g' + k, anzeige(k), anzahl, () => teil.map(g => { const unter = [sterneText(g), g.ort, (g.text || '').split('\n')[0]].filter(Boolean).join(' · ');
-      return el('button', { klasse: 'eintrag buchzeile', onclick: () => glossarBlatt(g) }, el('span', {}, el('b', { text: g.titel }), unter && el('small', { text: unter }))); }), suche);
+      return zeile(g, unter); }), suche);
     if (tiefe) for (const e of aus) e.style.marginLeft = Math.min(4, tiefe) * 16 + 'px';
     return aus;
-  });
+  }));
 }
 const seiteGlossar = () => [...suchSeite(L('Im Glossar suchen'), suche, w => { suche = w; }, glossarListe), el('button', { klasse: 'neu', text: L('Neuer Glossareintrag'), onclick: () => glossarBlatt(null) })];
 const SEITEN = { Leiste: seiteLeiste, Quests: seiteQuests, Kalender: seiteKalender, Karte: seiteKarte, Glossar: seiteGlossar, Chronik: seiteChronik, Gourmet: seiteGourmet, Optionen: seiteOptionen };
 let gezeichnet = '';
-function gehe(n) { seite = n; zeichnen(); }
+function gehe(n) { blattStapel = []; if (!$('blatt').hidden) blattZu(); seite = n; zeichnen(); }
 function zeichnen() {
   const s = $('seite'), oben = gezeichnet === seite ? s.scrollTop : 0, reiter = $('reiter');
   runde++; s.replaceChildren(...SEITEN[seite]().filter(Boolean)); s.scrollTop = oben; document.body.classList.toggle('istleiste', seite === 'Leiste'); document.body.classList.toggle('istkarte', seite === 'Karte');
@@ -482,13 +503,50 @@ $('seite').addEventListener('touchend', e => { if (!wisch) return; const x = e.c
 setInterval(() => { if (seite === 'Leiste' && $('blatt').hidden && !tippt()) neuerStand(); }, 60000);
 
 // --- Bearbeiten ---
+// Von einem Blatt geht es über Verknüpfungen zum nächsten und mit Zurück wieder hierher. Vorher wird Geändertes gesichert.
+let blattStapel = [], blattNeu = false, blattSichern = null;
+$('blatt').addEventListener('input', () => { blattNeu = true; });
+$('blatt').addEventListener('click', e => { if (e.target.closest('.wahl button, .sterne button, .vorschlag button')) blattNeu = true; });
+const nachSichern = tun => { if (!blattNeu || blattSichern()) tun(); };
+const oeffne = id => { const q = daten.quests.find(x => x.id === id), g = !q && daten.glossar.find(x => x.id === id); if (q) questBlatt(q); else if (g) glossarBlatt(g); return !!(q || g); };
+// Nach dem Sichern neu nachsehen: Umbenennen kann auch andere Einträge geändert haben.
+const springe = (von, tun) => nachSichern(() => { blattStapel.push(() => oeffne(von)); tun(); });
 function blattAuf(titel, inhalt, speichern, loeschen, symbol) {
-  const b = $('blatt'); fotoZiel = null;
+  const b = $('blatt'); fotoZiel = null; blattNeu = false; blattSichern = speichern;
   b.replaceChildren(el('div', { klasse: 'inhalt' }, el('div', { klasse: 'blattkopf' }, symbol, el('h1', { text: titel })), inhalt),
-    el('div', { klasse: 'fuss' }, loeschen && el('button', { klasse: 'knopf weg', text: L('Löschen'), onclick: loeschen }), el('button', { klasse: 'knopf', text: L('Abbrechen'), onclick: blattZu }), el('button', { klasse: 'knopf voll', text: L('Speichern'), onclick: speichern })));
+    el('div', { klasse: 'fuss' }, loeschen && el('button', { klasse: 'knopf weg', text: L('Löschen'), onclick: loeschen }), el('button', { klasse: 'knopf', text: speichern ? L('Abbrechen') : L('Schließen'), onclick: () => blattZu() }), speichern && el('button', { klasse: 'knopf voll', text: L('Speichern'), onclick: () => { if (speichern()) blattZu(); } })));
   b.hidden = false; b.firstChild.scrollTop = 0;
 }
-function blattZu() { fotoZiel = null; $('blatt').hidden = true; $('blatt').replaceChildren(); zeichnen(); }
+function setzeBild(id, name) { return aendern(d => { (d.bildwahl = d.bildwahl || {})[id] = name; }); }
+// Bild ändern wie am PC: mitgelieferte Symbole, eigene Bilder oder ein Foto. Gezeichnet wird nur am PC, das Handy ist nie online.
+function bildBlatt(e, art) {
+  const ist = art === 'quest' ? bildName(e) : glossarBild(e), setze = n => { if (setzeBild(e.id, n)) blattZu(); }, knopf = (t, tun) => el('button', { klasse: 'knopf', text: t, onclick: tun });
+  const namen = [...new Set([/^[a-f0-9]{32}$/.test(ist) ? ist : '', ...Object.keys((daten.aussehen || {}).logos || {}), ...Object.keys(SYMBOLE)].filter(Boolean))];
+  blattAuf(L('Bild ändern'), el('div', {}, el('p', { klasse: 'leise', text: e.titel }), el('div', { klasse: 'taten' }, knopf(L('Foto aufnehmen'), () => speicher.fotoHolen(true, 'bild:' + e.id)), knopf(L('Foto auswählen'), () => speicher.fotoHolen(false, 'bild:' + e.id)), eigenesBild(e.id) && knopf(L('Zurücksetzen'), () => setze(''))),
+    el('div', { klasse: 'bildwahl' }, namen.map(n => el('button', { 'aria-label': L('Symbol {0}', n), 'aria-pressed': String(n === ist), onclick: () => setze(n) }, ladeBild(bildQuelle(n), 'symbole/aufgabe.jpg', null, 'wahl'))))));
+  fotoZiel = { id: 'bild:' + e.id, setze, zeige: () => {} };
+}
+const bildKnopf = (e, art, quelle) => el('button', { klasse: 'bildknopf', 'aria-label': L('Bild ändern'), onclick: () => springe(e.id, () => bildBlatt(e, art)) }, ladeBild(quelle, 'symbole/aufgabe.jpg', 'gross' + (art === 'quest' ? '' : ' rund'), 'blatt'));
+// Verknüpfungen in beide Richtungen, wie Update-Bezug am PC
+function bezugFeld(e, istQuest) {
+  if (istQuest) {
+    const da = daten.glossar.filter(g => Logik.nennt(e, g.titel));
+    return da.length ? el('div', { klasse: 'feld' }, el('span', { text: L('Im Glossar') }), el('div', { klasse: 'bezug' }, da.map(g => el('button', { 'aria-label': L('{0} öffnen', g.titel), onclick: () => springe(e.id, () => oeffne(g.id)) }, ladeBild(bildQuelle(glossarBild(g)), 'symbole/reise.jpg', 'glossar', 'bezug' + g.id), g.titel)))) : null;
+  }
+  const zu = q => !!(q.erledigtAm || q.beendet), da = daten.quests.filter(q => Logik.nennt(q, e.titel)).sort((a, b) => zu(a) - zu(b) || (b.datum || '').localeCompare(a.datum || '')).slice(0, 8);
+  const wann = q => { if (q.erledigtAm) return L('Erledigt am {0}', datum(q.erledigtAm, { ...KURZ, year: 'numeric' })); const t = Logik.istFest(q) ? Logik.naechster(q, heute) : q.datum; return [t && datum(t, KURZ), q.zeit].filter(Boolean).join(' '); };
+  return da.length ? el('div', { klasse: 'feld' }, el('span', { text: L('Quests') }), da.map(q => el('button', { klasse: 'eintrag buchzeile' + (q.bonus ? ' bonus' : ''), 'aria-label': L('{0} öffnen', q.titel), onclick: () => springe(e.id, () => oeffne(q.id)) }, ladeBild(bildQuelle(bildName(q)), 'symbole/aufgabe.jpg', null, 'bezug' + q.id), el('span', {}, el('b', { text: q.titel }), el('small', { text: wann(q) }))))) : null;
+}
+// Dieselben Knöpfe wie unter der Quest am PC
+function questTaten(q, ausChronik) {
+  const offen = !q.erledigtAm && !q.beendet, legbar = offen && !Logik.istFest(q), knopf = (t, tun) => el('button', { klasse: 'knopf', text: t, onclick: () => nachSichern(tun) }), mach = tun => { if (aendern(d => { const x = d.quests.find(y => y.id === q.id); if (x) tun(x); })) blattZu(); };
+  const mitOrt = q.ort || Logik.namen(q.wer).some(n => daten.glossar.some(g => g.ort && Logik.ortskennung(g.titel) === Logik.ortskennung(n)));
+  return el('div', { klasse: 'taten' }, !ausChronik && !q.beendet && (q.erledigtAm || (offen && !q.wiederholung) || (legbar && q.datum <= heute)) && knopf(q.erledigtAm ? L('Wieder öffnen') : L('Erledigt'), () => mach(x => Logik.setzeFertig(x, !q.erledigtAm, heute, heute))),
+    legbar && q.datum !== heute && knopf(L('Heute angehen'), () => { if (mitOrt) setzeZiel(q.id); mach(x => { x.datum = heute; }); }),
+    offen && knopf(zielId() === q.id ? L('Nicht mehr verfolgen') : L('Auf der Minimap verfolgen'), () => { if (setzeZiel(zielId() === q.id ? '' : q.id)) blattZu(); }),
+    offen && !q.wiederholung && q.datum && knopf(L('Ins Notizbuch'), () => mach(x => { x.datum = ''; x.zeit = ''; })), knopf(L('Bild ändern …'), () => { blattStapel.push(() => oeffne(q.id)); bildBlatt(q, 'quest'); }));
+}
+function blattZu() { fotoZiel = null; while (blattStapel.length) if (blattStapel.pop()()) return; $('blatt').hidden = true; $('blatt').replaceChildren(); zeichnen(); }
 window.zurueck = () => { if (!$('blatt').hidden) { blattZu(); return true; } if (seite !== 'Leiste') { gehe('Leiste'); return true; } if (tag !== heute) { tag = heute; zeichnen(); return true; } return false; };
 const beschriftet = (text, feld) => el('label', {}, el('span', { text }), feld);
 function wahl(moeglich, start, beiWahl) {
@@ -530,7 +588,11 @@ function questBlatt(q, tag, erledigt) {
   };
   for (const f of [serie, abstand, zeit]) f.addEventListener('input', serieText);
   const bonus = wahl([['nein', L('Normale Quest')], ['ja', L('Bonusquest')]], alt.bonus ? 'ja' : 'nein');
-  const felder = Logik.questFelder(alt, Logik.felder(daten.glossar, daten.kategorien)).map(f => { const e = el('input', { value: Logik.feldwert(alt, f.schluessel) }); return { ...f, e, teil: beschriftet(anzeige(f.frage), mitVorschlag(e, f.kategorien, f.schluessel !== 'ort')) }; });
+  const alleFelder = Logik.felder(daten.glossar, daten.kategorien), alsFeld = f => { const e = el('input', { value: Logik.feldwert(alt, f.schluessel) }); return { ...f, e, teil: beschriftet(anzeige(f.frage), mitVorschlag(e, f.kategorien, f.schluessel !== 'ort')) }; };
+  // Weitere Felder aus eigenen Kategorien lassen sich dazuholen.
+  const felder = Logik.questFelder(alt, alleFelder).map(alsFeld), felderTeil = el('div'), mehr = el('div', { klasse: 'taten' }); let felderNeu = false;
+  const zeigeFelder = () => { felderTeil.replaceChildren(...felder.map(f => f.teil)); mehr.replaceChildren(...alleFelder.filter(f => !felder.some(x => x.schluessel === f.schluessel)).map(f => el('button', { klasse: 'knopf', text: '+ ' + anzeige(f.frage), onclick: () => { const n = alsFeld(f); felder.push(n); felderNeu = blattNeu = true; zeigeFelder(); n.e.focus(); } }))); };
+  zeigeFelder();
   const notiz = el('textarea', { rows: 4 }); notiz.value = (alt.notiz || '').replace(/\r/g, '');
   serieText();
   const speichern = () => {
@@ -546,10 +608,12 @@ function questBlatt(q, tag, erledigt) {
       if (!x.datum && (x.zeit || x.wiederholung)) x.datum = heute;
       x.bis = ['', 'nachErledigung'].includes(w) ? '' : bis.value;
       Logik.setzeTermin(x, art.wert === 'termin'); x.bonus = bonus.wert === 'ja';
+      if (felderNeu) x.zeigen = felder.map(f => f.schluessel);
       for (const f of felder) if (f.e.value.trim() !== Logik.feldwert(alt, f.schluessel)) Logik.setzeFeld(x, f.schluessel, f.e.value.trim());
+      Logik.feldEintraege(d.glossar, d.kategorien, x, neueId);
       if (notiz.value.trim() !== (alt.notiz || '').replace(/\r/g, '').trim()) x.notiz = notiz.value.trim().replace(/\n/g, '\r\n');
     });
-    if (ok) blattZu();
+    return ok;
   };
   const loeschen = q && (() => {
     let weg, stelle;
@@ -557,8 +621,8 @@ function questBlatt(q, tag, erledigt) {
     blattZu();
     if (weg) zeigeHinweis(L('Gelöscht'), L('Rückgängig'), () => { aendern(d => { const i = d.quests.findIndex(y => y.id === weg.id); if (i >= 0) d.quests[i] = weg; else d.quests.splice(stelle, 0, weg); }); zeichnen(); });
   });
-  blattAuf(q ? q.titel : L('Neue Quest'), el('div', {}, erledigt && el('div', { klasse: 'wahl', style: 'align-items:center;margin-top:14px' }, el('span', { klasse: 'leise', text: L('Erledigt am {0}', datum(erledigt, { ...KURZ, year: 'numeric' })) }), !q.beendet && el('button', { klasse: 'knopf', text: L('Wieder öffnen'), onclick: () => { if (aendern(d => { const x = d.quests.find(y => y.id === q.id); if (x) Logik.setzeFertig(x, false, erledigt, heute); })) blattZu(); } })), beschriftet(L('Titel'), titel), el('div', { klasse: 'paar' }, beschriftet(L('Wann'), wann), beschriftet(L('Uhrzeit'), zeit)), el('div', { klasse: 'feld' }, el('span', { text: L('Art') }), art, artInfo),
-    beschriftet(L('Wiederholung'), serie), abstandFeld, bisFeld, felder.map(f => f.teil), beschriftet(L('Notizen'), notiz), el('div', { klasse: 'feld' }, bonus)), speichern, loeschen, q && bild(q, 'gross'));
+  blattAuf(q ? q.titel : L('Neue Quest'), el('div', {}, q && questTaten(q, erledigt), q && bezugFeld(q, true), erledigt && el('div', { klasse: 'wahl', style: 'align-items:center;margin-top:14px' }, el('span', { klasse: 'leise', text: L('Erledigt am {0}', datum(erledigt, { ...KURZ, year: 'numeric' })) }), !q.beendet && el('button', { klasse: 'knopf', text: L('Wieder öffnen'), onclick: () => { if (aendern(d => { const x = d.quests.find(y => y.id === q.id); if (x) Logik.setzeFertig(x, false, erledigt, heute); })) blattZu(); } })), beschriftet(L('Titel'), titel), el('div', { klasse: 'paar' }, beschriftet(L('Wann'), wann), beschriftet(L('Uhrzeit'), zeit)), el('div', { klasse: 'feld' }, el('span', { text: L('Art') }), art, artInfo),
+    beschriftet(L('Wiederholung'), serie), abstandFeld, bisFeld, felderTeil, mehr, beschriftet(L('Notizen'), notiz), el('div', { klasse: 'feld' }, bonus)), speichern, loeschen, q && bildKnopf(q, 'quest', bildQuelle(bildName(q))));
   if (!q) titel.focus();
 }
 function glossarBlatt(g) {
@@ -577,11 +641,11 @@ function glossarBlatt(g) {
       let x = g && d.glossar.find(y => y.id === g.id);
       if (!x) { x = { id: g ? g.id : neueId(), titel: name, kategorie: k, text: '', ort: '' }; d.glossar.push(x); }
       // Quests, die den alten Namen nennen, ziehen mit.
-      if (x.titel !== name) for (const q of d.quests) { if (q.ort === x.titel) q.ort = name; if (q.wer) q.wer = q.wer.split(/(\s*[,;&]\s*)/).map(t => t === x.titel ? name : t).join(''); }
+      Logik.benenneUm(d.quests, name, x.titel);
       x.titel = name; x.kategorie = k; x.ort = ort.value.trim(); if (n !== sterne(x)) x.sterne = n; if (foto !== (alt.foto || '')) x.foto = foto;
       if (text.value.trim() !== (alt.text || '').replace(/\r/g, '').trim()) x.text = text.value.trim().replace(/\n/g, '\r\n');
     });
-    if (ok) blattZu();
+    return ok;
   };
   let n = sterne(alt); const reihe = el('div', { klasse: 'sterne', role: 'group', 'aria-label': L('Bewertung') });
   const zeigeSterne = () => reihe.replaceChildren(...[1, 2, 3, 4, 5].map(i => el('button', { type: 'button', klasse: i <= n ? 'an' : null, 'aria-label': L('{0} von 5 Sternen', i), 'aria-pressed': String(i === n), text: i <= n ? '★' : '☆', onclick: () => { n = i === n ? 0 : i; zeigeSterne(); } })));
@@ -593,13 +657,15 @@ function glossarBlatt(g) {
       el('div', { klasse: 'wahl' }, knopf(L('Foto aufnehmen'), () => speicher.fotoHolen(true, fotoId)), knopf(L('Foto auswählen'), () => speicher.fotoHolen(false, fotoId)), foto && knopf(L('Foto entfernen'), () => { foto = ''; zeigeFoto(); })));
   };
   zeigeFoto();
+  const ziel = g && zielId() === g.id, taten = g && el('div', { klasse: 'taten' }, g.ort && kartenDaten().heim && el('button', { klasse: 'knopf', text: ziel ? L('Route beenden') : L('Route hierhin'), onclick: () => nachSichern(() => { if (!setzeZiel(ziel ? '' : g.id)) return; if (ziel) blattZu(); else zeigeKarte(g.id); }) }),
+    el('button', { klasse: 'knopf', text: L('Bild ändern …'), onclick: () => springe(g.id, () => bildBlatt(g, 'glossar')) }));
   const loeschen = g && (() => {
     let weg, stelle;
     if (!aendern(d => { stelle = d.glossar.findIndex(y => y.id === g.id); if (stelle >= 0) weg = d.glossar.splice(stelle, 1)[0]; })) return;
     blattZu(); if (weg) zeigeHinweis(L('Gelöscht'), L('Rückgängig'), () => { aendern(d => { d.glossar.splice(stelle, 0, weg); }); zeichnen(); });
   });
-  blattAuf(g ? g.titel : L('Neuer Glossareintrag'), el('div', {}, fotoFeld, beschriftet(L('Name'), titel), beschriftet(L('Kategorie'), kategorie), neueFeld, beschriftet(L('Adresse'), ort), el('div', { klasse: 'feld' }, el('span', { text: L('Bewertung') }), reihe), beschriftet(L('Notizen'), text)), speichern, loeschen);
-  fotoZiel = { id: fotoId, setze: name => { foto = name; zeigeFoto(); }, zeige: zeigeFoto };
+  blattAuf(g ? g.titel : L('Neuer Glossareintrag'), el('div', {}, g && taten, fotoFeld, g && bezugFeld(g, false), beschriftet(L('Name'), titel), beschriftet(L('Kategorie'), kategorie), neueFeld, beschriftet(L('Adresse'), ort), el('div', { klasse: 'feld' }, el('span', { text: L('Bewertung') }), reihe), beschriftet(L('Notizen'), text)), speichern, loeschen, g && bildKnopf(g, 'glossar', bildQuelle(glossarBild(g))));
+  fotoZiel = { id: fotoId, setze: name => { foto = name; blattNeu = true; zeigeFoto(); }, zeige: zeigeFoto };
   if (!g) titel.focus();
 }
 if (window.Handy || window.TESTDATEN) neuerStand();

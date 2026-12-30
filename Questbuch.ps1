@@ -726,9 +726,9 @@ function Invoke-FeldTaste($box, $e) {
 function Update-Bezug($eintrag, [bool]$istQuest) {
     $bu.FBezug.Children.Clear()
     $links = @(if ($istQuest) {
-        foreach ($g in @(Get-Glossar)) { if (Test-Bezug $eintrag $g.titel) { [pscustomobject]@{ id = $g.id; text = $g.titel } } }
+        foreach ($g in @(Get-Glossar)) { if (Test-Nennung $eintrag $g.titel) { [pscustomobject]@{ id = $g.id; text = $g.titel } } }
     } else {
-        $treffer = @(Get-Quests | Where-Object { Test-Bezug $_ $eintrag.titel })
+        $treffer = @(Get-Quests | Where-Object { Test-Nennung $_ $eintrag.titel })
         # Offenes zuerst, dann das zuletzt Erledigte
         foreach ($q in ($treffer | Sort-Object @{ e = { [bool]($_.erledigtAm -or $_.beendet) } }, @{ e = { $_.datum }; Descending = $true } | Select-Object -First 8)) {
             [pscustomobject]@{ id = $q.id; text = $q.titel + $(if ($q.erledigtAm) { (L ' (erledigt)') } elseif ($q.datum) { ', ' + (ConvertFrom-Tag $q.datum).ToString((L 'd. MMM'), $script:Kultur) }) }

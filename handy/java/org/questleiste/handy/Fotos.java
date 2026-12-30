@@ -14,6 +14,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.Set;
 import java.util.UUID;
 import java.util.zip.ZipEntry;
@@ -77,9 +78,11 @@ final class Fotos {
     /** Fotos, die seit 30 Tagen kein Eintrag mehr nennt, kommen weg, wie Clear-Fotos am PC. */
     static void aufraeumen(Context c) {
         try {
-            JSONArray g = new JSONObject(Speicher.lesen(c)).getJSONArray("glossar"); Set<String> da = new HashSet<>();
+            JSONObject d = new JSONObject(Speicher.lesen(c)); JSONArray g = d.getJSONArray("glossar"); Set<String> da = new HashSet<>();
             if (g.length() == 0) return;
             for (int i = 0; i < g.length(); i++) da.add(g.getJSONObject(i).optString("foto") + ".jpg");
+            JSONObject w = d.optJSONObject("bildwahl");   // als Bild gewählt, aber noch nicht abgeglichen
+            if (w != null) for (Iterator<String> i = w.keys(); i.hasNext(); ) da.add(w.optString(i.next()) + ".jpg");
             File[] alle = ordner(c).listFiles(); long jetzt = System.currentTimeMillis();
             if (alle != null) for (File f : alle) if (da.contains(f.getName())) f.setLastModified(jetzt); else if (jetzt - f.lastModified() > 30L * 86400000) f.delete();
         } catch (Exception e) { /* dann beim nächsten Start */ }

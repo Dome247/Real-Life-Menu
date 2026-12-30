@@ -178,6 +178,57 @@ const Logik = (() => {
     return da;
   }
 
+  // --- Verknüpfungen, wie Test-Bezug, Test-Nennung, Rename-Bezug, Get-GlossarRang und Get-Aktuelle ---
+  let und = 'und'; const setzeUnd = w => { und = w || 'und'; };
+  const ohneDoppelte = l => l.map(x => x.trim()).filter((x, i, a) => x && a.findIndex(y => gleich(x, y)) === i);
+  const namen = wer => ohneDoppelte((wer || '').split(new RegExp('\\s*[,;&、，；]\\s*|\\s+' + und + '\\s+', 'iu')));
+  const werte = (s, t) => s === 'wer' ? namen(t) : ohneDoppelte(s === 'ort' ? [t || ''] : (t || '').split(/[,;]/));
+  const ZUHAUSE = ['hause', 'zuhause', 'daheim', 'mir', 'home', 'athome', 'maison', 'àlamaison', 'chezmoi', 'casa', 'encasa', 'acasa', 'dom', 'wdomu', 'дом', 'дома', '家', '在家', '家里'];
+  function ortskennung(t) {
+    t = t.trim().toLowerCase().replace(/^(?:nach|zu|zum|zur|bei|beim|im|in|am|an)\s+/, '').replace(/^(?:meinem|mein|meiner|meine|der|dem|den)\s+/, '').replace(/[^\p{L}\p{N}\p{Mn}\p{Pc}]/gu, '');
+    return ZUHAUSE.includes(t) ? 'zuhause' : t;
+  }
+  const angabenNamen = q => Object.keys(q.angaben || {}).filter(n => q.angaben[n]);
+  const bezug = (q, titel) => !!q.ort && ortskennung(q.ort) === ortskennung(titel) || namen(q.wer).some(n => gleich(n, titel)) || angabenNamen(q).some(n => werte(n, q.angaben[n]).some(w => gleich(w, titel)));
+  const muster = new Map();
+  function nennt(q, titel) {
+    if (bezug(q, titel)) return true;
+    const cjk = /[\u4E00-\u9FFF]/.test(titel); if (titel.length <= 2 && !cjk) return false;
+    if (!muster.has(titel)) { const t = titel.replace(/[.*+?^${}()|[\]\\\/]/g, '\\$&'); muster.set(titel, new RegExp(cjk ? t : `(?<![\\p{L}\\p{N}_])${t}(?![\\p{L}\\p{N}_])`, 'iu')); }
+    return muster.get(titel).test(q.titel);
+  }
+  function benenneUm(quests, neu, alt) {
+    if (neu === alt) return;
+    for (const q of quests) {
+      if (!bezug(q, alt)) continue;
+      if (q.ort && ortskennung(q.ort) === ortskennung(alt)) q.ort = neu;
+      for (const s of ['wer', ...angabenNamen(q)]) { const w = werte(s, feldwert(q, s)); if (w.some(x => gleich(x, alt))) setzeFeld(q, s, w.map(x => gleich(x, alt) ? neu : x).join(', ')); }
+    }
+  }
+  // Neue Namen kommen von selbst ins Glossar, wie Add-FeldEintraege
+  function feldEintraege(gl, kl, q, neueId) {
+    for (const f of felder(gl, kl)) if (f.schluessel !== 'ort') for (const n of werte(f.schluessel, feldwert(q, f.schluessel))) if (!gl.some(g => gleich(g.titel, n))) gl.push({ id: neueId(), titel: n, kategorie: f.kategorien[0], text: '', ort: '' });
+  }
+  // Zuerst Einträge, die in den nächsten 14 Tagen in einer Quest vorkommen, dann kürzlich Geändertes
+  function glossarRang(gl, quests, h) {
+    const bald = quests.filter(q => !q.beendet && !q.erledigtAm && q.datum).map(q => ({ quest: q, tag: istFest(q) ? naechster(q, tageVon(q).includes(h) ? plus(h, 1) : h) : q.datum >= h ? q.datum : !q.wiederholung && istTermin(q) ? null : h }))
+      .filter(e => e.tag && abstandTage(h, e.tag) <= 14).sort((a, b) => a.tag < b.tag ? -1 : a.tag > b.tag ? 1 : (a.quest.zeit || '') < (b.quest.zeit || '') ? -1 : (a.quest.zeit || '') > (b.quest.zeit || '') ? 1 : 0);
+    const rang = new Map();
+    for (const g of gl) {
+      const e = bald.find(x => nennt(x.quest, g.titel));
+      if (e) rang.set(g.id, { rang: abstandTage(h, e.tag), tag: e.tag, quest: e.quest });
+      else if (g.stand && g.quelle !== 'google') { const alter = Math.max(0, abstandTage(g.stand, h)); if (alter <= 14) rang.set(g.id, { rang: 20 + alter }); }
+    }
+    return rang;
+  }
+  // Bis zu 6 wichtige Einträge und 2 andere, die jeden Tag wechseln
+  function aktuelle(gl, rang, h) {
+    if (gl.length < 8) return [];
+    const nachTitel = (a, b) => a.titel.localeCompare(b.titel), aus = gl.filter(g => rang.has(g.id)).sort((a, b) => rang.get(a.id).rang - rang.get(b.id).rang || nachTitel(a, b)).slice(0, 6);
+    const rest = gl.filter(g => !rang.has(g.id)).sort(nachTitel), start = 2 * abstandTage('2020-01-01', h);
+    return rest.length ? aus.concat([...new Set([start % rest.length, (start + 1) % rest.length])].map(i => rest[i])) : aus;
+  }
+
   // --- Symbole ---
   const suchform = t => ' ' + t.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/ł/g, 'l').normalize('NFD').replace(/\p{Mn}/gu, '').replace(/[^\p{L}\p{Nd}]+/gu, ' ').trim() + ' ';
   const schriftzeichen = t => /[\u4E00-\u9FFF]/.test(t);
@@ -195,5 +246,5 @@ const Logik = (() => {
   }
   return { heute, plus, plusMonate, wochentag, monatsTage, abstandTage, istTermin, istTerminAuto, setzeTermin, istFest, serieAmTag, naechster, tagesQuests, setzeFertig, setzeWiederholung, tageVon, gruppe, chronik, GRUPPEN,
     ESSGRUPPEN, saison, monatGegessen, essPunkte, eintragspunkte, punktestand, stufe, medaillenziel, medaille, setzeGegessen,
-    kategorien, ober, teilbaum, kategoriebaum, felder, feldwert, setzeFeld, questFelder, suchform, findeSymbol, BEREICHE };
+    kategorien, ober, teilbaum, kategoriebaum, felder, feldwert, setzeFeld, questFelder, setzeUnd, namen, ortskennung, bezug, nennt, benenneUm, feldEintraege, glossarRang, aktuelle, schluessel, frage, suchform, findeSymbol, BEREICHE };
 })();

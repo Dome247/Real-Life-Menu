@@ -19,15 +19,15 @@ function J($x) {
     else { $js.Serialize([string]$x) }
 }
 . (Join-Path $PSScriptRoot 'texte.ps1')
-$gebraucht = Get-HandyTexte; $sprachen = @('de'); $texte = @{}; $stichworte = @{}; $essen = @{}
+$gebraucht = Get-HandyTexte; $sprachen = @('de'); $und = @{ de = 'und' }; $texte = @{}; $stichworte = @{}; $essen = @{}
 foreach ($f in Get-ChildItem "$app\sprachen" -Filter *.json) {
     $d = $js.DeserializeObject([IO.File]::ReadAllText($f.FullName, $u)); $sprachen += $f.BaseName
     $t = New-Object 'System.Collections.Generic.Dictionary[string,object]'; foreach ($k in $gebraucht) { if ($d['texte'].ContainsKey($k)) { $t[$k] = [string]$d['texte'][$k] } }
-    $texte[$f.BaseName] = $t; $essen[$f.BaseName] = $d['lebensmittel']
+    $texte[$f.BaseName] = $t; $und[$f.BaseName] = [string]$d['und']; $essen[$f.BaseName] = $d['lebensmittel']
     $s = @{}; foreach ($k in $d['symbole'].Keys) { $s[$k] = @($d['symbole'][$k] | ForEach-Object { $(if ($_[0] -eq '=') { '=' }) + $_.TrimStart('=') }) }; $stichworte[$f.BaseName] = $s
 }
 $symbole = [IO.File]::ReadAllText("$app\symbole\stichworte.json", $u)
-[IO.File]::WriteAllText("$web\texte.js", "const SPRACHEN = $(J $sprachen);`nconst TEXTE = $(J $texte);`nconst LEBENSMITTEL = $(J $essen);`nconst SYMBOLE = $symbole;`nconst KARTENSTIL = $($js.Serialize([IO.File]::ReadAllText("$app\kartenstil.txt", $u)));`nconst SYMBOLE_SPRACHE = $(J $stichworte);`nfor (const s of Object.values(SYMBOLE_SPRACHE)) for (const n in s) s[n] = s[n].map(w => (w[0] === '=' ? '=' : '') + Logik.suchform(w).trim());`n", $u)
+[IO.File]::WriteAllText("$web\texte.js", "const SPRACHEN = $(J $sprachen);`nconst UND = $(J $und);`nconst TEXTE = $(J $texte);`nconst LEBENSMITTEL = $(J $essen);`nconst SYMBOLE = $symbole;`nconst KARTENSTIL = $($js.Serialize([IO.File]::ReadAllText("$app\kartenstil.txt", $u)));`nconst SYMBOLE_SPRACHE = $(J $stichworte);`nfor (const s of Object.values(SYMBOLE_SPRACHE)) for (const n in s) s[n] = s[n].map(w => (w[0] === '=' ? '=' : '') + Logik.suchform(w).trim());`n", $u)
 # Texte für das Übernehmen aus Kalender und Kontakten
 $q = @{ de = @{ person = 'Person:'; ort = 'Ort:'; bis = 'Bis {0}'; geburtstag = 'Geburtstag von {0}' } }
 foreach ($s in $texte.Keys) { $q[$s] = @{ person = $texte[$s]['Person:']; ort = $texte[$s]['Ort:']; bis = $texte[$s]['Bis {0}']; geburtstag = $texte[$s]['Geburtstag von {0}'] } }
