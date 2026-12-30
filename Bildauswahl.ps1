@@ -139,7 +139,7 @@ function Merge-Zeichenauftraege($neu) {
         if ($null -eq $p.Value) { $a.Remove($p.Name); continue }
         $w = ([string]$p.Value).Trim(); if ($w.Length -gt 120) { $w = $w.Substring(0, 120) }
         $geht = [bool](Get-Zeichenweg)
-        $a[$p.Name] = @{ wunsch = $w; stand = $(if ($geht) { 'offen' } else { 'fehler' }); text = $(if (-not $geht) { (L 'Dafür braucht es ChatGPT: entweder das Programm Codex von OpenAI mit deinem ChatGPT-Konto oder einen Schlüssel von OpenAI in den Optionen.') }); zeit = $zeit }
+        $a[$p.Name] = @{ wunsch = $w; stand = $(if ($geht) { 'offen' } else { 'fehler' }); text = [string]$(if (-not $geht) { (L 'Dafür braucht es ChatGPT: entweder das Programm Codex von OpenAI mit deinem ChatGPT-Konto oder einen Schlüssel von OpenAI in den Optionen.') }); zeit = $zeit }
     } }
     $da = @(@(Get-Quests) + @(Get-Glossar) | ForEach-Object id); foreach ($id in @($a.Keys)) { if ($id -notin $da) { $a.Remove($id) } }
     foreach ($id in @($a.Keys | Where-Object { $a[$_].stand -ne 'offen' } | Sort-Object { $a[$_].zeit } -Descending | Select-Object -Skip 10)) { $a.Remove($id) }
@@ -158,7 +158,10 @@ function Start-Zeichenauftraege($neu) {
 function Complete-Zeichenauftrag([string]$id, [string]$fehler) {
     $a = Get-Zeichenauftraege; $offen = @($a.Keys | Where-Object { $a[$_].stand -eq 'offen' -and ($fehler -or $_ -eq $id) }); if (-not $offen.Count) { return }
     foreach ($i in $offen) { $a[$i].stand = if ($fehler) { 'fehler' } else { 'fertig' }; $a[$i].text = $fehler; $a[$i].zeit = (Get-Date).ToString('s') }
-    Save-Zeichenauftraege $a
+    Save-Zeichenauftraege $a; Send-Zeichenstand
+}
+# Auch jedes einzelne Bild geht gleich ans Handy, falls es angesteckt ist.
+function Send-Zeichenstand {
     if ($script:handyLauf -and $script:handyLauf.modus -ne 'horchen') { $script:handyNochmal = $true } elseif ($script:handyApp) { Start-Handy }
 }
 function Show-Bildfenster([string]$id) {

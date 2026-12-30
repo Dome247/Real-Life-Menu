@@ -244,7 +244,7 @@ $zeichenuhr.Add_Tick({
         # Wer das Fenster geschlossen hat, erfährt es in der Leiste.
         if ($script:bw.id -ne $z.id -and -not @($script:zeichenSchlange | Where-Object { $_.vorschlag -and $_.id -eq $z.id }).Count) { Show-Meldung (L 'Neue Bildvorschläge für »{0}« sind fertig. Du findest sie unter »Bild ändern«.' $z.titel) 'Fertig' }
     } elseif (-not $z.still) { Show-Meldung (L "Das Logo für »{0}« ist fertig." $($z.titel)) 'Fertig' }
-    if ($fehler) { Complete-Zeichenauftrag $z.id $fehler } elseif ($z.vorschlag -and -not @($script:zeichenSchlange | Where-Object { $_.vorschlag -and $_.id -eq $z.id }).Count) { Complete-Zeichenauftrag $z.id '' }
+    if ($fehler) { Complete-Zeichenauftrag $z.id $fehler } elseif ($z.vorschlag -and -not @($script:zeichenSchlange | Where-Object { $_.vorschlag -and $_.id -eq $z.id }).Count) { Complete-Zeichenauftrag $z.id '' } elseif ($z.vorschlag -and (Get-Zeichenauftraege)[[string]$z.id].stand -eq 'offen') { Send-Zeichenstand }
     if ($script:bw) { $script:bw.fehler = if ($fehler -and $script:bw.id -eq $z.id) { $fehler } else { '' }; Update-Bildfenster }
     Update-Buch
 })
