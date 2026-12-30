@@ -227,7 +227,7 @@ $zeichenuhr.Add_Tick({
     if (-not $script:zeichnung) {
         if (-not $script:zeichenSchlange.Count) { $zeichenuhr.Stop(); return }
         $z = $script:zeichenSchlange.Dequeue()
-        try { $z.lauf = Start-Zeichnung $z.thema $z.wunsch $(if ($z.vorschlag) { $z.variante } else { -1 }); $z.ende = (Get-Date).AddMinutes(5); $script:zeichnung = $z } catch { $script:zeichenSchlange.Clear(); Show-Meldung (L "Kein Logo gezeichnet: {0}" $(Get-ErsteZeile $_.Exception.Message)) }
+        try { $z.lauf = Start-Zeichnung $z.thema $z.wunsch $(if ($z.vorschlag) { $z.variante } else { -1 }); $z.ende = (Get-Date).AddMinutes(5); $script:zeichnung = $z } catch { $f = Get-ErsteZeile $_.Exception.Message; $script:zeichenSchlange.Clear(); Show-Meldung (L "Kein Logo gezeichnet: {0}" $f); Complete-Zeichenauftrag $z.id $f }
         $script:buchStand = ''; Update-Buch; Update-Bildfenster; return
     }
     $z = $script:zeichnung; $fertig = Test-KiFertig $z.lauf
@@ -244,6 +244,7 @@ $zeichenuhr.Add_Tick({
         # Wer das Fenster geschlossen hat, erfährt es in der Leiste.
         if ($script:bw.id -ne $z.id -and -not @($script:zeichenSchlange | Where-Object { $_.vorschlag -and $_.id -eq $z.id }).Count) { Show-Meldung (L 'Neue Bildvorschläge für »{0}« sind fertig. Du findest sie unter »Bild ändern«.' $z.titel) 'Fertig' }
     } elseif (-not $z.still) { Show-Meldung (L "Das Logo für »{0}« ist fertig." $($z.titel)) 'Fertig' }
+    if ($fehler) { Complete-Zeichenauftrag $z.id $fehler } elseif ($z.vorschlag -and -not @($script:zeichenSchlange | Where-Object { $_.vorschlag -and $_.id -eq $z.id }).Count) { Complete-Zeichenauftrag $z.id '' }
     if ($script:bw) { $script:bw.fehler = if ($fehler -and $script:bw.id -eq $z.id) { $fehler } else { '' }; Update-Bildfenster }
     Update-Buch
 })

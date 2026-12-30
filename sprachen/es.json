@@ -756,7 +756,10 @@
     "Foto groß zeigen": "Ver foto en grande",
     "Dafür fehlt auf diesem Handy eine App.": "A este móvil le falta una app para eso.",
     "Foto aufnehmen": "Hacer foto",
-    "Foto auswählen": "Elegir foto"
+    "Foto auswählen": "Elegir foto",
+    "Das Handy ist nie online. Dein PC zeichnet drei Vorschläge mit ChatGPT, sobald du es ansteckst. Hinaus gehen nur der Titel und dein Wunsch, bei Personen nur der Wunsch.": "El móvil nunca se conecta a internet. Tu PC dibuja tres propuestas con ChatGPT en cuanto lo conectas. Solo se envían el título y tu petición; en el caso de personas, solo la petición.",
+    "Dein PC zeichnet gerade, das dauert ein paar Minuten. Danach kommen die Vorschläge beim Abgleich hierher.": "Tu PC está dibujando, tardará unos minutos. Después, las propuestas llegarán aquí al sincronizar.",
+    "Vorgemerkt. Steck das Handy an deinen PC, dann zeichnet er die Vorschläge.": "Anotado. Conecta el móvil a tu PC y dibujará las propuestas."
   },
   "lebensmittel": {
     "Äpfel": "Manzanas",

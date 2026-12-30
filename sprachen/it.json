@@ -756,7 +756,10 @@
     "Foto groß zeigen": "Ingrandisci foto",
     "Dafür fehlt auf diesem Handy eine App.": "Su questo telefono manca un'app per farlo.",
     "Foto aufnehmen": "Scatta foto",
-    "Foto auswählen": "Scegli foto"
+    "Foto auswählen": "Scegli foto",
+    "Das Handy ist nie online. Dein PC zeichnet drei Vorschläge mit ChatGPT, sobald du es ansteckst. Hinaus gehen nur der Titel und dein Wunsch, bei Personen nur der Wunsch.": "Il telefono non è mai online. Il tuo PC disegna tre proposte con ChatGPT appena lo colleghi. Vengono inviati solo il titolo e la tua richiesta; per le persone, solo la richiesta.",
+    "Dein PC zeichnet gerade, das dauert ein paar Minuten. Danach kommen die Vorschläge beim Abgleich hierher.": "Il tuo PC sta disegnando, ci vorrà qualche minuto. Poi le proposte arriveranno qui con la sincronizzazione.",
+    "Vorgemerkt. Steck das Handy an deinen PC, dann zeichnet er die Vorschläge.": "Preso nota. Collega il telefono al tuo PC e disegnerà le proposte."
   },
   "lebensmittel": {
     "Äpfel": "Mele",

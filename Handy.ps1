@@ -320,6 +320,7 @@ $handyuhr.Add_Tick({
     $handyuhr.Stop(); $script:handyLauf = $null
     try { [void]$l.ps.EndInvoke($l.lauf) } catch { }; $l.ps.Dispose()
     try { Complete-Handy $st $l } catch { Show-HandyErgebnis (L "Handy nicht abgeglichen: {0}" $_.Exception.Message) 'Fehler' (-not $l.vonHand) }
+    if ($script:handyNochmal -and -not $script:handyLauf) { $script:handyNochmal = $false; Start-Handy }   # inzwischen fertige Bilder
 })
 # Nur ein Programm auf einmal bekommt die Verbindung. Andere benutzen adb am üblichen Anschluss 5037.
 function Test-HandyBelegt { [bool]@([Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners() | Where-Object Port -eq 5037).Count }

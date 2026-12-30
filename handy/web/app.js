@@ -52,7 +52,8 @@ window.fotoAngekommen = () => {
   else if (daten.glossar.some(g => g.id === id)) { aendern(d => { d.glossar.find(g => g.id === id).foto = name; }); zeichnen(); zeigeHinweis(L('Gespeichert')); }
 };
 window.fotoGehtNicht = () => zeigeHinweis(L('Dafür fehlt auf diesem Handy eine App.'));
-window.neuerStand = () => { const h = Logik.heute(); if (tag === heute) tag = h; heute = h; daten = laden(); gestalten(); if (kartenAlt !== speicher.kartenStand()) { kartenAlt = speicher.kartenStand(); Karte.vergiss(); } if (!tippt()) zeichnen(); fotoAngekommen(); if (fotoZiel) fotoZiel.zeige(); };
+const fertigGezeichnet = () => { const z = (daten.aussehen || {}).zeichnet || {}; return Object.keys(z).filter(id => z[id].stand === 'fertig'); };
+window.neuerStand = () => { const vorher = daten && fertigGezeichnet(); const h = Logik.heute(); if (tag === heute) tag = h; heute = h; daten = laden(); gestalten(); if (kartenAlt !== speicher.kartenStand()) { kartenAlt = speicher.kartenStand(); Karte.vergiss(); } if (!tippt()) zeichnen(); fotoAngekommen(); if (fotoZiel) fotoZiel.zeige(); for (const id of fertigGezeichnet()) { const e = daten.quests.concat(daten.glossar).find(x => x.id === id); if (e && vorher && !vorher.includes(id)) zeigeHinweis(L('Neue Bildvorschläge für »{0}« sind fertig. Du findest sie unter »Bild ändern«.', e.titel)); } };
 let kartenAlt = '';
 const tippt = () => { const e = document.activeElement; return e && $('seite').contains(e) && e.matches('input') && e.value; };
 
@@ -518,13 +519,25 @@ function blattAuf(titel, inhalt, speichern, loeschen, symbol) {
   b.hidden = false; b.firstChild.scrollTop = 0;
 }
 function setzeBild(id, name) { return aendern(d => { (d.bildwahl = d.bildwahl || {})[id] = name; }); }
-// Bild ändern wie am PC: mitgelieferte Symbole, eigene Bilder oder ein Foto. Gezeichnet wird nur am PC, das Handy ist nie online.
+// Bild ändern wie am PC: Vorschläge von ChatGPT, mitgelieferte Symbole, eigene Bilder oder ein Foto.
+// Das Handy ist nie online: Der Wunsch wartet in »zeichnen«, der PC zeichnet nach dem Abgleich und schickt die Vorschläge in aussehen.zeichnet zurück.
 function bildBlatt(e, art) {
   const ist = art === 'quest' ? bildName(e) : glossarBild(e), setze = n => { if (setzeBild(e.id, n)) blattZu(); }, knopf = (t, tun) => el('button', { klasse: 'knopf', text: t, onclick: tun });
-  const namen = [...new Set([/^[a-f0-9]{32}$/.test(ist) ? ist : '', ...Object.keys((daten.aussehen || {}).logos || {}), ...Object.keys(SYMBOLE)].filter(Boolean))];
+  const alleVorschlaege = Object.values((daten.aussehen || {}).zeichnet || {}).flatMap(z => [].concat(z.bilder || []));
+  const wunsch = el('input', { maxlength: 120, 'aria-label': L('Wunsch, freiwillig') }), feld = el('div', { klasse: 'feld' });
+  const kachel = (n, name) => el('button', { 'aria-label': name, 'aria-pressed': String(n === ist), onclick: () => setze(n) }, ladeBild(bildQuelle(n), 'symbole/aufgabe.jpg', null, 'vorschlag'));
+  const zeigeVorschlaege = () => {
+    const z = ((daten.aussehen || {}).zeichnet || {})[e.id] || {}, w = (daten.zeichnen || {})[e.id], wartet = typeof w === 'string', malt = !wartet && w !== null && z.stand === 'offen', bilder = [].concat(z.bilder || []);
+    const merke = x => { if (aendern(d => { d.zeichnen = d.zeichnen || {}; if (x === undefined) delete d.zeichnen[e.id]; else d.zeichnen[e.id] = x; })) zeigeVorschlaege(); };
+    feld.replaceChildren(...[el('span', { text: L('Vorschläge') }), bilder.length && el('div', { klasse: 'bildwahl vorschlaege' }, bilder.map((n, i) => kachel(n, L('Vorschlag {0}', i + 1)))), !wartet && !malt && z.stand === 'fehler' && el('p', { klasse: 'fehler', text: L('Kein Logo gezeichnet: {0}', z.text) }),
+      el('p', { klasse: 'leise', text: wartet ? L('Vorgemerkt. Steck das Handy an deinen PC, dann zeichnet er die Vorschläge.') : malt ? L('Dein PC zeichnet gerade, das dauert ein paar Minuten. Danach kommen die Vorschläge beim Abgleich hierher.') : L('Das Handy ist nie online. Dein PC zeichnet drei Vorschläge mit ChatGPT, sobald du es ansteckst. Hinaus gehen nur der Titel und dein Wunsch, bei Personen nur der Wunsch.') }),
+      !wartet && !malt && beschriftet(L('Wunsch, freiwillig'), wunsch), el('div', { klasse: 'taten' }, wartet || malt ? knopf(L('Abbrechen'), () => merke(z.stand === 'offen' ? null : undefined)) : knopf(L('Drei neue Vorschläge zeichnen'), () => merke(wunsch.value.trim())))].filter(Boolean));
+  };
+  zeigeVorschlaege();
+  const namen = [...new Set([/^[a-f0-9]{32}$/.test(ist) ? ist : '', ...Object.keys((daten.aussehen || {}).logos || {}).filter(n => !alleVorschlaege.includes(n)), ...Object.keys(SYMBOLE)].filter(Boolean))];
   blattAuf(L('Bild ändern'), el('div', {}, el('p', { klasse: 'leise', text: e.titel }), el('div', { klasse: 'taten' }, knopf(L('Foto aufnehmen'), () => speicher.fotoHolen(true, 'bild:' + e.id)), knopf(L('Foto auswählen'), () => speicher.fotoHolen(false, 'bild:' + e.id)), eigenesBild(e.id) && knopf(L('Zurücksetzen'), () => setze(''))),
-    el('div', { klasse: 'bildwahl' }, namen.map(n => el('button', { 'aria-label': L('Symbol {0}', n), 'aria-pressed': String(n === ist), onclick: () => setze(n) }, ladeBild(bildQuelle(n), 'symbole/aufgabe.jpg', null, 'wahl'))))));
-  fotoZiel = { id: 'bild:' + e.id, setze, zeige: () => {} };
+    feld, el('div', { klasse: 'feld' }, el('span', { text: L('Symbole') })), el('div', { klasse: 'bildwahl' }, namen.map(n => el('button', { 'aria-label': L('Symbol {0}', n), 'aria-pressed': String(n === ist), onclick: () => setze(n) }, ladeBild(bildQuelle(n), 'symbole/aufgabe.jpg', null, 'wahl'))))));
+  fotoZiel = { id: 'bild:' + e.id, setze, zeige: zeigeVorschlaege };
 }
 const bildKnopf = (e, art, quelle) => el('button', { klasse: 'bildknopf', 'aria-label': L('Bild ändern'), onclick: () => springe(e.id, () => bildBlatt(e, art)) }, ladeBild(quelle, 'symbole/aufgabe.jpg', 'gross' + (art === 'quest' ? '' : ' rund'), 'blatt'));
 // Verknüpfungen in beide Richtungen, wie Update-Bezug am PC

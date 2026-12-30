@@ -756,7 +756,10 @@
     "Foto groß zeigen": "Открыть фото крупно",
     "Dafür fehlt auf diesem Handy eine App.": "На этом телефоне нет подходящего приложения.",
     "Foto aufnehmen": "Сделать фото",
-    "Foto auswählen": "Выбрать фото"
+    "Foto auswählen": "Выбрать фото",
+    "Das Handy ist nie online. Dein PC zeichnet drei Vorschläge mit ChatGPT, sobald du es ansteckst. Hinaus gehen nur der Titel und dein Wunsch, bei Personen nur der Wunsch.": "Телефон никогда не выходит в интернет. Как только ты подключишь его к компьютеру, тот нарисует три варианта с помощью ChatGPT. Отправляются только название и твоё пожелание, а для персонажей – только пожелание.",
+    "Dein PC zeichnet gerade, das dauert ein paar Minuten. Danach kommen die Vorschläge beim Abgleich hierher.": "Компьютер сейчас рисует, это займёт несколько минут. Потом варианты появятся здесь при синхронизации.",
+    "Vorgemerkt. Steck das Handy an deinen PC, dann zeichnet er die Vorschläge.": "Запланировано. Подключи телефон к компьютеру, и он нарисует варианты."
   },
   "lebensmittel": {
     "Äpfel": "Яблоки",

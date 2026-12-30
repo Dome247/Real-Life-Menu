@@ -109,14 +109,57 @@ function Update-Bildfenster {
 function Add-Vorschlagsrunde {
     $w = $script:bw; $w.fehler = ''; $b = Get-BildEintrag $w.id; if (-not $b) { return }
     if (-not (Get-Zeichenweg)) { try { Start-Zeichnung '' } catch { $w.fehler = $_.Exception.Message }; Update-Bildfenster; return }
-    $nr = @(Get-Vorschlaege $w.id).Count
-    foreach ($i in 0..2) { $script:zeichenSchlange.Enqueue(@{ id = $w.id; titel = [string]$b.e.titel; thema = Get-Bildthema $b; wunsch = $w.Wunsch.Text.Trim(); variante = $nr + $i; still = $true; vorschlag = $true }) }
-    $zeichenuhr.Start(); Update-Bildfenster
+    Add-Vorschlaege $b $w.Wunsch.Text.Trim(); Update-Bildfenster
+}
+function Add-Vorschlaege($b, [string]$wunsch) {
+    $nr = @(Get-Vorschlaege $b.e.id).Count
+    foreach ($i in 0..2) { $script:zeichenSchlange.Enqueue(@{ id = [string]$b.e.id; titel = [string]$b.e.titel; thema = Get-Bildthema $b; wunsch = $wunsch; variante = $nr + $i; still = $true; vorschlag = $true }) }
+    $zeichenuhr.Start()
 }
 # Nur die Vorschläge dieses Eintrags, andere vorgemerkte Logos bleiben in der Reihe.
 function Stop-Vorschlagsrunde([string]$id) {
     $rest = @($script:zeichenSchlange | Where-Object { -not ($_.vorschlag -and $_.id -eq $id) }); $script:zeichenSchlange.Clear(); foreach ($z in $rest) { $script:zeichenSchlange.Enqueue($z) }
     if ($script:zeichnung -and $script:zeichnung.vorschlag -and $script:zeichnung.id -eq $id) { Close-KiLauf $script:zeichnung.lauf; $script:zeichnung = $null }
+    $a = Get-Zeichenauftraege; if ($a[$id].stand -eq 'offen') { $a.Remove($id); Save-Zeichenauftraege $a }
+}
+# --- Aufträge vom Handy ---
+# Das Handy ist nie online. Es merkt sich nur den Wunsch, gezeichnet wird hier nach dem Abgleich, die Vorschläge gehen mit dem nächsten zurück.
+# zeichenauftraege.json: Kennung -> wunsch, stand (offen, fertig, fehler), text (warum es nicht ging), zeit
+$script:AuftragDatei = Join-Path (Split-Path $script:QuestDatei) 'zeichenauftraege.json'
+function Get-Zeichenauftraege {
+    $a = @{}; if (Test-Path -LiteralPath $script:AuftragDatei) { try { foreach ($p in (ConvertFrom-Json ([IO.File]::ReadAllText($script:AuftragDatei, $script:Utf8))).PSObject.Properties) { $a[$p.Name] = @{ wunsch = [string]$p.Value.wunsch; stand = [string]$p.Value.stand; text = [string]$p.Value.text; zeit = [string]$p.Value.zeit } } } catch { } }
+    $a
+}
+function Save-Zeichenauftraege($a) { [IO.File]::WriteAllText($script:AuftragDatei, (ConvertTo-Json $a -Depth 4), $script:Utf8) }
+# Neue Aufträge dazu, $null heißt am Handy abgebrochen. Von den erledigten bleiben die letzten zehn, damit das Handy nicht zu viel schleppt.
+function Merge-Zeichenauftraege($neu) {
+    $a = Get-Zeichenauftraege; $zeit = (Get-Date).ToString('s')
+    if ($neu) { foreach ($p in $neu.PSObject.Properties) {
+        if ($p.Name -notmatch '^[a-z0-9]{1,40}$') { continue }
+        if ($null -eq $p.Value) { $a.Remove($p.Name); continue }
+        $w = ([string]$p.Value).Trim(); if ($w.Length -gt 120) { $w = $w.Substring(0, 120) }
+        $geht = [bool](Get-Zeichenweg)
+        $a[$p.Name] = @{ wunsch = $w; stand = $(if ($geht) { 'offen' } else { 'fehler' }); text = $(if (-not $geht) { (L 'Dafür braucht es ChatGPT: entweder das Programm Codex von OpenAI mit deinem ChatGPT-Konto oder einen Schlüssel von OpenAI in den Optionen.') }); zeit = $zeit }
+    } }
+    $da = @(@(Get-Quests) + @(Get-Glossar) | ForEach-Object id); foreach ($id in @($a.Keys)) { if ($id -notin $da) { $a.Remove($id) } }
+    foreach ($id in @($a.Keys | Where-Object { $a[$_].stand -ne 'offen' } | Sort-Object { $a[$_].zeit } -Descending | Select-Object -Skip 10)) { $a.Remove($id) }
+    $a
+}
+function Start-Zeichenauftraege($neu) {
+    if ($neu) { foreach ($p in $neu.PSObject.Properties) { if ($null -eq $p.Value) { Stop-Vorschlagsrunde $p.Name } } }
+    $a = Merge-Zeichenauftraege $neu; if (-not $a.Count -and -not (Test-Path -LiteralPath $script:AuftragDatei)) { return }
+    Save-Zeichenauftraege $a
+    foreach ($id in @($a.Keys | Where-Object { $a[$_].stand -eq 'offen' } | Sort-Object { $a[$_].zeit })) {
+        if (@(@($script:zeichnung) + @($script:zeichenSchlange) | Where-Object { $_ -and $_.id -eq $id -and $_.vorschlag }).Count) { continue }
+        $b = Get-BildEintrag $id; if ($b) { Add-Vorschlaege $b $a[$id].wunsch }
+    }
+}
+# Fertig oder gescheitert: gleich ans Handy, falls es noch angesteckt ist. Gescheitertes beginnt nie von selbst neu, sonst kostet es immer wieder.
+function Complete-Zeichenauftrag([string]$id, [string]$fehler) {
+    $a = Get-Zeichenauftraege; $offen = @($a.Keys | Where-Object { $a[$_].stand -eq 'offen' -and ($fehler -or $_ -eq $id) }); if (-not $offen.Count) { return }
+    foreach ($i in $offen) { $a[$i].stand = if ($fehler) { 'fehler' } else { 'fertig' }; $a[$i].text = $fehler; $a[$i].zeit = (Get-Date).ToString('s') }
+    Save-Zeichenauftraege $a
+    if ($script:handyLauf) { $script:handyNochmal = $true } elseif ($script:handyApp) { Start-Handy }
 }
 function Show-Bildfenster([string]$id) {
     Save-Eintrag; if ($script:bw) { $script:bw.fenster.Close() }

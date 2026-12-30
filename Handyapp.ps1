@@ -200,9 +200,14 @@ function Merge-HandyApp([string]$text, [scriptblock]$fragen) {
     $bilder = @{}; $logos = @{}; $eigene = Get-QuestBilder; foreach ($q in $quests + $glossar) { $b = $eigene[[string]$q.id]; if ($b -and $script:Symbole.Contains($b)) { $bilder[$q.id] = $b } elseif ($b -and ($l = Get-HandyLogo $b)) { $bilder[$q.id] = $b; $logos[$b] = $l } }
     $karte = Get-HandyKarte; if (-not $karte) { $karte = @{} }; $kd = Get-HandyKartendaten; foreach ($x in $kd.Keys) { $karte[$x] = $kd[$x] }
     foreach ($o in @($karte.orte.Values) + @($karte.gruppen.Values | ForEach-Object { @{ bild = $_ } })) { if (-not $script:Symbole.Contains($o.bild) -and -not $logos[$o.bild] -and ($l = Get-HandyLogo $o.bild)) { $logos[$o.bild] = $l } }
+    $zeichnet = @{}; $auftraege = Merge-Zeichenauftraege $app.zeichnen
+    foreach ($id in $auftraege.Keys) {
+        $v = @(foreach ($n in @(Get-Vorschlaege $id | Select-Object -First 6)) { if (-not $logos[$n] -and -not $script:Symbole.Contains($n)) { $l = Get-HandyLogo $n; if (-not $l) { continue }; $logos[$n] = $l }; $n })
+        $zeichnet[$id] = @{ stand = $auftraege[$id].stand; text = $auftraege[$id].text; bilder = $v }
+    }
     $neu = [pscustomobject]@{
         kennung = $app.kennung; version = $app.version; quests = $quests; glossar = $glossar; kategorien = @(Get-Kategorien); gegessen = $gegessen; bildwahl = $wartet; gourmet = Get-HandyGourmet; abgeglichen = (Get-Date).ToString('s')
-        aussehen = @{ sprache = $script:sprache; hinten = @($p.hinten); schrift = $p.schrift; akzent = $p.akzent; zier = [bool]$script:Designs[[string]$script:einst.design].zier; bilder = $bilder; logos = $logos; verfolgt = [string]$script:einst.verfolgt; wetter = Get-HandyWetter; karte = $karte }
+        aussehen = @{ sprache = $script:sprache; hinten = @($p.hinten); schrift = $p.schrift; akzent = $p.akzent; zier = [bool]$script:Designs[[string]$script:einst.design].zier; bilder = $bilder; logos = $logos; zeichnet = $zeichnet; verfolgt = [string]$script:einst.verfolgt; wetter = Get-HandyWetter; karte = $karte }
     }
     $json = ConvertTo-Json $neu -Depth 7 -Compress
     # Nur einfache Zeichen, dann kann auf dem Weg durch Windows und adb nichts verloren gehen.
@@ -215,7 +220,7 @@ function Merge-HandyApp([string]$text, [scriptblock]$fragen) {
         foreach ($n in Get-Fotonamen $glossar) { if (Get-FotoDatei $n) { if ($n -notin $dort) { $hin += $n } } elseif ($n -in $dort) { $her += $n } }
         foreach ($n in $wartet.Values) { if ($n -in $dort -and $n -notin $her) { $her += $n } }
     }
-    @{ kennung = $app.kennung; json = $json; fotosHin = $hin; fotosHer = $her; bildwahl = [pscustomobject]$wartet; fotoOrdner = $script:FotoOrdner; karte = $paket; kartenstand = $stand.stand; abgeglichen = $neu.abgeglichen; vomHandy = $anzahl; zumHandy = (Get-Unterschiede $quests $app.quests) + (Get-Unterschiede $glossar $app.glossar) + $(if ($app.PSObject.Properties['gegessen']) { Get-EssUnterschiede $gegessen $app.gegessen } else { 0 }); vorher = $vorher; nachher = Get-DatenText
+    @{ kennung = $app.kennung; json = $json; fotosHin = $hin; fotosHer = $her; bildwahl = [pscustomobject]$wartet; zeichnen = $app.zeichnen; fotoOrdner = $script:FotoOrdner; karte = $paket; kartenstand = $stand.stand; abgeglichen = $neu.abgeglichen; vomHandy = $anzahl; zumHandy = (Get-Unterschiede $quests $app.quests) + (Get-Unterschiede $glossar $app.glossar) + $(if ($app.PSObject.Properties['gegessen']) { Get-EssUnterschiede $gegessen $app.gegessen } else { 0 }); vorher = $vorher; nachher = Get-DatenText
         basis = ConvertTo-Json @{ quests = $quests; glossar = $glossar; gegessen = $gegessen } -Depth 6 -Compress }
 }
 function Merge-Zaehler([string]$vorher) {
@@ -301,6 +306,7 @@ function Complete-HandyApp($st, $a, [bool]$vonHand) {
     $viel = [bool]($a.vomHandy + $a.zumHandy)
     Show-HandyErgebnis (L "Mit dem Handy abgeglichen. Vom Handy: {0}, zum Handy: {1}" $a.vomHandy $a.zumHandy) 'Fertig' ($viel -and (-not $vonHand -or $a.vomHandy))
     if ($a.fotosHer.Count) { [void](Merge-Bildwahl $a.bildwahl); Update-NachFoto; Update-Leiste }
+    Start-Zeichenauftraege $a.zeichnen
     if ($st.fotos -eq 'fehlt') { Show-HandyErgebnis (L 'Abgeglichen, aber nicht alle Fotos kamen an. Bitte nochmal abgleichen.') 'Fehler' (-not $vonHand) }
     if ($st.karte -eq 'fehlt') { Show-HandyErgebnis (L 'Abgeglichen, aber die Karte kam nicht am Handy an. Bitte nochmal abgleichen.') 'Fehler' (-not $vonHand) }
     Update-Version

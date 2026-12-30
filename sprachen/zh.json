@@ -756,7 +756,10 @@
     "Foto groß zeigen": "查看大图",
     "Dafür fehlt auf diesem Handy eine App.": "这部手机上缺少可执行此操作的应用。",
     "Foto aufnehmen": "拍照",
-    "Foto auswählen": "选择照片"
+    "Foto auswählen": "选择照片",
+    "Das Handy ist nie online. Dein PC zeichnet drei Vorschläge mit ChatGPT, sobald du es ansteckst. Hinaus gehen nur der Titel und dein Wunsch, bei Personen nur der Wunsch.": "手机从不联网。手机一连上电脑，电脑就会用 ChatGPT 画出三个方案。发送出去的只有标题和你的要求，人物则只发送你的要求。",
+    "Dein PC zeichnet gerade, das dauert ein paar Minuten. Danach kommen die Vorschläge beim Abgleich hierher.": "电脑正在绘制，需要几分钟。完成后，方案会在同步时传到这里。",
+    "Vorgemerkt. Steck das Handy an deinen PC, dann zeichnet er die Vorschläge.": "已记下。把手机连上电脑，电脑就会开始绘制方案。"
   },
   "lebensmittel": {
     "Äpfel": "苹果",

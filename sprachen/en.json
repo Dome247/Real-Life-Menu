@@ -756,7 +756,10 @@
     "Foto groß zeigen": "View photo full size",
     "Dafür fehlt auf diesem Handy eine App.": "This phone doesn't have an app for that.",
     "Foto aufnehmen": "Take photo",
-    "Foto auswählen": "Choose photo"
+    "Foto auswählen": "Choose photo",
+    "Das Handy ist nie online. Dein PC zeichnet drei Vorschläge mit ChatGPT, sobald du es ansteckst. Hinaus gehen nur der Titel und dein Wunsch, bei Personen nur der Wunsch.": "Your phone is never online. Your PC draws three suggestions with ChatGPT as soon as you plug it in. Only the title and your request are sent, and for people only your request.",
+    "Dein PC zeichnet gerade, das dauert ein paar Minuten. Danach kommen die Vorschläge beim Abgleich hierher.": "Your PC is drawing right now, this takes a few minutes. The suggestions will then show up here the next time you sync.",
+    "Vorgemerkt. Steck das Handy an deinen PC, dann zeichnet er die Vorschläge.": "Noted. Connect your phone to your PC and it will draw the suggestions."
   },
   "lebensmittel": {
     "Äpfel": "Apples",
