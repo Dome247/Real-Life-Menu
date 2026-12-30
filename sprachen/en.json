@@ -685,7 +685,18 @@
     "Die Karte ließ sich nicht ganz laden. Versuch es später nochmal.": "The map couldn't be fully downloaded. Try again later.",
     "Die Karte kommt per Kabel vom PC. Lade sie dort im Questbuch unter »Karte« für das Handy und schließ es danach an.": "The map comes from your PC by cable. Download it there for your phone in the quest log under “Map”, then connect your phone.",
     "Farben, Sprache, Wetter, Karte und der Saisonkalender kommen beim Abgleich vom PC. Ist eine Seite älter, bekommt sie dabei die neuere Version.": "Colors, language, weather, map and the seasonal calendar come from your PC when you sync. If one side is older, it gets the newer version in the process.",
-    "Kommt mit dem nächsten Abgleich auf die Karte": "Will be added to the map with the next sync"
+    "Kommt mit dem nächsten Abgleich auf die Karte": "Will be added to the map with the next sync",
+    "Bewertung": "Rating",
+    "Deine Rezensionen": "Your reviews",
+    "Orte im Glossar kannst du mit Sternen bewerten, der Text steht in den Notizen. Beides erscheint auf der Karte. Deine Google-Rezensionen gibt dir Google als Datei: Wähl bei Google Takeout nur »Maps« mit deinen Orten und Rezensionen aus, lass die Datei erstellen, lade sie und wähl sie hier aus. Jeder bewertete Ort kommt ins Glossar, auch aus Entwürfen. Gelesen wird die Datei nur auf diesem PC.": "You can rate places in the glossary with stars; the text goes in the notes. Both appear on the map. Google gives you your Google reviews as a file: in Google Takeout, select only “Maps” with your places and reviews, have the file created, download it and select it here. Every rated place is added to the glossary, including those from drafts. The file is only read on this PC.",
+    "Google Takeout öffnen …": "Open Google Takeout …",
+    "Datei auswählen …": "Choose file …",
+    "In dieser Datei stehen keine Rezensionen. Wähl die Datei von Google Takeout aus, so wie du sie geladen hast.": "There are no reviews in this file. Choose the file from Google Takeout exactly as you downloaded it.",
+    "Übernommen: {0} neue Orte, {1} ergänzt, {2} schon da.": "Imported: {0} new places, {1} updated, {2} already there.",
+    " {0} ohne Namen ausgelassen.": " Skipped without a name: {0}.",
+    "Die Datei ließ sich nicht lesen: {0}": "The file couldn’t be read: {0}",
+    "{0} von 5 Sternen": "{0} out of 5 stars",
+    "{0} weitere findest du über die Suche.": "Use the search to find {0} more."
   },
   "lebensmittel": {
     "Äpfel": "Apples",

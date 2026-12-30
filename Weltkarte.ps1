@@ -8,48 +8,50 @@ $script:PaketDatei = Join-Path $script:KartenOrdner 'handy.zip'
 
 # --- Was auf die Karte gehört ---
 function Get-Heim { if ($script:einst.startort) { $h = Get-Ort $script:einst.startort $null; if ($h -and -not $h.fehlt) { $h } } }
-function Get-GlossarBild($g) {
+function Get-GlossarBild($g, $kl) {
     $eigen = (Get-QuestBilder)[[string]$g.id]
     if ($eigen -and (Get-SymbolDatei $eigen)) { return $eigen }
     if ((Get-Ortskennung $g.titel) -eq 'zuhause') { return 'zuhause' }
-    if ((Get-FeldSchluessel (Get-Frage $g.kategorie @(Get-Kategorien)) @(Get-Kategorien)) -eq 'wer') { return 'freunde' }
+    if ((Get-FeldSchluessel (Get-Frage $g.kategorie $kl) $kl) -eq 'wer') { return 'freunde' }
     $s = Find-Symbol $g.titel; if ($s) { $s } else { 'reise' }
 }
 # Der Ort einer Quest: ein besonderer Ort, eine Person mit Adresse oder der eingetragene Text
 function Get-QuestOrt($q, $heim) {
     $wohin = Get-Zielort $q; if (-not $wohin) { return }
     $b = Find-BesondererOrt $wohin
-    if ($b) { return Get-Ort $b.ort $heim -genau }
+    if ($b) { return Get-GlossarOrt $b $heim }
     if (Test-OhneOrt $wohin) { return [pscustomobject]@{ fehlt = $true; ohne = $true } }
     Get-Ort $wohin $heim
 }
 function Get-KartenEintraege {
     $stand = "$([IO.File]::GetLastWriteTimeUtc($script:QuestDatei).Ticks)|$($script:heute)|$($script:einst.startort)|$($script:einst.verfolgt)|$($script:orte.Count)|$($script:bilderStand)"
     if ($stand -eq $script:weltStand) { return $script:weltEintraege }
-    $heim = Get-Heim
+    $heim = Get-Heim; $quests = @(Get-Quests); $kl = @(Get-Kategorien)
+    # Aktiv ist, was heute in der Leiste steht und noch offen ist.
+    $heute = @{}; foreach ($t in @(Get-TagesQuests $quests $script:heute $script:heute)) { if (-not $t.fertig) { $heute[[string]$t.quest.id] = $true } }
     $script:weltEintraege = @(
-        foreach ($q in Get-Quests) {
+        foreach ($q in $quests) {
             $wohin = Get-Zielort $q; if (-not $wohin) { continue }
             $o = Get-QuestOrt $q $heim; if ($o.ohne) { continue }
             $fertig = (Get-Gruppe $q) -eq 'Erledigt'
             $unter = @($(if ($q.datum) { (ConvertFrom-Tag $q.datum).ToString((L 'ddd, d. MMM'), $script:Kultur) + $(if ($q.zeit) { " $($q.zeit)" }) }), $wohin) -join ' · '
-            @{ id = [string]$q.id; art = 'quest'; titel = [string]$q.titel; unter = $unter.Trim(' ', '·'); suche = "$($q.titel) $wohin $($q.wer) $($q.notiz)"; ort = $o; bild = Get-BildName $q; farbe = $(if ($q.bonus) { 'Bonus' } else { 'Akzent' }); fertig = $fertig; verfolgt = $q.id -eq $script:einst.verfolgt; kontakt = $false; text = "$($q.ort)|$($q.wer)" }
+            @{ id = [string]$q.id; art = 'quest'; titel = [string]$q.titel; unter = $unter.Trim(' ', '·'); suche = "$($q.titel) $wohin $($q.wer) $($q.notiz)"; ort = $o; bild = Get-BildName $q; farbe = $(if ($q.bonus) { 'Bonus' } else { 'Akzent' }); fertig = $fertig; aktiv = -not $fertig -and ($heute[[string]$q.id] -or $q.id -eq $script:einst.verfolgt); verfolgt = $q.id -eq $script:einst.verfolgt; kontakt = $false; text = "$($q.ort)|$($q.wer)" }
         }
         foreach ($g in @(Get-Glossar | Where-Object { $_.ort })) {
             # Adressen aus Handy-Kontakten werden erst gesucht, wenn du sie in der Liste anklickst.
-            $o = if ($g.quelle -eq 'kontakt') { Get-OrtGemerkt $g.ort $heim } else { Get-Ort $g.ort $heim -genau }
-            @{ id = [string]$g.id; art = 'glossar'; titel = [string]$g.titel; unter = "$(Get-Anzeige $g.kategorie) · $($g.ort)"; suche = "$($g.titel) $($g.kategorie) $($g.ort) $($g.text)"; ort = $o; bild = Get-GlossarBild $g; farbe = 'Schrift'; fertig = $false; verfolgt = $false; kontakt = $g.quelle -eq 'kontakt'; adresse = [string]$g.ort; text = [string]$g.ort }
+            $o = if ($g.quelle -eq 'kontakt') { Get-OrtGemerkt $g.ort $heim } else { Get-GlossarOrt $g $heim }; $sterne = Get-SterneText $g
+            @{ id = [string]$g.id; art = 'glossar'; titel = [string]$g.titel; unter = "$(if ($sterne) { "$sterne · " })$(Get-Anzeige $g.kategorie) · $($g.ort)"; rezension = $(if ($sterne) { ([string]$g.text).Trim() }); suche = "$($g.titel) $($g.kategorie) $($g.ort) $($g.text)"; ort = $o; bild = Get-GlossarBild $g $kl; farbe = 'Schrift'; fertig = $false; aktiv = $true; verfolgt = $false; kontakt = $g.quelle -eq 'kontakt'; adresse = [string]$g.ort; text = [string]$g.ort }
         }
     )
     foreach ($e in $script:weltEintraege) { if ($e.ort -and -not $e.ort.fehlt) { $p = Get-Weltpunkt $e.ort.lat $e.ort.lon 0; $e.x = $p.X / 256; $e.y = $p.Y / 256 } }
     $script:weltStand = $stand
     $script:weltEintraege
 }
-# Erledigtes erscheint nur bei der Suche, sonst wird die Karte mit der Zeit voll.
+# Von den Quests stehen nur die aktiven auf der Karte, dazu alle Orte und Personen. Die Suche findet auch den Rest.
 function Get-Kartentreffer {
     $worte = @((ConvertTo-Suchform $script:welt.suche).Trim() -split ' ' | Where-Object { $_ })
     @(foreach ($e in Get-KartenEintraege) {
-        if (-not $worte.Count) { if (-not $e.fertig -or $e.id -in $script:welt.wahl) { $e }; continue }
+        if (-not $worte.Count) { if ($e.aktiv -or $e.id -in $script:welt.wahl) { $e }; continue }
         $t = ConvertTo-Suchform $e.suche; if (-not @($worte | Where-Object { -not $t.Contains($_) }).Count) { $e }
     })
 }
@@ -187,7 +189,9 @@ function Update-Weltkarte {
     foreach ($e in $treffer) { if ($null -ne $e.x) { Add-Kartenform $f $e.ort $e.farbe $lage } }
     if ($heim -and $aktiv) { $route = Get-Route $heim $aktiv.ort; if ($route) { Add-Kartenweg $f $route $n $ax $ay } }
     $belegt = New-Object 'System.Collections.Generic.List[Windows.Rect]'; $zeichen = New-Object Collections.ArrayList
-    foreach ($g in (Get-Kartengruppen $treffer $n)) {
+    # Nur was in der Nähe des Ausschnitts liegt, sonst dauert es bei vielen Orten.
+    $sichtbar = @($treffer | Where-Object { $null -ne $_.x -and [Math]::Abs($_.x * $n - $ax - $breite / 2) -lt $breite / 2 + 120 -and [Math]::Abs($_.y * $n - $ay - $hoehe / 2) -lt $hoehe / 2 + 120 })
+    foreach ($g in (Get-Kartengruppen $sichtbar $n)) {
         $x = $g[0].x * $n - $ax; $y = $g[0].y * $n - $ay; if ($x -lt -30 -or $y -lt -10 -or $x -gt $breite + 30 -or $y -gt $hoehe + 60) { continue }
         $m = New-Kartenzeichen $g[0] $g.Count (@($g | Where-Object { $_.id -in $script:welt.wahl }).Count -gt 0)
         [Windows.Controls.Canvas]::SetLeft($m, $x - $m.Width / 2); [Windows.Controls.Canvas]::SetTop($m, $y - $m.Height)
@@ -205,10 +209,14 @@ function Update-Weltkarte {
 }
 
 # --- Liste, Auswahl und Bedienung ---
+# Beim Schieben und Zoomen bleibt die Liste, wie sie ist. Das Neubauen kostet bei vielen Orten am meisten.
+$script:weltListe = ''
 function Update-Weltliste($treffer) {
+    $stand = "$($script:weltStand)|$($script:welt.suche)|$($script:welt.wahl -join ',')|$(@($treffer | ForEach-Object { $_.id }) -join ',')"
+    if ($stand -ceq $script:weltListe -and $bu.WListe.Children.Count) { return }; $script:weltListe = $stand
     $bu.WListe.Children.Clear()
     $da = @($treffer | Sort-Object { -not $_.verfolgt }, { $_.fertig }, { $_.art -ne 'quest' }, { $_.titel })
-    foreach ($e in ($da | Select-Object -First 150)) {
+    foreach ($e in ($da | Select-Object -First 80)) {
         $d = New-Object Windows.Controls.DockPanel
         $b = New-Bildfeld (Get-Symbolbild $e.bild) 34 $(if ($e.art -eq 'glossar') { 17 } else { 4 }); $b.Margin = '0,0,10,0'; $b.VerticalAlignment = 'Center'; [void]$d.Children.Add($b)
         $s = New-Object Windows.Controls.StackPanel; $s.VerticalAlignment = 'Center'
@@ -219,6 +227,7 @@ function Update-Weltliste($treffer) {
         if ($e.id -in $script:welt.wahl) { Set-Rahmen $k $true } else { $k.BorderBrush = [Windows.Media.Brushes]::Transparent }
         [Windows.Automation.AutomationProperties]::SetName($k, "$($e.titel), $unter"); [void]$bu.WListe.Children.Add($k)
     }
+    if ($da.Count -gt 80) { [void]$bu.WListe.Children.Add((New-Text (L '{0} weitere findest du über die Suche.' ($da.Count - 80)) 'Leise' 12.5)) }
     if (-not $da.Count) { [void]$bu.WListe.Children.Add((New-Text $(if ($script:welt.suche.Trim()) { (L 'Nichts gefunden zu »{0}«.' $script:welt.suche.Trim()) } else { (L 'Noch nichts mit Ort. Trag bei einer Quest einen Ort ein oder im Glossar eine Adresse, dann erscheint sie hier.') }) 'Leise')) }
 }
 function Show-Karteneintrag($e) {
@@ -248,7 +257,9 @@ function Update-Weltinfo {
         $b = New-Bildfeld (Get-Symbolbild $e.bild) 46 $(if ($e.art -eq 'glossar') { 23 } else { 5 }); $b.Margin = '0,0,12,0'; [void]$d.Children.Add($b)
         $s = New-Object Windows.Controls.StackPanel; $s.VerticalAlignment = 'Center'; $t = New-Text $e.titel 'Schrift' 15.5; $t.FontWeight = 'SemiBold'; [void]$s.Children.Add($t)
         $weit = if ($heim -and $null -ne $e.x) { $m = Get-Entfernung $heim.lat $heim.lon $e.ort.lat $e.ort.lon; if ($m -ge 40) { ' · ' + (L '{0} Luftlinie' (Format-Strecke $m)) } }
-        [void]$s.Children.Add((New-Text "$($e.unter)$weit" 'Leise' 12.5)); [void]$d.Children.Add($s); [void]$bu.WInfoListe.Children.Add($d)
+        [void]$s.Children.Add((New-Text "$($e.unter)$weit" 'Leise' 12.5))
+        if ($e.rezension) { $kurz = if ($e.rezension.Length -gt 280) { $e.rezension.Substring(0, 280).TrimEnd() + ' …' } else { $e.rezension }; $r = New-Text $kurz 'Schrift' 13; $r.Margin = '0,3,0,0'; [void]$s.Children.Add($r) }
+        [void]$d.Children.Add($s); [void]$bu.WInfoListe.Children.Add($d)
     }
 }
 function Show-Symbolmenue($knopf) {

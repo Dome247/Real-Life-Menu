@@ -685,7 +685,18 @@
     "Die Karte ließ sich nicht ganz laden. Versuch es später nochmal.": "Non è stato possibile scaricare tutta la mappa. Riprova più tardi.",
     "Die Karte kommt per Kabel vom PC. Lade sie dort im Questbuch unter »Karte« für das Handy und schließ es danach an.": "La mappa arriva dal PC via cavo. Scaricala lì per il telefono, nel diario delle quest alla voce «Mappa», poi collega il telefono.",
     "Farben, Sprache, Wetter, Karte und der Saisonkalender kommen beim Abgleich vom PC. Ist eine Seite älter, bekommt sie dabei die neuere Version.": "Colori, lingua, meteo, mappa e calendario stagionale arrivano dal PC con la sincronizzazione. Se uno dei due dispositivi ha una versione meno recente, riceve quella più nuova.",
-    "Kommt mit dem nächsten Abgleich auf die Karte": "Arriverà sulla mappa con la prossima sincronizzazione"
+    "Kommt mit dem nächsten Abgleich auf die Karte": "Arriverà sulla mappa con la prossima sincronizzazione",
+    "Bewertung": "Valutazione",
+    "Deine Rezensionen": "Le tue recensioni",
+    "Orte im Glossar kannst du mit Sternen bewerten, der Text steht in den Notizen. Beides erscheint auf der Karte. Deine Google-Rezensionen gibt dir Google als Datei: Wähl bei Google Takeout nur »Maps« mit deinen Orten und Rezensionen aus, lass die Datei erstellen, lade sie und wähl sie hier aus. Jeder bewertete Ort kommt ins Glossar, auch aus Entwürfen. Gelesen wird die Datei nur auf diesem PC.": "Puoi valutare con le stelle i luoghi del Glossario, il testo va nelle note. Entrambi compaiono sulla mappa. Le tue recensioni Google puoi averle da Google come file: in Google Takeout seleziona solo «Maps» con i tuoi luoghi e le tue recensioni, fai creare il file, scaricalo e selezionalo qui. Ogni luogo valutato finisce nel Glossario, anche dalle bozze. Il file viene letto solo su questo PC.",
+    "Google Takeout öffnen …": "Apri Google Takeout …",
+    "Datei auswählen …": "Scegli file …",
+    "In dieser Datei stehen keine Rezensionen. Wähl die Datei von Google Takeout aus, so wie du sie geladen hast.": "In questo file non ci sono recensioni. Scegli il file di Google Takeout così come l'hai scaricato.",
+    "Übernommen: {0} neue Orte, {1} ergänzt, {2} schon da.": "Importazione completata: luoghi nuovi: {0}, completati: {1}, già presenti: {2}.",
+    " {0} ohne Namen ausgelassen.": " Senza nome, ignorati: {0}.",
+    "Die Datei ließ sich nicht lesen: {0}": "Impossibile leggere il file: {0}",
+    "{0} von 5 Sternen": "{0} su 5 stelle",
+    "{0} weitere findest du über die Suche.": "Altri risultati con la ricerca: {0}."
   },
   "lebensmittel": {
     "Äpfel": "Mele",

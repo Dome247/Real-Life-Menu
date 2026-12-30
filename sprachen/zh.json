@@ -685,7 +685,18 @@
     "Die Karte ließ sich nicht ganz laden. Versuch es später nochmal.": "地图未能完整下载。请稍后再试。",
     "Die Karte kommt per Kabel vom PC. Lade sie dort im Questbuch unter »Karte« für das Handy und schließ es danach an.": "地图通过数据线从电脑传来。请在电脑上打开任务书,在“地图”中下载手机地图,然后连接手机。",
     "Farben, Sprache, Wetter, Karte und der Saisonkalender kommen beim Abgleich vom PC. Ist eine Seite älter, bekommt sie dabei die neuere Version.": "颜色、语言、天气、地图和时令日历会在同步时从电脑传来。如果其中一端版本较旧,也会同时更新到较新的版本。",
-    "Kommt mit dem nächsten Abgleich auf die Karte": "下次同步后显示在地图上"
+    "Kommt mit dem nächsten Abgleich auf die Karte": "下次同步后显示在地图上",
+    "Bewertung": "评分",
+    "Deine Rezensionen": "你的评价",
+    "Orte im Glossar kannst du mit Sternen bewerten, der Text steht in den Notizen. Beides erscheint auf der Karte. Deine Google-Rezensionen gibt dir Google als Datei: Wähl bei Google Takeout nur »Maps« mit deinen Orten und Rezensionen aus, lass die Datei erstellen, lade sie und wähl sie hier aus. Jeder bewertete Ort kommt ins Glossar, auch aus Entwürfen. Gelesen wird die Datei nur auf diesem PC.": "你可以给百科中的地点打星，文字内容写在笔记里。两者都会显示在地图上。你的 Google 评价可以从 Google 导出为文件：在 Google Takeout 中只勾选包含你的地点和评价的“地图”，生成文件并下载，然后在这里选择它。每个评过分的地点都会加入百科，草稿中的也包括在内。文件只会在这台电脑上读取。",
+    "Google Takeout öffnen …": "打开 Google Takeout…",
+    "Datei auswählen …": "选择文件…",
+    "In dieser Datei stehen keine Rezensionen. Wähl die Datei von Google Takeout aus, so wie du sie geladen hast.": "这个文件里没有评价。请选择从 Google Takeout 下载的原始文件。",
+    "Übernommen: {0} neue Orte, {1} ergänzt, {2} schon da.": "已导入：新地点 {0} 个，补充 {1} 个，已有 {2} 个。",
+    " {0} ohne Namen ausgelassen.": " 已跳过无名称的地点：{0} 个。",
+    "Die Datei ließ sich nicht lesen: {0}": "无法读取文件：{0}",
+    "{0} von 5 Sternen": "{0} 星（满分 5 星）",
+    "{0} weitere findest du über die Suche.": "还有 {0} 个可通过搜索找到。"
   },
   "lebensmittel": {
     "Äpfel": "苹果",

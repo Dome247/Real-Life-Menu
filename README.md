@@ -31,7 +31,8 @@ zum Abhaken, mit Spracheingabe. Läuft mit dem in Windows enthaltenen PowerShell
 - Jede Quest bekommt von selbst ein passendes Symbol. Eigene Bilder gehen auch, und wer ChatGPT verbunden hat, lässt sich eigene Logos zeichnen
 - Wetter am Startort: Temperatur, Luftfeuchte, Wind und passende Kleidung. Hinweise erscheinen, wenn sie zählen: Regen oder
   Temperatursturz am selben Tag, Sturm bis zu sechs Tage vorher, dazu amtliche Warnungen des Deutschen Wetterdienstes.
-- Große Karte im eigenen Spielstil aus Daten von OpenStreetMap: Quests, Orte und Personen mit Adresse stehen als Symbole darauf und lassen sich über die Suche finden. Symbole sind frei wählbar. Ein Klick auf die Minimap öffnet sie
+- Große Karte im eigenen Spielstil aus Daten von OpenStreetMap: Aktive Quests, dazu Orte und Personen mit Adresse stehen als Symbole darauf. Die Suche findet auch geplante und erledigte Quests. Symbole sind frei wählbar. Ein Klick auf die Minimap öffnet sie
+- Eigene Rezensionen: Orte im Glossar mit Sternen und Text bewerten, am PC und am Handy. Deine Google-Rezensionen kommen über eine Datei von Google Takeout dazu, auch Entwürfe
 - Minimap mit Route zur verfolgten Quest: zum eingetragenen Ort oder, wenn keiner dasteht, zur Person mit hinterlegter Adresse. Gebiete werden als Fläche gezeigt, die Karte dreht sich in Richtung der Route, am Handy mit dem Kompass.
 - Acht Sprachen, umschaltbar in den Optionen: Deutsch, Englisch, Französisch, Chinesisch, Spanisch, Italienisch, Polnisch und Russisch.
   Auch Sprachbefehle, Wetterhinweise und Lebensmittel richten sich danach. Eigene Einträge bleiben, wie sie geschrieben wurden.
@@ -71,6 +72,7 @@ Ohne KI trägt die Leiste nur einfache Sätze wie „morgen 14:30 Zahnarzt“ ei
 - Der Handy-Kalender wird nur per Kabel gelesen, nur die gewählten Kalender und erst nach dem Einschalten in den Optionen. Am Handy ändert die App nichts. Was schon übernommen ist, steht in `Questleiste-Daten\handy.json`.
 - Die Handy-App hat keinen Internetzugang und fragt nie nach dem Standort. Die Karte bekommt sie per Kabel, den Kompass liest sie nur, solange die Minimap zu sehen ist. Kalender und Kontakte darf sie nur lesen, und nur wenn du es in ihren Optionen einschaltest. Ihre Daten liegen nur auf dem Handy, andere Apps kommen nicht heran. Beim Abgleich kommen übernommene Termine und Kontakte auch auf den PC. Kontakte gehen nicht an die KI, außer dem Namen, wenn ein Befehl oder eine Quest ihn nennt. Der letzte gemeinsame Stand liegt in `Questleiste-Daten\handy-app\`.
   Ohne Startort bleiben Minimap und Wetter aus und fragen nichts ab.
+- Die Datei mit deinen Google-Rezensionen wird nur auf dem PC gelesen. Übernommene Rezensionen liegen im Glossar in `Questleiste-Daten`, veröffentlicht werden sie nirgends. Die KI bekommt eine davon nur, wenn ein Befehl oder eine Quest den Ort nennt.
 - Für ein gezeichnetes Logo geht nur der Titel der Quest an ChatGPT, auf Knopfdruck oder automatisch, wenn das in den Optionen eingeschaltet ist.
 - Für einen neuen Saisonkalender geht nur der Name der Region an den KI-Anbieter, und nur nach Klick auf „Kalender erstellen“.
 - Fürs Wetter geht der auf etwa einen Kilometer gerundete Startort an Open-Meteo und Bright Sky. Bei Sprachbefehlen bekommt die KI
@@ -102,6 +104,7 @@ Ohne KI trägt die Leiste nur einfache Sätze wie „morgen 14:30 Zahnarzt“ ei
 | `Ki.ps1` | Anbieterwahl, Schlüssel und alle Anfragen an die KI |
 | `Questbild.ps1`, `symbole\` | Symbole der Quests, Bilder im Kalender und Logos über ChatGPT |
 | `Karte.ps1` | Minimap, Ortssuche und Routen |
+| `Rezension.ps1` | Sterne im Glossar und Übernahme der Google-Rezensionen |
 | `Weltkarte.ps1` | Große Karte und das Kartenpaket fürs Handy |
 | `Kartenmaler.cs`, `kartenstil.txt` | Zeichnet die Karte aus den Rohdaten, Farben und Linien stehen in der Textdatei |
 | `Wetter.ps1` | Wetterwerte, Kleidung und Hinweise |

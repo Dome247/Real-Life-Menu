@@ -20,6 +20,7 @@ Set-Sprache $gewaehlt
 . (Join-Path $PSScriptRoot 'Questbild.ps1')
 . (Join-Path $PSScriptRoot 'Sprachbefehl.ps1')
 . (Join-Path $PSScriptRoot 'Diktat.ps1')
+. (Join-Path $PSScriptRoot 'Rezension.ps1')
 . (Join-Path $PSScriptRoot 'Handy.ps1')
 . (Join-Path $PSScriptRoot 'Handyapp.ps1')
 

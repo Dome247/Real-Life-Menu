@@ -66,6 +66,9 @@ function Get-Ort([string]$text, $nahe, [switch]$genau) {
     return $null
 }
 # Nur nachsehen, nicht suchen
+# Der Ort eines Glossareintrags. "lage" enthält Koordinaten und die Adresse, zu der sie gehören: Ändert jemand die Adresse, gilt sie nicht mehr.
+function Get-GlossarLage($g) { if ($g.lage) { $t = ([string]$g.lage).Split([char[]]'|', 2); if ($t.Count -eq 2 -and $t[1] -ceq [string]$g.ort) { $t[0] } } }
+function Get-GlossarOrt($g, $nahe) { $l = Get-GlossarLage $g; if ($l) { Get-Ort $l $null } else { Get-Ort $g.ort $nahe -genau } }
 function Get-OrtGemerkt([string]$text, $nahe) { if (-not $script:orte) { Read-Orte }; $script:orte[(Get-OrtSchluessel $text $nahe) + '|genau'] }
 function Test-OhneOrt([string]$wohin) { $wohin -match '(?i)^\s*(online|telefon|phone|t[eé]l[eé]phone|en ligne|tel[eé]fono|онлайн|телефон|电话|在线|线上)\s*$' -or (Get-Ortskennung $wohin) -eq 'zuhause' }
 function Start-Ortsuche($o) {
@@ -242,7 +245,7 @@ function Update-Karte {
     $ziele = @(foreach ($q in $script:kartenQuests) {
         $wohin = Get-Zielort $q; $b = Find-BesondererOrt $wohin
         if (-not $b -and (Test-OhneOrt $wohin)) { continue }
-        $o = if ($b) { Get-Ort $b.ort $heim -genau } else { Get-Ort $wohin $heim }
+        $o = if ($b) { Get-GlossarOrt $b $heim } else { Get-Ort $wohin $heim }
         if ($o -and -not $o.fehlt) { @{ quest = $q; ort = $o; verfolgt = $q.id -eq $script:einst.verfolgt } }
         elseif ($q.id -eq $script:einst.verfolgt) { @{ quest = $q; ort = $null; verfolgt = $true; fehlt = [bool]$o.fehlt } }
     })
@@ -288,7 +291,7 @@ function Update-Karte {
     [void](Find-BesondererOrt 'x')
     # Adressen aus Handy-Kontakten werden nicht alle online gesucht, nur wenn eine Quest dorthin führt.
     foreach ($b in @($script:besondereOrte | Where-Object { $_.quelle -ne 'kontakt' })) {
-        $ort = Get-Ort $b.ort $heim -genau
+        $ort = Get-GlossarOrt $b $heim
         if (-not $ort -or $ort.fehlt -or (Get-Entfernung $heim.lat $heim.lon $ort.lat $ort.lon) -lt 40) { continue }
         $p = $dreher.Transform((& $lage $ort.lat $ort.lon))
         if ([Math]::Sqrt([Math]::Pow($p.X - $r, 2) + [Math]::Pow($p.Y - $r, 2)) -gt $r - 8) { continue }

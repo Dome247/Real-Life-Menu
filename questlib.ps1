@@ -209,6 +209,9 @@ function Add-FeldEintraege($gl, $kl, $q) {
 
 # --- Orte ---
 # Vergleichsform eines Ortsnamens: "zu Hause", "daheim" und "Zuhause" sind dasselbe, ebenso "bei Lisa" und "Lisa".
+function Get-Sterne($g) { $n = 0; [void][int]::TryParse([string]$g.sterne, [ref]$n); if ($n -ge 1 -and $n -le 5) { $n } else { 0 } }
+function Get-SterneText($g) { $n = Get-Sterne $g; if ($n) { ([string][char]0x2605) * $n + ([string][char]0x2606) * (5 - $n) } }
+function Set-Sterne($g, [int]$n) { if ($n -ge 0 -and $n -le 5) { $g | Add-Member sterne $n -Force } }
 function Get-Ortskennung([string]$text) {
     $t = $text.Trim().ToLower() -replace '^(?:nach|zu|zum|zur|bei|beim|im|in|am|an)\s+', '' -replace '^(?:meinem|mein|meiner|meine|der|dem|den)\s+', '' -replace '[^\w]', ''
     if ($t -in 'hause', 'zuhause', 'daheim', 'mir', 'home', 'athome', 'maison', 'àlamaison', 'chezmoi', 'casa', 'encasa', 'acasa', 'dom', 'wdomu', 'дом', 'дома', '家', '在家', '家里') { 'zuhause' } else { $t }
@@ -368,7 +371,7 @@ function Get-GlossarRang($gl, $ql, [datetime]$heute) {
         if ($e) {
             $wann = switch ($e.tage) { 0 { (L 'Heute') } 1 { (L 'Morgen') } default { $e.tag.ToString((L 'ddd, d. MMM'), $script:Kultur) } }
             $rang[$g.id] = [pscustomobject]@{ rang = $e.tage; grund = "$wann · $($e.quest.titel)" }
-        } elseif ($g.stand) {
+        } elseif ($g.stand -and $g.quelle -ne 'google') {   # sonst verdrängen hundert Rezensionen alles andere
             $alter = [Math]::Max(0, ($heute - (ConvertFrom-Tag $g.stand)).Days)
             if ($alter -le 14) { $rang[$g.id] = [pscustomobject]@{ rang = 20 + $alter; grund = (L 'Vor Kurzem geändert') } }
         }

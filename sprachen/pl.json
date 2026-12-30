@@ -685,7 +685,18 @@
     "Die Karte ließ sich nicht ganz laden. Versuch es später nochmal.": "Nie udało się pobrać całej mapy. Spróbuj ponownie później.",
     "Die Karte kommt per Kabel vom PC. Lade sie dort im Questbuch unter »Karte« für das Handy und schließ es danach an.": "Mapa trafia tu kablem z komputera. Pobierz ją tam na telefon w dzienniku questów w sekcji „Mapa”, a potem podłącz telefon.",
     "Farben, Sprache, Wetter, Karte und der Saisonkalender kommen beim Abgleich vom PC. Ist eine Seite älter, bekommt sie dabei die neuere Version.": "Kolory, język, pogoda, mapa i kalendarz sezonowy trafiają tu z komputera przy synchronizacji. Jeśli jedna ze stron ma starszą wersję, dostanie wtedy nowszą.",
-    "Kommt mit dem nächsten Abgleich auf die Karte": "Pojawi się na mapie po następnej synchronizacji"
+    "Kommt mit dem nächsten Abgleich auf die Karte": "Pojawi się na mapie po następnej synchronizacji",
+    "Bewertung": "Ocena",
+    "Deine Rezensionen": "Twoje opinie",
+    "Orte im Glossar kannst du mit Sternen bewerten, der Text steht in den Notizen. Beides erscheint auf der Karte. Deine Google-Rezensionen gibt dir Google als Datei: Wähl bei Google Takeout nur »Maps« mit deinen Orten und Rezensionen aus, lass die Datei erstellen, lade sie und wähl sie hier aus. Jeder bewertete Ort kommt ins Glossar, auch aus Entwürfen. Gelesen wird die Datei nur auf diesem PC.": "Miejsca w glosariuszu możesz oceniać gwiazdkami, a tekst wpisujesz w notatkach. Jedno i drugie widać na mapie. Swoje opinie z Google dostaniesz od Google jako plik: w Google Takeout zaznacz tylko „Mapy” ze swoimi miejscami i opiniami, zleć utworzenie pliku, pobierz go i wybierz tutaj. Każde ocenione miejsce trafi do glosariusza, także z wersji roboczych. Plik jest odczytywany tylko na tym komputerze.",
+    "Google Takeout öffnen …": "Otwórz Google Takeout…",
+    "Datei auswählen …": "Wybierz plik…",
+    "In dieser Datei stehen keine Rezensionen. Wähl die Datei von Google Takeout aus, so wie du sie geladen hast.": "W tym pliku nie ma żadnych opinii. Wybierz plik z Google Takeout dokładnie w takiej postaci, w jakiej został pobrany.",
+    "Übernommen: {0} neue Orte, {1} ergänzt, {2} schon da.": "Zaimportowano. Nowe miejsca: {0}, uzupełnione: {1}, już zapisane: {2}.",
+    " {0} ohne Namen ausgelassen.": " Pominięte bez nazwy: {0}.",
+    "Die Datei ließ sich nicht lesen: {0}": "Nie udało się odczytać pliku: {0}",
+    "{0} von 5 Sternen": "Gwiazdki: {0} z 5",
+    "{0} weitere findest du über die Suche.": "Więcej znajdziesz przez wyszukiwarkę: {0}."
   },
   "lebensmittel": {
     "Äpfel": "Jabłka",

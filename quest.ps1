@@ -15,6 +15,7 @@ param(
     [int]$Abstand,    # nachErledigung: Tage bis zum nächsten Mal. Sonst: jede wievielte Woche, jeder wievielte Monat, ...
     [switch]$Bonus,   # bei aendern auch -Bonus:$false
     [switch]$Termin,  # gilt nur an diesem Tag, auch ohne Uhrzeit. Bei aendern auch -Termin:$false
+    [ValidateRange(0, 5)][int]$Sterne, # nur für glossar: eigene Bewertung, 0 = keine
     [string]$Bis      # letzter Tag einer Serie, yyyy-MM-dd
 )
 $ErrorActionPreference = 'Stop'
@@ -70,18 +71,20 @@ switch ($Befehl) {
         "Gegessen: $Titel"
     }
     'glossar' {
+        $neu = $PSBoundParameters
         if ($Kategorie -and $PSBoundParameters.ContainsKey('Frage')) {
             Edit-Quests { param($ql, $gl, $kl) Set-Frage $ql $gl $kl $Kategorie $Frage }
             "Kategorie ${Kategorie}: Feld »$Frage«"
             if (-not $Titel) { break }
         }
         # Ohne Titel: anzeigen. Mit Titel: anlegen oder vorhandenen Eintrag ergänzen.
-        if (-not $Titel) { Get-Glossar | Sort-Object kategorie, titel | Format-Table id, kategorie, titel, ort, text -AutoSize -Wrap | Out-String -Width 200; break }
+        if (-not $Titel) { Get-Glossar | Sort-Object kategorie, titel | Format-Table id, kategorie, titel, sterne, ort, text -AutoSize -Wrap | Out-String -Width 200; break }
         Edit-Quests {
             param($ql, $gl, $kl)
             $g = $gl | Where-Object { $_.titel -eq $Titel } | Select-Object -First 1
             if ($g) { $g.text = "$($g.text)`r`n$Notiz".Trim(); Set-EintragKategorie $ql $gl $kl $g $Kategorie; if ($Ort) { $g | Add-Member ort $Ort -Force } }
-            else { $gl.Add((New-GlossarEintrag $Titel $(if ($Kategorie) { $Kategorie } elseif ($Ort) { 'Besondere Orte' }) $Notiz $Ort)) }
+            else { $g = New-GlossarEintrag $Titel $(if ($Kategorie) { $Kategorie } elseif ($Ort) { 'Besondere Orte' }) $Notiz $Ort; $gl.Add($g) }
+            if ($neu.ContainsKey('Sterne')) { Set-Sterne $g $Sterne }
         }
         "Im Glossar: $Titel"
     }

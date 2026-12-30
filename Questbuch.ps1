@@ -155,6 +155,10 @@ $script:BuchXaml = @'
                   <TextBlock Text="Adresse" Foreground="{DynamicResource Leise}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                   <TextBox x:Name="GOrt" Width="290" AutomationProperties.Name="Adresse"/>
                 </StackPanel>
+                <StackPanel x:Name="GSterneFeld" Orientation="Horizontal" Margin="0,0,0,8">
+                  <TextBlock Text="Bewertung" Foreground="{DynamicResource Leise}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                  <StackPanel x:Name="GSterne" Orientation="Horizontal"/>
+                </StackPanel>
               </WrapPanel>
               <TextBlock x:Name="GOrtInfo" FontSize="12.5" TextWrapping="Wrap"/>
             </StackPanel>
@@ -291,6 +295,13 @@ $script:BuchXaml = @'
             <TextBlock Text="Quest-Logos" FontWeight="SemiBold" Margin="0,18,0,8"/>
             <Button x:Name="LogoAuto" Style="{StaticResource Flach}" HorizontalAlignment="Left"/>
             <TextBlock x:Name="LogoInfo" Foreground="{DynamicResource Leise}" FontSize="12.5" TextWrapping="Wrap" Margin="0,6,0,0"/>
+            <TextBlock Text="Deine Rezensionen" FontWeight="SemiBold" Margin="0,18,0,8"/>
+            <TextBlock Foreground="{DynamicResource Leise}" FontSize="12.5" TextWrapping="Wrap" Margin="0,0,0,8" Text="Orte im Glossar kannst du mit Sternen bewerten, der Text steht in den Notizen. Beides erscheint auf der Karte. Deine Google-Rezensionen gibt dir Google als Datei: Wähl bei Google Takeout nur »Maps« mit deinen Orten und Rezensionen aus, lass die Datei erstellen, lade sie und wähl sie hier aus. Jeder bewertete Ort kommt ins Glossar, auch aus Entwürfen. Gelesen wird die Datei nur auf diesem PC."/>
+            <WrapPanel>
+              <Button x:Name="RezGoogle" Style="{StaticResource Flach}" Content="Google Takeout öffnen …"/>
+              <Button x:Name="RezDatei" Style="{StaticResource Flach}" Content="Datei auswählen …"/>
+            </WrapPanel>
+            <TextBlock x:Name="RezStatus" TextWrapping="Wrap" Margin="0,8,0,0" MinHeight="19"/>
             <TextBlock Text="Handy" FontWeight="SemiBold" Margin="0,18,0,8"/>
             <Button x:Name="HandyAn" Style="{StaticResource Flach}" HorizontalAlignment="Left"/>
             <TextBlock Text="Verbindet ein Android-Handy per USB-Kabel, ohne Internet. Abgeglichen wird jedes Mal, wenn du es anschließt." Foreground="{DynamicResource Leise}" FontSize="12.5" TextWrapping="Wrap" Margin="0,6,0,0"/>
@@ -413,7 +424,7 @@ function Update-Buch {
     $stand = "$([IO.File]::GetLastWriteTimeUtc($script:QuestDatei).Ticks)|$($script:heute)|$($script:seite)|$($script:monat)|$($script:auswahl)|$($script:planId)|$($script:offen.Quests)|$($script:offen.Glossar)|$($script:offen.Chronik)|$($script:chronikSuche)|$($script:suche)|$($script:einst.verfolgt)|$($script:gourmetMonat)|$($script:gourmetStand)|$(if ($script:seite -eq 'Gourmet') { Get-Region })|$($script:bilderStand)|$($script:einst.startort)|$(@($script:eingeklappt.Keys | Where-Object { $script:eingeklappt[$_] } | Sort-Object))"
     if ($stand -eq $script:buchStand) { return }
     switch ($script:seite) {
-        'Optionen' { Update-DesignSeite }
+        'Optionen' { Update-DesignSeite; Update-RezOptionen }
         'Gourmet' { Update-Gourmet }
         'Karte' { Update-Handykarte; $bu.WFlaeche.UpdateLayout(); Update-Weltkarte }
         'Kalender' { Update-Kalender @(Get-Quests) }
@@ -558,7 +569,7 @@ function Update-Liste {
             }
             elseif ($quests) {
                 @($(if ($m.id -eq $script:einst.verfolgt) { (L 'Verfolgt') }), $(if ($m.datum) { Get-TagText $m })) + @(Get-AngabenTexte $m) + @($(if (-not $m.datum) { Get-ErsteZeile ([string]$m.notiz) })) | Where-Object { $_ }
-            } elseif ($istAktuell) { ($aktuell | Where-Object { $_.eintrag.id -eq $m.id } | Select-Object -First 1).grund } elseif ($m.text) { Get-ErsteZeile ([string]$m.text) } else { $m.ort }
+            } elseif ($istAktuell) { ($aktuell | Where-Object { $_.eintrag.id -eq $m.id } | Select-Object -First 1).grund } else { @((Get-SterneText $m), $(if ($m.text) { Get-ErsteZeile ([string]$m.text) } else { $m.ort })) | Where-Object { $_ } }
             if ($unten) { $u = New-Text ($unten -join ' · ') 'Leise' 12.5; $u.TextWrapping = 'NoWrap'; $u.TextTrimming = 'CharacterEllipsis'; [void]$s.Children.Add($u) }
             $k.Content = $s
             [void]$bu.Eintraege.Children.Add($k)
@@ -603,6 +614,7 @@ function Update-Liste {
     else {
         $frage = Get-Frage $eintrag.kategorie @(Get-Kategorien)
         $bu.GFrage.Content = if ($frage) { (L "In Quests: {0} …" (Get-Anzeige $frage)) } else { (L 'Kein Feld in Quests …') }
+        Update-Sternfeld $eintrag
     }
     if (-not $script:geaendert) {
         # Nur bei echtem Unterschied setzen, sonst springt beim Schreiben der Cursor.
@@ -733,7 +745,7 @@ function Update-OrtInfo {
         if ($script:einst.startort -and -not $heim) { (L 'Wird gesucht …') }
         else {
             if ($heim.fehlt) { $heim = $null }
-            $ort = Get-Ort $text $heim -genau
+            $ort = Get-GlossarOrt $g $heim
             if ($ort.fehlt) { $farbe = 'Fehler'; (L 'Nicht gefunden. Versuch es genauer, zum Beispiel mit Straße, Hausnummer und Stadt.') }
             elseif ($ort) { $farbe = 'Fertig'; (L "Gefunden: {0}" $(Get-KurzName $ort.name $text)) }
             elseif ($script:sperre["ort:$(Get-OrtSchluessel $text $heim)|genau"]) { (L 'Die Ortssuche ist gerade nicht erreichbar.') } else { (L 'Wird gesucht …') }
@@ -941,7 +953,7 @@ function Register-BuchKlicks {
     Register-GourmetKlicks
     Register-KiKlicks
     Register-BildKlicks
-    Register-HandyKlicks
+    Register-HandyKlicks; Register-RezKlicks
     $bu.ROptionen.Add_Click({ Set-Seite 'Optionen' })
     $bu.BuchMikro.Add_Click({ Switch-Mikro })
 

@@ -15,23 +15,31 @@ if ($script:sprachDaten) { foreach ($n in $script:sprachDaten['symbole'].Keys) {
 
 # --- Welches Bild passt? ----------------------------------------------------------------------------
 # Das längste Stichwort im Titel gewinnt. Kurze müssen am Wortanfang stehen, "=wort" ein ganzes Wort sein.
+# Je Sprache eine Liste, das längste Stichwort zuerst, dazu ein Muster, das die meisten Titel sofort aussortiert.
+$script:symbolSuche = $null
+function Initialize-Symbolsuche {
+    $script:symbolSuche = @(foreach ($liste in $script:SymboleSprache, $script:Symbole) {
+        $nr = 0
+        $worte = @(foreach ($name in $script:Symbole.Keys) { foreach ($wort in @($liste[$name] | Where-Object { $_ })) {
+            $w = $wort.TrimStart('='); $nr++
+            @{ name = $name; nr = $nr; laenge = $w.Length; such = $(if (Test-Schriftzeichen $w) { $w } elseif ($wort[0] -eq '=') { " $w " } elseif ($w.Length -lt 7) { " $w" } else { $w }) }
+        } }) | Sort-Object { -$_.laenge }, { $_.nr }
+        if ($worte) { @{ worte = @($worte); muster = New-Object regex (@($worte | ForEach-Object { [regex]::Escape($_.such) }) -join '|'), 'CultureInvariant' } }
+    })
+}
 function Find-Symbol([string]$titel) {
     if ($script:titelSpeicher.ContainsKey($titel)) { return $script:titelSpeicher[$titel] }
-    $t = ConvertTo-Suchform $titel
-    $bester = ''; $laenge = 0
-    foreach ($liste in $script:SymboleSprache, $script:Symbole) {
-        foreach ($name in $script:Symbole.Keys) {
-            foreach ($wort in @($liste[$name] | Where-Object { $_ })) {
-                $w = $wort.TrimStart('=')
-                $da = if (Test-Schriftzeichen $w) { $t.Contains($w) } elseif ($wort[0] -eq '=') { $t.Contains(" $w ") } elseif ($w.Length -lt 7) { $t.Contains(" $w") } else { $t.Contains($w) }
-                if ($da -and $w.Length -gt $laenge) { $bester = $name; $laenge = $w.Length }
-            }
-        }
+    if ($null -eq $script:symbolSuche) { Initialize-Symbolsuche }
+    $t = ConvertTo-Suchform $titel; $bester = ''
+    foreach ($liste in $script:symbolSuche) {
+        if (-not $liste.muster.IsMatch($t)) { continue }
+        foreach ($w in $liste.worte) { if ($t.Contains($w.such)) { $bester = $w.name; break } }
         if ($bester) { break }
     }
     $script:titelSpeicher[$titel] = $bester
     $bester
 }
+
 function Get-QuestBilder {
     if ($null -eq $script:questBilder) {
         $script:questBilder = @{}

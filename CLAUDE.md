@@ -27,6 +27,7 @@ Persönliche Daten liegen in `~\Questleiste-Daten`, nie im Repo. Keine echten Qu
 - `glossar` mit Titel legt einen Eintrag an oder ergänzt ihn, ohne Titel zeigt es alle. Wissen gehört ins Glossar, Aufgaben sind Quests.
 - `-Ort` füllt die Minimap: nur echte Orte, Adressen, Gebiete oder der Name eines besonderen Orts aus dem Glossar.
 - Besonderer Ort: `glossar -Titel 'Zuhause' -Kategorie 'Besondere Orte' -Ort 'Lindenstraße 5, Lüneburg'`.
+- Eigene Bewertung: `glossar -Titel 'Café Sonne' -Kategorie 'Orte' -Ort 'Marktplatz 3, Lüneburg' -Sterne 4 -Notiz 'Guter Kuchen'`.
 - `-Wer 'Lisa, Jonas'` nennt beteiligte Personen; neue kommen von selbst ins Glossar unter „Besondere Personen“.
 - Eigene Kategorie als Feld: `glossar -Kategorie 'Werkzeug' -Frage 'Womit'`, danach bei Quests `-Feld Womit -Wert 'Bohrer, Leiter'`.
 - Gourmet-Event: `gegessen -Titel 'Grünkohl'` hakt ein Lebensmittel für diesen Monat ab, ohne Titel zeigt es alles.
@@ -52,6 +53,8 @@ Jeder Text im Fenster läuft über `L 'deutscher Text' werte` (Platzhalter `{0}`
 Gespeichert werden immer die deutschen Kennungen (Kategorien, Lebensmittel, Gruppen), übersetzt wird nur die Anzeige mit `Get-Anzeige`, zurück mit `Get-Kennung`. Datumsformate laufen auch über `L`, die Kultur ist `$script:Kultur`.
 
 Karte: Rohkacheln kommen von OpenFreeMap (nie von `tile.openstreetmap.org`, dort ist Mitnehmen verboten). `Kartenmaler.cs` (nur C# 5) und `handy\web\karte.js` zeichnen nach denselben Regeln aus `kartenstil.txt`, Änderungen immer in beiden. Das Kartenpaket fürs Handy lädt nur auf Knopfdruck, höchstens 3.000 Kacheln und 50 MB, vier Anfragen zugleich. Der Hinweis „© OpenMapTiles © OpenStreetMap“ muss auf jeder Karte stehen.
+
+Auf der Karte stehen von den Quests nur aktive: heute dran und offen, dazu die verfolgte. Regel in `Weltkarte.ps1` (`aktiv`) und `handy\web\app.js` (`kartenZiele`), Änderungen immer in beiden. Einträge mit `quelle` = `google` kommen aus `Rezension.ps1`; `lage` hält Koordinaten und die Adresse, zu der sie gehören.
 
 Wetterregeln stehen in `Wetter.ps1`: Schwellen für heute in `Get-TagesHinweise`, für die nächsten Tage in `Get-AusblickHinweise`.
 

@@ -6,7 +6,7 @@ $script:befehlSchlange = New-Object System.Collections.Queue
 $script:letzterBefehl = ''
 $script:rueck = $null          # Stand vor dem letzten Befehl
 
-$script:BefehlSchema = '{"type":"object","properties":{"aktionen":{"type":"array","items":{"type":"object","properties":{"art":{"type":"string","enum":["quest_neu","quest_aendern","quest_fertig","quest_offen","quest_loeschen","glossar_neu","glossar_aendern","glossar_loeschen","kategorie","gegessen","nicht_gegessen","verfolgen","startort","zeige","design","rueckgaengig"]},"id":{"type":"string"},"titel":{"type":"string"},"datum":{"type":"string"},"zeit":{"type":"string"},"ort":{"type":"string"},"wer":{"type":"string"},"felder":{"type":"array","items":{"type":"object","properties":{"frage":{"type":"string"},"wert":{"type":"string"}},"required":["frage","wert"]}},"frage":{"type":"string"},"text":{"type":"string"},"text_dazu":{"type":"string"},"kategorie":{"type":"string"},"bonus":{"type":"boolean"},"termin":{"type":"boolean"},"symbol":{"type":"string","enum":["",SYMBOLE]},"verfolgen":{"type":"boolean"},"wiederholung":{"type":"string","enum":["taeglich","werktags","woechentlich","monatlich","jaehrlich","nachErledigung","-"]},"abstand":{"type":"integer"},"bis":{"type":"string"},"seite":{"type":"string","enum":["quests","kalender","karte","glossar","chronik","gourmet","optionen","leiste"]},"design":{"type":"string","enum":[DESIGNS]},"muster":{"type":"string","enum":[MUSTER]}},"required":["art"]}},"antwort":{"type":"string"}},"required":["aktionen","antwort"]}'
+$script:BefehlSchema = '{"type":"object","properties":{"aktionen":{"type":"array","items":{"type":"object","properties":{"art":{"type":"string","enum":["quest_neu","quest_aendern","quest_fertig","quest_offen","quest_loeschen","glossar_neu","glossar_aendern","glossar_loeschen","kategorie","gegessen","nicht_gegessen","verfolgen","startort","zeige","design","rueckgaengig"]},"id":{"type":"string"},"titel":{"type":"string"},"datum":{"type":"string"},"zeit":{"type":"string"},"ort":{"type":"string"},"wer":{"type":"string"},"felder":{"type":"array","items":{"type":"object","properties":{"frage":{"type":"string"},"wert":{"type":"string"}},"required":["frage","wert"]}},"frage":{"type":"string"},"sterne":{"type":"integer"},"text":{"type":"string"},"text_dazu":{"type":"string"},"kategorie":{"type":"string"},"bonus":{"type":"boolean"},"termin":{"type":"boolean"},"symbol":{"type":"string","enum":["",SYMBOLE]},"verfolgen":{"type":"boolean"},"wiederholung":{"type":"string","enum":["taeglich","werktags","woechentlich","monatlich","jaehrlich","nachErledigung","-"]},"abstand":{"type":"integer"},"bis":{"type":"string"},"seite":{"type":"string","enum":["quests","kalender","karte","glossar","chronik","gourmet","optionen","leiste"]},"design":{"type":"string","enum":[DESIGNS]},"muster":{"type":"string","enum":[MUSTER]}},"required":["art"]}},"antwort":{"type":"string"}},"required":["aktionen","antwort"]}'
 
 function Get-GourmetKontext {
     $saison = @(Get-Saison (Get-Kalender (Get-Region)) $script:heute.Month); $gegessen = @(Get-MonatGegessen @(Get-Gegessen) $script:heute)
@@ -35,7 +35,7 @@ function Get-BefehlsText([string]$befehl) {
         [pscustomobject]$e
     })
     # Adressen besonderer Orte bleiben hier, die KI erfährt nur, dass es sie gibt.
-    $glossar = @(foreach ($g in @(Get-Glossar)) { if ($g.quelle -eq 'kontakt') { if (-not (& $kommt $g.titel)) { continue }; $g.text = '' }; [pscustomobject]@{ id = $g.id; titel = $g.titel; kategorie = $g.kategorie; adresse = $(if ($g.ort) { 'hinterlegt' } else { '' }); text = (& $kurz $g.text) } })
+    $glossar = @(foreach ($g in @(Get-Glossar)) { if ($g.quelle -in 'kontakt', 'google') { if (-not (& $kommt $g.titel)) { continue }; if ($g.quelle -eq 'kontakt') { $g.text = '' } }; [pscustomobject]@{ id = $g.id; titel = $g.titel; kategorie = $g.kategorie; adresse = $(if ($g.ort) { 'hinterlegt' } else { '' }); sterne = Get-Sterne $g; text = (& $kurz $g.text) } })
     $kl = @(Get-Kategorien)
     $kategorien = @(foreach ($n in (Get-KategorieNamen $glossar $kl)) { [pscustomobject]@{ kategorie = $n; feld = Get-Frage $n $kl } })
     @"
@@ -152,6 +152,7 @@ function Set-GlossarFelder($g, $a, $ql, $gl, $kl) {
         $g | Add-Member ort $adresse -Force
         if ($adresse -and $g.kategorie -eq 'Allgemein') { $g.kategorie = 'Besondere Orte' }
     }
+    if ([int]$a.sterne) { Set-Sterne $g ([int]$a.sterne) }
     if ($a.text -eq '-') { $g.text = '' } elseif ($a.text) { $g.text = [string]$a.text }
     if ($a.text_dazu) { $g.text = "$($g.text)`r`n$($a.text_dazu)".Trim() }
 }
@@ -208,7 +209,7 @@ function Invoke-Antwort($antwort, [string]$befehl) {
                     if ($a.art -eq 'glossar_neu') {
                         if (-not $a.titel) { throw (L 'Für das Glossar fehlt noch ein Name.') }
                         $x = $gl | Where-Object { $_.titel -eq $a.titel } | Select-Object -First 1
-                        if ($x) { $x.text = "$($x.text)`r`n$($a.text)$($a.text_dazu)".Trim(); Set-GlossarFelder $x ([pscustomobject]@{ ort = $a.ort }) $ql $gl $kl; $bericht.Add((L "Im Glossar ergänzt: {0}" $($x.titel))) }
+                        if ($x) { $x.text = "$($x.text)`r`n$($a.text)$($a.text_dazu)".Trim(); Set-GlossarFelder $x ([pscustomobject]@{ ort = $a.ort; sterne = $a.sterne }) $ql $gl $kl; $bericht.Add((L "Im Glossar ergänzt: {0}" $($x.titel))) }
                         else { $x = New-GlossarEintrag $a.titel 'Allgemein' ''; Set-GlossarFelder $x $a $ql $gl $kl; $gl.Add($x); $bericht.Add((L "Ins Glossar geschrieben: {0}" $($x.titel))) }
                         continue
                     }

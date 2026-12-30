@@ -174,7 +174,7 @@ function karteFeld() {
 }
 // Alles Eingetragene mit Ort. Am Handy Geändertes bekommt seinen Punkt erst beim nächsten Abgleich, außer der Ort steht im Glossar.
 function kartenZiele(nurHeute) {
-  const k = kartenDaten(), orte = k.orte || {}, jetzt = nurHeute && new Set(Logik.tagesQuests(daten.quests, heute, heute).filter(e => !e.fertig).map(e => e.quest.id)), aus = [], verfolgt = (daten.aussehen || {}).verfolgt;
+  const k = kartenDaten(), orte = k.orte || {}, jetzt = new Set(Logik.tagesQuests(daten.quests, heute, heute).filter(e => !e.fertig).map(e => e.quest.id)), aus = [], verfolgt = (daten.aussehen || {}).verfolgt;
   const gleich = (o, e, art) => o && (o.text === undefined || o.text === (art === 'quest' ? [e.ort || '', e.wer || ''].join('|') : e.ort || '')) ? o : null;
   const glossar = new Map(daten.glossar.map(g => [g.titel.trim().toLowerCase(), g])), dazu = (e, art, ort, mehr) => { const p = ort && Karte.punkt(ort.lat, ort.lon); aus.push({ id: e.id, art, titel: e.titel, eintrag: e, ort, x: p && p[0], y: p && p[1], ...mehr }); };
   for (const q of daten.quests) {
@@ -183,11 +183,14 @@ function kartenZiele(nurHeute) {
     if (!ort) for (const n of q.ort ? [q.ort] : (q.wer || '').split(/[,;&]/)) { const g = glossar.get(n.trim().toLowerCase()); if (g && g.ort) { ort = gleich(orte[g.id], g, 'glossar'); wo = wo || g.titel; if (ort) break; } }
     if (!ort && !q.ort) continue;
     const fertig = !!q.erledigtAm || !!q.beendet; if (nurHeute && (fertig || !ort)) continue;
-    dazu(q, 'quest', ort, { bonus: q.bonus, fertig, verfolgt: q.id === verfolgt, bild: bildQuelle(bildName(q)), unter: [q.datum && datum(q.datum, KURZ) + (q.zeit ? ' ' + q.zeit : ''), wo || q.wer].filter(Boolean).join(' · '), suche: [q.titel, q.ort, q.wer, q.notiz].join(' ') });
+    dazu(q, 'quest', ort, { bonus: q.bonus, fertig, aktiv: !fertig && (jetzt.has(q.id) || q.id === verfolgt), verfolgt: q.id === verfolgt, bild: bildQuelle(bildName(q)), unter: [q.datum && datum(q.datum, KURZ) + (q.zeit ? ' ' + q.zeit : ''), wo || q.wer].filter(Boolean).join(' · '), suche: [q.titel, q.ort, q.wer, q.notiz].join(' ') });
   }
-  if (!nurHeute) for (const g of daten.glossar) if (g.ort) { const o = gleich(orte[g.id], g, 'glossar'); dazu(g, 'glossar', o, { bild: bildQuelle((orte[g.id] || {}).bild || 'reise'), unter: `${anzeige(g.kategorie)} · ${g.ort}`, suche: [g.titel, anzeige(g.kategorie), g.ort, g.text].join(' ') }); }
+  if (!nurHeute) for (const g of daten.glossar) if (g.ort) { const o = gleich(orte[g.id], g, 'glossar'); dazu(g, 'glossar', o, { aktiv: true, rezension: sterneText(g) && (g.text || '').trim(), bild: bildQuelle((orte[g.id] || {}).bild || 'reise'), unter: [sterneText(g), anzeige(g.kategorie), g.ort].filter(Boolean).join(' · '), suche: [g.titel, anzeige(g.kategorie), g.ort, g.text].join(' ') }); }
   return aus;
 }
+// --- Eigene Bewertungen: "sterne" 1 bis 5 am Glossareintrag, wie in Rezension.ps1 am PC ---
+const sterne = g => { const n = Number(g.sterne); return n >= 1 && n <= 5 ? Math.floor(n) : 0; };
+const sterneText = g => sterne(g) ? '★'.repeat(sterne(g)) + '☆'.repeat(5 - sterne(g)) : '';
 // --- Große Karte ---
 const welt = { x: -1, y: 0, z: 13, wahl: [], suche: '' };
 function zeigeKarte(id) { welt.suche = ''; welt.wahl = id ? [id] : []; const e = id && kartenZiele().find(x => x.id === id && x.ort); if (e) { welt.x = e.x; welt.y = e.y; welt.z = Math.max(welt.z, 14); } gehe('Karte'); }
@@ -197,7 +200,7 @@ function seiteKarte() {
   if (!speicher.kartenStand()) return [el('p', { klasse: 'leise', text: L('Die Karte kommt per Kabel vom PC. Lade sie dort im Questbuch unter »Karte« für das Handy und schließ es danach an.') })];
   const flaeche = el('div', { klasse: 'welt' }), c = el('canvas'), zeichenFeld = el('div', { klasse: 'zeichenfeld' }), info = el('div', { klasse: 'weltinfo' }), liste = el('div', { klasse: 'weltliste', hidden: true });
   const heim = k.heim && Karte.punkt(k.heim.lat, k.heim.lon), masse = () => [flaeche.clientWidth, flaeche.clientHeight];
-  const passend = () => mitOrt.filter(e => welt.suche ? passt(welt.suche, e.suche) : !e.fertig || welt.wahl.includes(e.id));
+  const passend = () => mitOrt.filter(e => welt.suche ? passt(welt.suche, e.suche) : e.aktiv || welt.wahl.includes(e.id));
   const ausschnitt = p => { if (!p.length) return; const [b, h] = masse(), x = p.map(e => e.x), y = p.map(e => e.y), x0 = Math.min(...x), x1 = Math.max(...x), y0 = Math.min(...y), y1 = Math.max(...y); let z = 15; while (z > 3 && ((x1 - x0) * 256 * 2 ** z > b - 80 || (y1 - y0) * 256 * 2 ** z > h - 120)) z--; Object.assign(welt, { x: (x0 + x1) / 2, y: (y0 + y1) / 2, z }); };
   const gruppen = n => { const aus = []; for (const e of passend().sort((a, b) => welt.wahl.includes(b.id) - welt.wahl.includes(a.id) || !!b.verfolgt - !!a.verfolgt || (a.art === 'quest' ? 0 : 1) - (b.art === 'quest' ? 0 : 1) || a.titel.localeCompare(b.titel))) { const g = aus.find(g => Math.abs(g[0].x - e.x) * n < 34 && Math.abs(g[0].y - e.y) * n < 38); if (g) g.push(e); else aus.push([e]); } return aus; };
   const waehle = g => { const weit = Math.max(...g.map(e => Math.max(Math.abs(e.x - g[0].x), Math.abs(e.y - g[0].y)))) * 256 * 2 ** 18; if (g.length > 1 && weit > 40 && welt.z < 18) { const z = welt.z; welt.wahl = []; ausschnitt(g); welt.z = Math.min(18, Math.max(welt.z, z + 1)); } else welt.wahl = g.map(e => e.id); neu(); };
@@ -212,9 +215,9 @@ function seiteKarte() {
     flaeche.classList.toggle('leerekarte', !da);
   };
   const neu = () => { runde++; male(); const da = alle.filter(e => welt.wahl.includes(e.id)); info.hidden = !da.length;
-    info.replaceChildren(...da.map(e => el('button', { klasse: 'eintrag buchzeile' + (e.bonus ? ' bonus' : ''), onclick: () => e.art === 'quest' ? questBlatt(e.eintrag) : glossarBlatt(e.eintrag) }, ladeBild(e.bild, 'symbole/aufgabe.jpg', e.art), el('span', {}, el('b', { text: e.titel }), el('small', { text: [e.unter, k.heim && e.ort && Karte.meter(k.heim, e.ort) >= 40 && L('{0} Luftlinie', strecke(Karte.meter(k.heim, e.ort)))].filter(Boolean).join(' · ') }))))); };
+    info.replaceChildren(...da.map(e => el('button', { klasse: 'eintrag buchzeile' + (e.bonus ? ' bonus' : ''), onclick: () => e.art === 'quest' ? questBlatt(e.eintrag) : glossarBlatt(e.eintrag) }, ladeBild(e.bild, 'symbole/aufgabe.jpg', e.art), el('span', {}, el('b', { text: e.titel }), el('small', { text: [e.unter, k.heim && e.ort && Karte.meter(k.heim, e.ort) >= 40 && L('{0} Luftlinie', strecke(Karte.meter(k.heim, e.ort)))].filter(Boolean).join(' · ') }), e.rezension && el('span', { klasse: 'rezension', text: e.rezension.length > 280 ? e.rezension.slice(0, 280).trimEnd() + ' …' : e.rezension }))))); };
   const stufe = (um, px, py) => { const [b, h] = masse(), z = Math.max(3, Math.min(18, welt.z + um)), dx = px === undefined ? 0 : px - b / 2, dy = py === undefined ? 0 : py - h / 2, a = 256 * 2 ** welt.z, n = 256 * 2 ** z; welt.x += dx / a - dx / n; welt.y = Math.min(1, Math.max(0, welt.y + dy / a - dy / n)); welt.z = z; };
-  const zeigeListe = () => { liste.hidden = !welt.suche && document.activeElement !== feld; if (liste.hidden) return; const da = alle.filter(e => welt.suche ? passt(welt.suche, e.suche) : !e.fertig).sort((a, b) => !!b.verfolgt - !!a.verfolgt || !!a.fertig - !!b.fertig || a.titel.localeCompare(b.titel, kultur()));
+  const zeigeListe = () => { liste.hidden = !welt.suche && document.activeElement !== feld; if (liste.hidden) return; const da = alle.filter(e => welt.suche ? passt(welt.suche, e.suche) : e.aktiv).sort((a, b) => !!b.verfolgt - !!a.verfolgt || !!a.fertig - !!b.fertig || a.titel.localeCompare(b.titel, kultur()));
     runde++; liste.replaceChildren(...(da.length ? da.slice(0, 60).map(e => el('button', { klasse: 'eintrag buchzeile' + (e.bonus ? ' bonus' : ''), onclick: () => { feld.blur(); feld.value = welt.suche = ''; welt.wahl = [e.id]; if (e.ort) { welt.x = e.x; welt.y = e.y; welt.z = e.ort.flaeche || e.ort.radius ? 12 : Math.max(15, Math.round(welt.z)); } liste.hidden = true; neu(); } }, ladeBild(e.bild, 'symbole/aufgabe.jpg', e.art), el('span', {}, el('b', { text: e.titel }), el('small', { text: e.ort ? e.unter : L('Kommt mit dem nächsten Abgleich auf die Karte') })))) : [el('p', { klasse: 'leise', text: welt.suche ? L('Nichts gefunden zu »{0}«.', welt.suche) : L('Noch nichts mit Ort. Trag bei einer Quest einen Ort ein oder im Glossar eine Adresse, dann erscheint sie hier.') })])); };
   const feld = el('input', { type: 'search', placeholder: L('Auf der Karte finden'), 'aria-label': L('Auf der Karte finden'), value: welt.suche, oninput: e => { welt.suche = e.target.value.trim(); welt.wahl = []; zeigeListe(); neu(); }, onfocus: () => zeigeListe(), onblur: () => setTimeout(zeigeListe, 200) });
   // Ein Finger schiebt, zwei Finger zoomen. Beim Ziehen wird das Bild nur bewegt, gezeichnet wird höchstens einmal je Bildwechsel.
@@ -391,7 +394,7 @@ function glossarListe() {
   if (!treffer.length) return [el('p', { klasse: 'leise', text: suche ? L('Nichts gefunden zu »{0}«.', suche) : L('Noch nichts im Glossar.') })];
   return Logik.kategorien(treffer, []).flatMap(k => {
     const teil = treffer.filter(g => g.kategorie === k).sort((a, b) => a.titel.localeCompare(b.titel, kultur()));
-    return teil.length ? rubrik('g' + k, anzeige(k), teil.length, () => teil.map(g => { const unter = [g.ort, (g.text || '').split('\n')[0]].filter(Boolean).join(' · ');
+    return teil.length ? rubrik('g' + k, anzeige(k), teil.length, () => teil.map(g => { const unter = [sterneText(g), g.ort, (g.text || '').split('\n')[0]].filter(Boolean).join(' · ');
       return el('button', { klasse: 'eintrag buchzeile', onclick: () => glossarBlatt(g) }, el('span', {}, el('b', { text: g.titel }), unter && el('small', { text: unter }))); }), suche) : [];
   });
 }
@@ -513,17 +516,20 @@ function glossarBlatt(g) {
       if (!x) { x = { id: g ? g.id : neueId(), titel: name, kategorie: k, text: '', ort: '' }; d.glossar.push(x); }
       // Quests, die den alten Namen nennen, ziehen mit.
       if (x.titel !== name) for (const q of d.quests) { if (q.ort === x.titel) q.ort = name; if (q.wer) q.wer = q.wer.split(/(\s*[,;&]\s*)/).map(t => t === x.titel ? name : t).join(''); }
-      x.titel = name; x.kategorie = k; x.ort = ort.value.trim();
+      x.titel = name; x.kategorie = k; x.ort = ort.value.trim(); if (n !== sterne(x)) x.sterne = n;
       if (text.value.trim() !== (alt.text || '').replace(/\r/g, '').trim()) x.text = text.value.trim().replace(/\n/g, '\r\n');
     });
     if (ok) blattZu();
   };
+  let n = sterne(alt); const reihe = el('div', { klasse: 'sterne', role: 'group', 'aria-label': L('Bewertung') });
+  const zeigeSterne = () => reihe.replaceChildren(...[1, 2, 3, 4, 5].map(i => el('button', { type: 'button', klasse: i <= n ? 'an' : null, 'aria-label': L('{0} von 5 Sternen', i), 'aria-pressed': String(i === n), text: i <= n ? '★' : '☆', onclick: () => { n = i === n ? 0 : i; zeigeSterne(); } })));
+  zeigeSterne();
   const loeschen = g && (() => {
     let weg, stelle;
     if (!aendern(d => { stelle = d.glossar.findIndex(y => y.id === g.id); if (stelle >= 0) weg = d.glossar.splice(stelle, 1)[0]; })) return;
     blattZu(); if (weg) zeigeHinweis(L('Gelöscht'), L('Rückgängig'), () => { aendern(d => { d.glossar.splice(stelle, 0, weg); }); zeichnen(); });
   });
-  blattAuf(g ? g.titel : L('Neuer Glossareintrag'), el('div', {}, beschriftet(L('Name'), titel), beschriftet(L('Kategorie'), kategorie), neueFeld, beschriftet(L('Adresse'), ort), beschriftet(L('Notizen'), text)), speichern, loeschen);
+  blattAuf(g ? g.titel : L('Neuer Glossareintrag'), el('div', {}, beschriftet(L('Name'), titel), beschriftet(L('Kategorie'), kategorie), neueFeld, beschriftet(L('Adresse'), ort), el('div', { klasse: 'feld' }, el('span', { text: L('Bewertung') }), reihe), beschriftet(L('Notizen'), text)), speichern, loeschen);
   if (!g) titel.focus();
 }
 if (window.Handy || window.TESTDATEN) neuerStand();
