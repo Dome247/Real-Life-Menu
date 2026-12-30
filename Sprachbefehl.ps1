@@ -6,7 +6,7 @@ $script:befehlSchlange = New-Object System.Collections.Queue
 $script:letzterBefehl = ''
 $script:rueck = $null          # Stand vor dem letzten Befehl
 
-$script:BefehlSchema = '{"type":"object","properties":{"aktionen":{"type":"array","items":{"type":"object","properties":{"art":{"type":"string","enum":["quest_neu","quest_aendern","quest_fertig","quest_offen","quest_loeschen","glossar_neu","glossar_aendern","glossar_loeschen","kategorie","verfolgen","startort","zeige","design","rueckgaengig"]},"id":{"type":"string"},"titel":{"type":"string"},"datum":{"type":"string"},"zeit":{"type":"string"},"ort":{"type":"string"},"wer":{"type":"string"},"felder":{"type":"array","items":{"type":"object","properties":{"frage":{"type":"string"},"wert":{"type":"string"}},"required":["frage","wert"]}},"frage":{"type":"string"},"text":{"type":"string"},"text_dazu":{"type":"string"},"kategorie":{"type":"string"},"bonus":{"type":"boolean"},"verfolgen":{"type":"boolean"},"wiederholung":{"type":"string","enum":["taeglich","werktags","woechentlich","monatlich","jaehrlich","nachErledigung","-"]},"abstand":{"type":"integer"},"bis":{"type":"string"},"seite":{"type":"string","enum":["quests","kalender","glossar","chronik","optionen","leiste"]},"design":{"type":"string","enum":[DESIGNS]},"muster":{"type":"string","enum":[MUSTER]}},"required":["art"]}},"antwort":{"type":"string"}},"required":["aktionen","antwort"]}'
+$script:BefehlSchema = '{"type":"object","properties":{"aktionen":{"type":"array","items":{"type":"object","properties":{"art":{"type":"string","enum":["quest_neu","quest_aendern","quest_fertig","quest_offen","quest_loeschen","glossar_neu","glossar_aendern","glossar_loeschen","kategorie","gegessen","nicht_gegessen","verfolgen","startort","zeige","design","rueckgaengig"]},"id":{"type":"string"},"titel":{"type":"string"},"datum":{"type":"string"},"zeit":{"type":"string"},"ort":{"type":"string"},"wer":{"type":"string"},"felder":{"type":"array","items":{"type":"object","properties":{"frage":{"type":"string"},"wert":{"type":"string"}},"required":["frage","wert"]}},"frage":{"type":"string"},"text":{"type":"string"},"text_dazu":{"type":"string"},"kategorie":{"type":"string"},"bonus":{"type":"boolean"},"verfolgen":{"type":"boolean"},"wiederholung":{"type":"string","enum":["taeglich","werktags","woechentlich","monatlich","jaehrlich","nachErledigung","-"]},"abstand":{"type":"integer"},"bis":{"type":"string"},"seite":{"type":"string","enum":["quests","kalender","glossar","chronik","gourmet","optionen","leiste"]},"design":{"type":"string","enum":[DESIGNS]},"muster":{"type":"string","enum":[MUSTER]}},"required":["art"]}},"antwort":{"type":"string"}},"required":["aktionen","antwort"]}'
 
 function Get-ClaudePfad {
     $c = Get-Command claude.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -14,6 +14,36 @@ function Get-ClaudePfad {
     foreach ($p in "$HOME\.local\bin\claude.exe", "$env:LOCALAPPDATA\Microsoft\WinGet\Links\claude.exe") { if (Test-Path -LiteralPath $p) { return $p } }
 }
 
+# Startet eine Anfrage an die KI. Alle Anfragen der App laufen hier durch.
+function Start-KiLauf([string]$regelDatei, [string]$schema, [string]$eingabe) {
+    $exe = Get-ClaudePfad
+    if (-not $exe) { throw 'Claude Code ist nicht installiert.' }
+    $psi = New-Object Diagnostics.ProcessStartInfo $exe
+    $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true; $psi.WorkingDirectory = [IO.Path]::GetTempPath()
+    $psi.RedirectStandardInput = $true; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
+    $psi.StandardOutputEncoding = $script:Utf8; $psi.StandardErrorEncoding = $script:Utf8
+    $psi.Arguments = '-p --safe-mode --model sonnet --tools "" --strict-mcp-config --no-session-persistence --output-format json' +
+        " --system-prompt-file `"$regelDatei`" --json-schema `"$($schema.Replace('"', '\"'))`""
+    $bytes = $script:Utf8.GetBytes($eingabe)
+    $p = [Diagnostics.Process]::Start($psi)
+    $lauf = @{ prozess = $p; aus = $p.StandardOutput.ReadToEndAsync(); fehler = $p.StandardError.ReadToEndAsync() }
+    try { $p.StandardInput.BaseStream.Write($bytes, 0, $bytes.Length); $p.StandardInput.Close() } catch { Close-KiLauf $lauf; throw }
+    $lauf
+}
+function Read-KiAntwort([string]$json) {
+    $r = ConvertFrom-Json $json
+    if ($r.is_error) { throw [string]$r.result }
+    if ($r.structured_output) { $r.structured_output } else { ConvertFrom-Json $r.result }
+}
+function Close-KiLauf($lauf) {
+    try { if (-not $lauf.prozess.HasExited) { $lauf.prozess.Kill() } } catch { }
+    $lauf.prozess.Dispose()
+}
+
+function Get-GourmetKontext {
+    $saison = @(Get-Saison (Get-Kalender (Get-Region)) $script:heute.Month); $gegessen = @(Get-MonatGegessen @(Get-Gegessen) $script:heute)
+    "frisch: $(($saison | Where-Object art -eq 'frisch' | ForEach-Object name) -join ', '); Lager: $(($saison | Where-Object art -eq 'lager' | ForEach-Object name) -join ', '); diesen Monat gegessen: $($gegessen -join ', ')"
+}
 function Get-BefehlsText([string]$befehl) {
     $jetzt = Get-Date
     $tage = foreach ($i in 0..14) { $jetzt.AddDays($i).ToString('dddd yyyy-MM-dd', $script:De) }
@@ -42,6 +72,7 @@ ANGEZEIGTER TAG: $(ConvertTo-Tag $script:tag)
 QUESTS: $(ConvertTo-Json -InputObject $quests -Compress)
 GLOSSAR: $(ConvertTo-Json -InputObject $glossar -Compress)
 KATEGORIEN: $(ConvertTo-Json -InputObject $kategorien -Compress)
+GOURMET-EVENT: $(Get-GourmetKontext)
 WETTER AM STARTORT: $(Get-WetterKontext)
 LETZTER BEFEHL: $(if ($script:letzterBefehl) { $script:letzterBefehl } else { 'keiner' })
 
@@ -52,20 +83,9 @@ BEFEHL: $befehl
 function Start-Befehl([string]$befehl) {
     if ($script:befehlLauf) { $script:befehlSchlange.Enqueue($befehl); return }
     try {
-        $exe = Get-ClaudePfad
-        if (-not $exe) { throw 'Claude Code ist nicht installiert.' }
         $liste = { param($werte) ($werte | ForEach-Object { "`"$_`"" }) -join ',' }
         $schema = $script:BefehlSchema.Replace('DESIGNS', (& $liste $script:Designs.Keys)).Replace('MUSTER', (& $liste $script:Muster))
-        $psi = New-Object Diagnostics.ProcessStartInfo $exe
-        $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true; $psi.WorkingDirectory = [IO.Path]::GetTempPath()
-        $psi.RedirectStandardInput = $true; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
-        $psi.StandardOutputEncoding = $script:Utf8; $psi.StandardErrorEncoding = $script:Utf8
-        $psi.Arguments = '-p --safe-mode --model sonnet --tools "" --strict-mcp-config --no-session-persistence --output-format json' +
-            " --system-prompt-file `"$(Join-Path $PSScriptRoot 'sprachbefehl.txt')`" --json-schema `"$($schema.Replace('"', '\"'))`""
-        $bytes = $script:Utf8.GetBytes((Get-BefehlsText $befehl))
-        $p = [Diagnostics.Process]::Start($psi)
-        $script:befehlLauf = @{ prozess = $p; befehl = $befehl; ende = (Get-Date).AddSeconds(60); aus = $p.StandardOutput.ReadToEndAsync(); fehler = $p.StandardError.ReadToEndAsync() }
-        $p.StandardInput.BaseStream.Write($bytes, 0, $bytes.Length); $p.StandardInput.Close()
+        $script:befehlLauf = (Start-KiLauf (Join-Path $PSScriptRoot 'sprachbefehl.txt') $schema (Get-BefehlsText $befehl)) + @{ befehl = $befehl; ende = (Get-Date).AddSeconds(60) }
         Show-Meldung "Ich überlege: »$(Get-ErsteZeile $befehl)«" 'Leise'
         $befehlsuhr.Start()
     } catch {
@@ -76,10 +96,7 @@ function Start-Befehl([string]$befehl) {
 
 function Stop-Befehl {
     $befehlsuhr.Stop()
-    if ($script:befehlLauf) {
-        try { if (-not $script:befehlLauf.prozess.HasExited) { $script:befehlLauf.prozess.Kill() } } catch { }
-        $script:befehlLauf.prozess.Dispose()
-    }
+    if ($script:befehlLauf) { Close-KiLauf $script:befehlLauf }
     $script:befehlLauf = $null
 }
 
@@ -106,9 +123,7 @@ $befehlsuhr.Add_Tick({
     $grund = ''; $antwort = $null
     if ($lauf.prozess.HasExited -and $lauf.aus.IsCompleted) {
         try {
-            $r = ConvertFrom-Json $lauf.aus.Result
-            if ($r.is_error) { throw [string]$r.result }
-            $antwort = if ($r.structured_output) { $r.structured_output } else { ConvertFrom-Json $r.result }
+            $antwort = Read-KiAntwort $lauf.aus.Result
             if ($null -eq $antwort.aktionen) { throw 'Unklare Antwort' }
         } catch { $antwort = $null; $grund = Get-ErsteZeile "$($_.Exception.Message)" }
     } elseif ((Get-Date) -gt $lauf.ende) { $grund = 'Zeit abgelaufen' }
@@ -171,7 +186,7 @@ function Invoke-Antwort($antwort, [string]$befehl) {
     $status = @{ fehler = ''; tag = ''; verfolgen = $null }
     Save-Eintrag
 
-    $datenArten = @($aktionen | Where-Object { $_.art -match '^(quest|glossar)_|^kategorie$' })
+    $datenArten = @($aktionen | Where-Object { $_.art -match '^(quest|glossar)_|^kategorie$|gegessen$' })
     $loeschen = @($aktionen | Where-Object { $_.art -match '_loeschen$' })
     if ($loeschen.Count) {
         $namen = @(@(Get-Quests) + @(Get-Glossar) | Where-Object { $_.id -in $loeschen.id })
@@ -185,7 +200,7 @@ function Invoke-Antwort($antwort, [string]$befehl) {
         try {
             # Alles oder nichts: Bei einem Fehler wird gar nichts gespeichert.
             Edit-Quests {
-                param($ql, $gl, $kl)
+                param($ql, $gl, $kl, $el)
                 $eintraege = { param($quest) $n = @(Add-FeldEintraege $gl $kl $quest); if ($n) { $bericht.Add("Neu im Glossar: $($n -join ', ')") } }
                 # Kategorien zuerst, damit neue Felder im selben Befehl schon gelten
                 foreach ($a in @($datenArten | Sort-Object { $_.art -ne 'kategorie' })) {
@@ -194,6 +209,15 @@ function Invoke-Antwort($antwort, [string]$befehl) {
                         $frage = if ($a.frage -eq '-') { '' } elseif ($a.frage) { $a.frage } else { Get-Frage $a.kategorie $kl }
                         Set-Frage $ql $gl $kl $a.kategorie $frage; $frage = Get-Frage $a.kategorie $kl
                         $bericht.Add("Kategorie $($a.kategorie)" + $(if ($frage) { ": in Quests unter »$frage«" } else { ': kein Feld in Quests' }))
+                        continue
+                    }
+                    if ($a.art -like '*gegessen') {
+                        $tagX = if ($a.datum) { ConvertFrom-Tag (Get-AktionsDatum $a.datum) } else { $script:heute }
+                        if ($tagX -gt $script:heute) { throw 'Das liegt noch in der Zukunft.' }
+                        $l = Get-Saison (Get-Kalender (Get-Region)) $tagX.Month | Where-Object { $_.name -eq $a.titel } | Select-Object -First 1
+                        if (-not $l) { throw "»$($a.titel)« steht im $($tagX.ToString('MMMM', $script:De)) nicht im Gourmet-Event." }
+                        Set-Gegessen $el $l.name ($a.art -eq 'gegessen') $tagX
+                        $bericht.Add($(if ($a.art -eq 'gegessen') { "Gegessen: $($l.name)" } else { "Wieder offen: $($l.name)" }))
                         continue
                     }
                     if ($a.art -eq 'quest_neu') {

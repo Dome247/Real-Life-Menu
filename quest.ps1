@@ -1,6 +1,6 @@
 ﻿# Befehle zum Eintragen und Ändern. Beispiele stehen in CLAUDE.md.
 param(
-    [Parameter(Position = 0)][ValidateSet('liste', 'neu', 'aendern', 'fertig', 'offen', 'loeschen', 'glossar', 'chronik')][string]$Befehl = 'liste',
+    [Parameter(Position = 0)][ValidateSet('liste', 'neu', 'aendern', 'fertig', 'offen', 'loeschen', 'glossar', 'chronik', 'gegessen')][string]$Befehl = 'liste',
     [string]$Id, [string]$Titel,
     [string]$Datum,   # yyyy-MM-dd, leer = Notizbuch
     [string]$Zeit,    # HH:mm
@@ -59,6 +59,13 @@ switch ($Befehl) {
         "${Befehl}: $Id"
     }
     'chronik' { Get-Chronik @(Get-Quests) | ForEach-Object { "$($_.tag)  $($_.quest.titel)" } }
+    'gegessen' {
+        # Ohne Titel: alles Gegessene. Mit Titel: im Gourmet-Event abhaken.
+        if (-not $Titel) { Get-Gegessen | Sort-Object tag | ForEach-Object { "$($_.tag)  $($_.name)" }; break }
+        $tag = if ($Datum) { ConvertFrom-Tag $Datum } else { (Get-Date).Date }
+        Edit-Quests { param($ql, $gl, $kl, $el) Set-Gegessen $el $Titel $true $tag }
+        "Gegessen: $Titel"
+    }
     'glossar' {
         if ($Kategorie -and $PSBoundParameters.ContainsKey('Frage')) {
             Edit-Quests { param($ql, $gl, $kl) Set-Frage $ql $gl $kl $Kategorie $Frage }

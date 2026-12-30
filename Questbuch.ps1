@@ -62,6 +62,7 @@ $script:BuchXaml = @'
           <Button x:Name="RKalender" Style="{StaticResource Reiter}" Content="Kalender"/>
           <Button x:Name="RGlossar" Style="{StaticResource Reiter}" Content="Glossar"/>
           <Button x:Name="RChronik" Style="{StaticResource Reiter}" Content="Chronik"/>
+          <Button x:Name="RGourmet" Style="{StaticResource Reiter}" Content="Gourmet"/>
           <Button x:Name="ROptionen" Style="{StaticResource Reiter}" Content="Optionen"/>
         </StackPanel>
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
@@ -160,6 +161,34 @@ $script:BuchXaml = @'
             <TextBox x:Name="FText" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Padding="12" AutomationProperties.Name="Notizen"/>
           </DockPanel>
         </Grid>
+        <DockPanel x:Name="SGourmet">
+          <Grid DockPanel.Dock="Top">
+            <TextBlock x:Name="GTitel" FontFamily="{DynamicResource Zier}" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource Akzent}" VerticalAlignment="Center"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+              <Button x:Name="GFrueher" Style="{DynamicResource Knopf}" Content="&#xE76B;" ToolTip="Monat zurück" AutomationProperties.Name="Gourmet Monat zurück"/>
+              <Button x:Name="GJetzt" Style="{StaticResource Flach}" Content="Dieser Monat" Padding="10,3" Margin="4,0"/>
+              <Button x:Name="GSpaeter" Style="{DynamicResource Knopf}" Content="&#xE76C;" ToolTip="Monat vor" AutomationProperties.Name="Gourmet Monat vor"/>
+            </StackPanel>
+          </Grid>
+          <TextBlock x:Name="GStand" DockPanel.Dock="Top" Margin="0,8,0,6" TextWrapping="Wrap"/>
+          <ProgressBar x:Name="GBalken" DockPanel.Dock="Top" Height="4" BorderThickness="0" Background="{DynamicResource Feld}" Foreground="{DynamicResource Fertig}" Margin="0,0,0,12" AutomationProperties.Name="Fortschritt im Gourmet-Event"/>
+          <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
+              <Button x:Name="GEigen" Style="{StaticResource Flach}" Content="Eigenes Lebensmittel …"/>
+              <Button x:Name="GLeiste" Style="{StaticResource Flach}" Margin="0"/>
+            </StackPanel>
+            <StackPanel Margin="0,0,16,0">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="Region" Foreground="{DynamicResource Leise}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                <TextBox x:Name="GRegion" Width="180" MaxLength="60" AutomationProperties.Name="Region"/>
+                <Button x:Name="GRegionWahl" Style="{StaticResource Flach}" FontFamily="Segoe MDL2 Assets" FontSize="10" Padding="8" Content="&#xE70D;" Margin="4,0,8,0" AutomationProperties.Name="Region wählen"/>
+                <Button x:Name="GNeuErstellen" Style="{StaticResource Flach}" Content="Neu erstellen" ToolTip="Kalender noch einmal von Claude erstellen lassen"/>
+              </StackPanel>
+              <TextBlock x:Name="GRegionInfo" Foreground="{DynamicResource Leise}" FontSize="12.5" TextWrapping="Wrap" Margin="0,5,0,0"/>
+            </StackPanel>
+          </DockPanel>
+          <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel x:Name="GInhalt" Margin="0,0,8,0"/></ScrollViewer>
+        </DockPanel>
         <ScrollViewer x:Name="SOptionen" VerticalScrollBarVisibility="Auto">
           <StackPanel MaxWidth="760" HorizontalAlignment="Left">
             <TextBlock Text="Minimap und Wetter" FontWeight="SemiBold" Margin="0,4,0,8"/>
@@ -248,10 +277,11 @@ function Set-Seite([string]$seite) {
     if ($seite -ne 'Kalender') { $script:planId = '' }
     $script:neuKategorie = ''
     $bu.SKalender.Visibility = if ($seite -eq 'Kalender') { 'Visible' } else { 'Collapsed' }
+    $bu.SGourmet.Visibility = if ($seite -eq 'Gourmet') { 'Visible' } else { 'Collapsed' }
     $bu.SOptionen.Visibility = if ($seite -eq 'Optionen') { 'Visible' } else { 'Collapsed' }
     $bu.SListe.Visibility = if ($seite -in 'Quests', 'Glossar', 'Chronik') { 'Visible' } else { 'Collapsed' }
     $script:laedt = $true; $bu.Neu.Text = if ($seite -eq 'Chronik') { $script:chronikSuche } else { '' }; $script:laedt = $false
-    foreach ($s in 'Quests', 'Kalender', 'Glossar', 'Chronik', 'Optionen') {
+    foreach ($s in 'Quests', 'Kalender', 'Glossar', 'Chronik', 'Gourmet', 'Optionen') {
         $an = $s -eq $seite
         Set-Farbe $bu["R$s"] $(if ($an) { 'Akzent' } else { 'Leise' })
         if ($an) { Set-Rahmen $bu["R$s"] $true } else { $bu["R$s"].BorderBrush = [Windows.Media.Brushes]::Transparent }
@@ -263,10 +293,11 @@ function Set-Seite([string]$seite) {
 # Zeichnet nur neu, wenn sich Daten, Tag oder Auswahl geändert haben.
 function Update-Buch {
     if (-not $script:buch) { return }
-    $stand = "$([IO.File]::GetLastWriteTimeUtc($script:QuestDatei).Ticks)|$($script:heute)|$($script:seite)|$($script:monat)|$($script:auswahl)|$($script:planId)|$($script:offen.Quests)|$($script:offen.Glossar)|$($script:offen.Chronik)|$($script:chronikSuche)|$($script:einst.verfolgt)|$(@($script:eingeklappt.Keys | Where-Object { $script:eingeklappt[$_] } | Sort-Object))"
+    $stand = "$([IO.File]::GetLastWriteTimeUtc($script:QuestDatei).Ticks)|$($script:heute)|$($script:seite)|$($script:monat)|$($script:auswahl)|$($script:planId)|$($script:offen.Quests)|$($script:offen.Glossar)|$($script:offen.Chronik)|$($script:chronikSuche)|$($script:einst.verfolgt)|$($script:gourmetMonat)|$($script:gourmetStand)|$(if ($script:seite -eq 'Gourmet') { Get-Region })|$(@($script:eingeklappt.Keys | Where-Object { $script:eingeklappt[$_] } | Sort-Object))"
     if ($stand -eq $script:buchStand) { return }
     switch ($script:seite) {
         'Optionen' { Update-DesignSeite }
+        'Gourmet' { Update-Gourmet }
         'Kalender' { Update-Kalender @(Get-Quests) }
         default { Update-Liste }
     }
@@ -744,6 +775,8 @@ function Register-BuchKlicks {
     })
     $bu.Neu.Add_TextChanged({ if (-not $script:laedt -and $script:seite -eq 'Chronik') { Save-Eintrag; $script:chronikSuche = $bu.Neu.Text; Update-Buch } })
     $bu.RGlossar.Add_Click({ Set-Seite 'Glossar' })
+    $bu.RGourmet.Add_Click({ Set-Seite 'Gourmet' })
+    Register-GourmetKlicks
     $bu.ROptionen.Add_Click({ Set-Seite 'Optionen' })
     $bu.BuchMikro.Add_Click({ Switch-Mikro })
 

@@ -21,6 +21,15 @@ function Get-Quests { $t = Get-DatenText; if ($t) { foreach ($q in (ConvertFrom-
 function Get-Glossar { $t = Get-DatenText; if ($t) { foreach ($g in (ConvertFrom-Json $t).glossar) { if ($g) { $g } } } }
 # Selbst festgelegte Kategorien: name und frage (so heißt das Feld in Quests)
 function Get-Kategorien { $t = Get-DatenText; if ($t) { foreach ($k in (ConvertFrom-Json $t).kategorien) { if ($k) { $k } } } }
+# Gourmet-Event: was an welchem Tag gegessen wurde
+function Get-Gegessen { $t = Get-DatenText; if ($t) { foreach ($e in (ConvertFrom-Json $t).gegessen) { if ($e) { $e } } } }
+function Get-MonatGegessen($liste, [datetime]$monat) { $m = $monat.ToString('yyyy-MM-', $script:Inv); $liste | Where-Object { $_.tag -like "$m*" } | ForEach-Object name | Select-Object -Unique }
+# Je Lebensmittel und Monat zählt ein Eintrag, Zurücknehmen entfernt ihn.
+function Set-Gegessen($el, [string]$name, [bool]$an, [datetime]$tag) {
+    $m = $tag.ToString('yyyy-MM-', $script:Inv); $da = @($el | Where-Object { $_.name -eq $name -and $_.tag -like "$m*" })
+    if ($an) { if (-not $da.Count) { $el.Add([pscustomobject]@{ name = $name; tag = ConvertTo-Tag $tag }) } }
+    else { foreach ($e in $da) { [void]$el.Remove($e) } }
+}
 # Führt einen Block unter einer Sperre aus, damit Fenster und Befehle sich nicht überschreiben.
 function Invoke-Gesperrt([scriptblock]$Block) {
     $sperre = New-Object System.Threading.Mutex($false, 'Local\QuestleisteDaten')
@@ -41,7 +50,7 @@ function Write-Daten([string]$json) {
     else { [IO.File]::Move($tmp, $script:QuestDatei) }
 }
 
-# Lädt, ändert und speichert. Der Block bekommt Quests, Glossar und Kategorien als List[object] und ändert sie direkt.
+# Lädt, ändert und speichert. Der Block bekommt Quests, Glossar, Kategorien und Gegessenes als List[object] und ändert sie direkt.
 function Edit-Quests([scriptblock]$Aenderung) {
     Invoke-Gesperrt {
         $questListe = New-Object 'System.Collections.Generic.List[object]'
@@ -50,8 +59,10 @@ function Edit-Quests([scriptblock]$Aenderung) {
         foreach ($eintrag in @(Get-Glossar)) { $glossarListe.Add($eintrag) }
         $kategorieListe = New-Object 'System.Collections.Generic.List[object]'
         foreach ($eintrag in @(Get-Kategorien)) { $kategorieListe.Add($eintrag) }
-        & $Aenderung $questListe $glossarListe $kategorieListe
-        Write-Daten (ConvertTo-Json -InputObject ([pscustomobject]@{ quests = $questListe.ToArray(); glossar = $glossarListe.ToArray(); kategorien = $kategorieListe.ToArray() }) -Depth 6)
+        $essListe = New-Object 'System.Collections.Generic.List[object]'
+        foreach ($eintrag in @(Get-Gegessen)) { $essListe.Add($eintrag) }
+        & $Aenderung $questListe $glossarListe $kategorieListe $essListe
+        Write-Daten (ConvertTo-Json -InputObject ([pscustomobject]@{ quests = $questListe.ToArray(); glossar = $glossarListe.ToArray(); kategorien = $kategorieListe.ToArray(); gegessen = $essListe.ToArray() }) -Depth 6)
     }
 }
 

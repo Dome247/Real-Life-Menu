@@ -1,5 +1,5 @@
 ﻿# Das Fenster auf dem Desktop. -Bild <pfad.png> speichert nur eine Ansicht und beendet sich.
-param([string]$Bild, [ValidateSet('Leiste', 'Quests', 'Kalender', 'Glossar', 'Chronik', 'Optionen')][string]$Ansicht = 'Leiste')
+param([string]$Bild, [ValidateSet('Leiste', 'Quests', 'Kalender', 'Glossar', 'Chronik', 'Gourmet', 'Optionen')][string]$Ansicht = 'Leiste')
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
 . (Join-Path $PSScriptRoot 'questlib.ps1')
@@ -9,6 +9,7 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
 . (Join-Path $PSScriptRoot 'Questbuch.ps1')
 . (Join-Path $PSScriptRoot 'Wiederholung.ps1')
 . (Join-Path $PSScriptRoot 'Kategorien.ps1')
+. (Join-Path $PSScriptRoot 'Gourmet.ps1')
 . (Join-Path $PSScriptRoot 'Sprachbefehl.ps1')
 
 # Nur eine Leiste gleichzeitig: ein zweiter Start holt die laufende nach vorn.
@@ -365,6 +366,7 @@ function Update-Leiste {
 
     # Ausblick: die nächsten drei Termine nach dem angezeigten Tag
     if ($abstand -eq 0) {
+        Add-GourmetZeile $ui.Liste
         $bald = @(foreach ($i in 1..14) {
             $d = $script:heute.AddDays($i)
             foreach ($e in @(Get-TagesQuests $alle $d $script:heute)) {

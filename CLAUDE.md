@@ -29,12 +29,16 @@ Persönliche Daten liegen in `~\Questleiste-Daten`, nie im Repo. Keine echten Qu
 - Besonderer Ort: `glossar -Titel 'Zuhause' -Kategorie 'Besondere Orte' -Ort 'Lindenstraße 5, Göttingen'`.
 - `-Wer 'Lisa, Jonas'` nennt beteiligte Personen; neue kommen von selbst ins Glossar unter „Besondere Personen“.
 - Eigene Kategorie als Feld: `glossar -Kategorie 'Werkzeug' -Frage 'Womit'`, danach bei Quests `-Feld Womit -Wert 'Bohrer, Leiter'`.
+- Gourmet-Event: `gegessen -Titel 'Grünkohl'` hakt ein Lebensmittel für diesen Monat ab, ohne Titel zeigt es alles.
 - Vor dem Eintragen das heutige Datum prüfen und `liste` ansehen, um Doppeltes zu vermeiden.
 - Aus einer Erzählung jede Aufgabe einzeln eintragen, kurze Titel. Uhrzeiten nicht erfinden.
   Ist bei einem Termin Tag oder Uhrzeit unklar, das Klare eintragen und kurz nachfragen.
 - Danach knapp auflisten, was eingetragen wurde.
 
 ## Verhalten
+
+Die App soll veröffentlicht werden: Nichts auf einen Nutzer, Ort oder ein Land festlegen. Was sich unterscheiden kann, wird im Fenster eingestellt.
+Anfragen an die KI laufen alle über `Start-KiLauf` in `Sprachbefehl.ps1`.
 
 Gesprochene Befehle deutet `claude -p` ohne Werkzeuge nach `sprachbefehl.txt`; ausgeführt werden sie in `Sprachbefehl.ps1`.
 Neue Aktionen müssen in beiden Dateien und im JSON-Schema stehen.
