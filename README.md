@@ -1,4 +1,6 @@
-# Questleiste
+# Real-Life-Menu
+
+Die App selbst heißt im Fenster und in den Dateien „Questleiste“.
 
 Eine Aufgabenliste für den Windows-Desktop im Stil einer Questleiste aus Spielen: Termine und Aufgaben des Tages,
 zum Abhaken, mit Spracheingabe. Läuft mit dem in Windows enthaltenen PowerShell, ohne weitere Installation.
@@ -65,11 +67,6 @@ Ohne KI trägt die Leiste nur einfache Sätze wie „morgen 14:30 Zahnarzt“ ei
 - Fürs Wetter geht der auf etwa einen Kilometer gerundete Startort an Open-Meteo und Bright Sky. Bei Sprachbefehlen bekommt die KI
   auch die Wetterwerte, aber nicht den Startort.
 
-Wetterdaten von [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0, kostenlos für nicht kommerzielle Nutzung), Warnungen vom
-Deutschen Wetterdienst über [Bright Sky](https://brightsky.dev/). Karten © OpenStreetMap-Mitwirkende.
-Monate im Saisonkalender für Deutschland nach dem [Saisonkalender der Verbraucherzentrale](https://www.verbraucherzentrale.de/saisonkalender) (2022).
-Die Bilder der Lebensmittel und die Quest-Symbole wurden mit ChatGPT erstellt.
-
 ## Befehle
 
 ```powershell
@@ -102,3 +99,23 @@ Die Bilder der Lebensmittel und die Quest-Symbole wurden mit ChatGPT erstellt.
 
 Alle persönlichen Daten (Quests, Glossar, Einstellungen, Kartenspeicher) liegen getrennt vom Programm in `Questleiste-Daten` im
 eigenen Benutzerordner. Dieses Repo enthält nur das Programm. Neue Installationen starten leer.
+
+## Lizenz
+
+Der Programmcode steht unter der [MIT-Lizenz](LICENSE): Jeder darf ihn nutzen, ändern und weitergeben, solange der Lizenztext dabeibleibt.
+Es gibt keine Gewährleistung.
+
+Die Bilder der Lebensmittel und die Quest-Symbole wurden mit ChatGPT erstellt und dürfen genauso verwendet werden.
+
+Die Daten der Dienste, die die App abruft, gehören nicht dazu. Für sie gelten eigene Bedingungen:
+
+| Quelle | Wofür | Bedingungen |
+|---|---|---|
+| [OpenStreetMap](https://www.openstreetmap.org/copyright) | Karte, Ortssuche, Routen | © OpenStreetMap-Mitwirkende, ODbL. Die kostenlosen Server sind nicht für starke Nutzung gedacht |
+| [Open-Meteo](https://open-meteo.com/) | Wetter | CC BY 4.0, kostenloser Zugang nur für nicht kommerzielle Nutzung |
+| [Bright Sky](https://brightsky.dev/) | Warnungen | Daten vom Deutschen Wetterdienst |
+| [Verbraucherzentrale](https://www.verbraucherzentrale.de/saisonkalender) | Monate im Saisonkalender für Deutschland | Angaben nach dem Stand von 2022 |
+
+Wer die App verkaufen oder geschäftlich einsetzen will, muss vor allem den Wetterdienst selbst klären.
+
+Dieses Projekt ist unabhängig und gehört nicht zu Microsoft, Anthropic, OpenAI oder DeepSeek.
