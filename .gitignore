@@ -4,6 +4,8 @@ einstellungen.json
 schluessel.json
 gourmet.json
 bilder.json
+handy.json
+platform-tools/
 logos/
 
 # Zwischenspeicher der Minimap (enthält eigene Orte)

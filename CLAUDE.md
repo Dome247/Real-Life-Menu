@@ -53,6 +53,8 @@ Gespeichert werden immer die deutschen Kennungen (Kategorien, Lebensmittel, Grup
 
 Wetterregeln stehen in `Wetter.ps1`: Schwellen für heute in `Get-TagesHinweise`, für die nächsten Tage in `Get-AusblickHinweise`.
 
+Handy-Kalender: `Handy.ps1` liest per adb, am Handy wird nie etwas geändert. Filter laufen auf dem PC, nie in der Shell des Handys. adb wird beim Nutzer geladen und nur mit Unterschrift von Google benutzt; es gehört nicht ins Repo.
+
 Aufgaben (ohne Uhrzeit) bleiben jeden Tag stehen, bis sie abgehakt sind. Termine gelten nur an ihrem Tag: alles mit `-Zeit`,
 alles Jährliche wie Geburtstage, dazu Ereignisse ohne Uhrzeit wie Ausflug oder Feier mit `-Termin`. `-Termin:$false` macht eine Aufgabe daraus. Verpasste Wiederholungen bleiben nicht stehen.
 Die `.ps1`-Dateien müssen UTF-8 **mit BOM** sein, sonst zerstört Windows PowerShell 5.1 die Umlaute.

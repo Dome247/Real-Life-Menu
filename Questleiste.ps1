@@ -19,6 +19,7 @@ Set-Sprache $gewaehlt
 . (Join-Path $PSScriptRoot 'Questbild.ps1')
 . (Join-Path $PSScriptRoot 'Sprachbefehl.ps1')
 . (Join-Path $PSScriptRoot 'Diktat.ps1')
+. (Join-Path $PSScriptRoot 'Handy.ps1')
 
 # Nur eine Leiste gleichzeitig: ein zweiter Start holt die laufende nach vorn.
 $neuErstellt = $false
@@ -458,7 +459,7 @@ Set-Pin ([bool]$s.vorn)
 
 $fenster.Add_Closing({
     if ($script:buch) { $script:buch.Close() }
-    Stop-Befehl; Stop-Pruefung; Stop-Kalender; Stop-Zeichnung; $sprechuhr.Stop(); $kartenuhr.Stop()
+    Stop-Befehl; Stop-Pruefung; Stop-Kalender; Stop-Zeichnung; Stop-Handy; $sprechuhr.Stop(); $kartenuhr.Stop()
     $script:einst.links = $fenster.Left; $script:einst.oben = $fenster.Top
     Save-Einstellungen
 })
@@ -491,12 +492,14 @@ $uhrwerk = New-Object Windows.Threading.DispatcherTimer
 $uhrwerk.Interval = [timespan]::FromSeconds(2)
 $uhrwerk.Add_Tick({
     if ($signal.WaitOne(0)) { $fenster.WindowState = 'Normal'; [void]$fenster.Activate() }
+    Test-Handy
     # Nicht neu zeichnen, solange ein Rechtsklick-Menü offen ist.
     $zeilen = @($ui.Liste.Children) + @(if ($script:buch) { $bu.TagListe.Children })
     if ($zeilen | Where-Object { $_.ContextMenu -and $_.ContextMenu.IsOpen }) { return }
     if ((Get-Date).Minute -ne $script:minute -or [IO.File]::GetLastWriteTimeUtc($script:QuestDatei) -ne $script:stempel) { Update-Leiste }
 })
 $uhrwerk.Start()
+if (-not $Bild) { Register-Handy; if ($script:einst.handy) { $fenster.Add_ContentRendered({ Start-Handy }) } }
 if ($Optionen) { $fenster.Add_ContentRendered({ Show-Buch 'Optionen' }) }
 [void]$fenster.ShowDialog()
 $uhrwerk.Stop()

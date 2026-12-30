@@ -26,6 +26,7 @@ zum Abhaken, mit Spracheingabe. Läuft mit dem in Windows enthaltenen PowerShell
   oder wird im Fenster gewählt. Für Deutschland liegt ein Kalender bei, für andere Regionen stellt die KI auf Knopfdruck einen zusammen.
   Eigene Lebensmittel lassen sich ergänzen, ungeliebte ausblenden und Bilder austauschen.
 - Monatskalender mit Bildern und Uhrzeiten: Tag anklicken, Quests ansehen, abhaken und eintragen
+- Handy-Kalender: Unterwegs am Android-Handy eintragen, zu Hause per USB-Kabel anschließen und aus einer Liste bestätigen, was übernommen wird. Titel mit „Person:“ oder „Ort:“ am Anfang kommen ins Glossar. Einschalten in den Optionen
 - Jede Quest bekommt von selbst ein passendes Symbol. Eigene Bilder gehen auch, und wer ChatGPT verbunden hat, lässt sich eigene Logos zeichnen
 - Wetter am Startort: Temperatur, Luftfeuchte, Wind und passende Kleidung. Hinweise erscheinen, wenn sie zählen: Regen oder
   Temperatursturz am selben Tag, Sturm bis zu sechs Tage vorher, dazu amtliche Warnungen des Deutschen Wetterdienstes.
@@ -65,6 +66,7 @@ Ohne KI trägt die Leiste nur einfache Sätze wie „morgen 14:30 Zahnarzt“ ei
   DeepSeek speichert Daten laut seiner Datenschutzerklärung in China.
 - API-Schlüssel liegen verschlüsselt (Windows-Datenschutz-API) in `Questleiste-Daten\schluessel.json`. Nur dasselbe Windows-Konto kann sie lesen.
 - Startort, Orte der Quests und Adressen aus dem Glossar gehen für Karte, Ortssuche und Routen an Dienste von OpenStreetMap, aber nie Titel oder Notizen.
+- Der Handy-Kalender wird nur per Kabel gelesen, nur die gewählten Kalender und erst nach dem Einschalten in den Optionen. Am Handy ändert die App nichts. Was schon übernommen ist, steht in `Questleiste-Daten\handy.json`.
   Ohne Startort bleiben Minimap und Wetter aus und fragen nichts ab.
 - Für ein gezeichnetes Logo geht nur der Titel der Quest an ChatGPT, auf Knopfdruck oder automatisch, wenn das in den Optionen eingeschaltet ist.
 - Für einen neuen Saisonkalender geht nur der Name der Region an den KI-Anbieter, und nur nach Klick auf „Kalender erstellen“.
@@ -88,6 +90,7 @@ Ohne KI trägt die Leiste nur einfache Sätze wie „morgen 14:30 Zahnarzt“ ei
 | `Wiederholung.ps1` | Fenster für eigene Abstände |
 | `Kategorien.ps1` | Fenster für Kategorien und ihre Felder in Quests |
 | `Gourmet.ps1`, `saison\` | Gourmet-Event, Saisonkalender, Bilder und die Regeln zum Erstellen neuer Kalender |
+| `Handy.ps1` | Übernimmt Einträge aus dem Kalender eines Android-Handys per USB-Kabel |
 | `Gourmetspiel.ps1` | Bilder, Punkte, Stufen und Medaillen im Gourmet-Event |
 | `Sprachbefehl.ps1`, `sprachbefehl.txt` | Befehle verstehen und ausführen |
 | `Diktat.ps1` | Windows-Diktat starten und merken, wann es endet |
@@ -125,6 +128,7 @@ Die Daten der Dienste, die die App abruft, gehören nicht dazu. Für sie gelten 
 | [Open-Meteo](https://open-meteo.com/) | Wetter | CC BY 4.0, kostenloser Zugang nur für nicht kommerzielle Nutzung |
 | [Bright Sky](https://brightsky.dev/) | Warnungen | Daten vom Deutschen Wetterdienst |
 | [Verbraucherzentrale](https://www.verbraucherzentrale.de/saisonkalender) | Monate im Saisonkalender für Deutschland | Angaben nach dem Stand von 2022 |
+| [Android Platform-Tools](https://developer.android.com/studio/releases/platform-tools) | Handy-Kalender, wird erst auf Knopfdruck geladen | Android SDK License von Google |
 
 Wer die App verkaufen oder geschäftlich einsetzen will, muss vor allem den Wetterdienst selbst klären.
 

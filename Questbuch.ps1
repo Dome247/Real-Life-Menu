@@ -257,6 +257,25 @@ $script:BuchXaml = @'
             <TextBlock Text="Quest-Logos" FontWeight="SemiBold" Margin="0,18,0,8"/>
             <Button x:Name="LogoAuto" Style="{StaticResource Flach}" HorizontalAlignment="Left"/>
             <TextBlock x:Name="LogoInfo" Foreground="{DynamicResource Leise}" FontSize="12.5" TextWrapping="Wrap" Margin="0,6,0,0"/>
+            <TextBlock Text="Handy-Kalender" FontWeight="SemiBold" Margin="0,18,0,8"/>
+            <Button x:Name="HandyAn" Style="{StaticResource Flach}" HorizontalAlignment="Left"/>
+            <TextBlock x:Name="HandyInfo" Foreground="{DynamicResource Leise}" FontSize="12.5" TextWrapping="Wrap" Margin="0,6,0,0"/>
+            <StackPanel x:Name="HandyFeld" Margin="0,10,0,0">
+              <TextBlock Foreground="{DynamicResource Leise}" FontSize="12.5" TextWrapping="Wrap" Margin="0,0,0,8" Text="Einmal einrichten: In den Einstellungen des Handys unter »Telefoninfo« siebenmal auf die Build-Nummer tippen, bei Xiaomi auf die MIUI- oder OS-Version. Danach in den Entwickleroptionen »USB-Debugging« einschalten und das Handy entsperrt anschließen."/>
+              <StackPanel x:Name="HandyLadenFeld">
+                <TextBlock Foreground="{DynamicResource Leise}" FontSize="12.5" TextWrapping="Wrap" Margin="0,0,0,8" Text="Dafür braucht es ein kleines Programm von Google, etwa 8 MB. Mit dem Laden nimmst du die Bedingungen von Google an."/>
+                <WrapPanel>
+                  <Button x:Name="HandyLaden" Style="{StaticResource Flach}" Content="Programm von Google laden"/>
+                  <Button x:Name="HandyBedingungen" Style="{StaticResource Flach}" Content="Bedingungen ansehen …"/>
+                </WrapPanel>
+              </StackPanel>
+              <StackPanel x:Name="HandyWahl">
+                <TextBlock Text="Diese Kalender übernehmen" Foreground="{DynamicResource Leise}" FontSize="12.5" Margin="0,0,0,6"/>
+                <WrapPanel x:Name="HandyKalender"/>
+              </StackPanel>
+              <Button x:Name="HandyLesen" Style="{StaticResource Flach}" Content="Jetzt vom Handy lesen" HorizontalAlignment="Left"/>
+              <TextBlock x:Name="HandyStatus" TextWrapping="Wrap" Margin="0,8,0,0" MinHeight="19"/>
+            </StackPanel>
             <TextBlock Text="Fertige Designs" FontWeight="SemiBold" Margin="0,18,0,8"/>
             <WrapPanel x:Name="DesignListe"/>
             <TextBlock Text="Hintergrundmuster" FontWeight="SemiBold" Margin="0,18,0,8"/>
@@ -800,7 +819,7 @@ function Update-DesignSeite {
         Set-Rahmen $k ($kuerzel -eq $script:sprache)
         [void]$bu.SprachListe.Children.Add($k)
     }
-    Update-KiFeld; Update-LogoOptionen
+    Update-KiFeld; Update-LogoOptionen; Update-HandyOptionen
     $bu.DesignListe.Children.Clear()
     foreach ($name in $script:Designs.Keys) {
         $d = $script:Designs[$name]
@@ -880,6 +899,7 @@ function Register-BuchKlicks {
     Register-GourmetKlicks
     Register-KiKlicks
     Register-BildKlicks
+    Register-HandyKlicks
     $bu.ROptionen.Add_Click({ Set-Seite 'Optionen' })
     $bu.BuchMikro.Add_Click({ Switch-Mikro })
 

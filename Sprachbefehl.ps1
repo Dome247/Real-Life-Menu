@@ -278,5 +278,7 @@ function Invoke-Antwort($antwort, [string]$befehl) {
 function Undo-Befehl {
     if (-not $script:rueck) { throw (L 'Es gibt nichts zurückzunehmen.') }
     Restore-Daten $script:rueck.vorher $script:rueck.nachher
+    # Vom Handy Übernommenes wird danach wieder angeboten.
+    if ($null -ne $script:rueck.handy) { if ($script:rueck.handy) { [IO.File]::WriteAllText($script:HandyDatei, $script:rueck.handy, $script:Utf8) } else { [IO.File]::Delete($script:HandyDatei) } }
     $script:rueck = $null
 }

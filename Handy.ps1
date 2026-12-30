@@ -1,0 +1,443 @@
+﻿# Übernimmt Einträge aus dem Kalender eines Android-Handys, wenn es per Kabel angeschlossen ist. Wird von Questleiste.ps1 geladen.
+# Es wird nur gelesen. Zuständig ist das Programm adb von Google, das auf Knopfdruck geladen wird und nicht im Repo liegt.
+
+$script:HandyOrdner = Join-Path (Split-Path $script:QuestDatei) 'platform-tools'
+$script:HandyDatei = Join-Path (Split-Path $script:QuestDatei) 'handy.json'   # Kalendernamen und was schon übernommen oder abgelehnt ist
+$script:HandyRueckblick = 14   # So viele Tage zurück kommen ganztägige Einträge noch als Aufgabe
+$script:handyLauf = $null; $script:handyLaden = $null; $script:handyZuletzt = [datetime]::MinValue; $script:handyText = ''; $script:handyFarbe = 'Leise'; $script:hd = $null
+
+function Get-AdbPfad {
+    if ($env:QUEST_ADB) { return $env:QUEST_ADB }   # für Tests
+    $eigen = Join-Path $script:HandyOrdner 'adb.exe'
+    if (Test-Path -LiteralPath $eigen) { return $eigen }
+    (Get-Command adb.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+}
+
+# --- Gemerktes ---
+function Read-HandyStand {
+    $s = @{ kalender = @(); eintraege = @() }
+    if (Test-Path -LiteralPath $script:HandyDatei) {
+        try { $j = ConvertFrom-Json ([IO.File]::ReadAllText($script:HandyDatei, $script:Utf8)); $s.kalender = @($j.kalender | Where-Object { $_ }); $s.eintraege = @($j.eintraege | Where-Object { $_ }) } catch { }
+    }
+    $s
+}
+function Save-HandyStand($s) { [IO.File]::WriteAllText($script:HandyDatei, (ConvertTo-Json @{ kalender = @($s.kalender); eintraege = @($s.eintraege) } -Depth 4), $script:Utf8) }
+
+# --- Umwandeln ---
+# "Row: 0 _id=5, title=Kino" -> @{ _id = '5'; title = 'Kino' }. Werte dürfen Kommas und Zeilenumbrüche enthalten, deshalb zählt die Reihenfolge der Spalten.
+function ConvertFrom-HandyZeilen([string]$text, [string[]]$spalten) {
+    $muster = '(?s)^Row: \d+ ' + (($spalten | ForEach-Object { "$_=(.*?)" }) -join ', ') + '\s*$'
+    foreach ($teil in [regex]::Split($text.Replace("`r`n", "`n"), "(?m)^(?=Row: \d+ $($spalten[0])=)")) {
+        $m = [regex]::Match($teil, $muster); if (-not $m.Success) { continue }
+        $z = @{}; for ($i = 0; $i -lt $spalten.Count; $i++) { $w = $m.Groups[$i + 1].Value; $z[$spalten[$i]] = if ($w -ceq 'NULL') { '' } else { $w } }
+        $z
+    }
+}
+$script:HandySpalten = '_id', '_sync_id', 'original_id', 'allDay', 'dtstart', 'dtend', 'eventStatus', 'lastDate', 'deleted', 'rrule', 'eventLocation', 'title', 'description'
+
+function ConvertFrom-HandyZeit([string]$ms, [bool]$ganztags) {
+    $t = [DateTimeOffset]::FromUnixTimeMilliseconds([long]$ms)
+    if ($ganztags) { $t.UtcDateTime } else { $t.LocalDateTime }
+}
+# Notizen aus Kalendern enthalten manchmal HTML.
+function ConvertFrom-HandyNotiz([string]$text) {
+    if ($text -match '</?[a-zA-Z][^>]*>') { $text = [Net.WebUtility]::HtmlDecode((($text -replace '(?i)<br\s*/?>|</p>|</li>', "`n") -replace '<[^>]+>', '')) }
+    (($text -replace '\r', '') -replace '\n{3,}', "`n`n").Trim() -replace '\n', "`r`n"
+}
+# Wiederholung des Kalenders in die der Questleiste übersetzen. Ein Eintrag je Wochentag, $null heißt: kennt die Questleiste nicht.
+function ConvertFrom-Regel([string]$regel, [datetime]$start) {
+    $r = @{}; foreach ($t in ($regel -split ';')) { $n, $w = $t -split '=', 2; $r[$n] = $w }
+    $abstand = if ($r.INTERVAL) { [int]$r.INTERVAL } else { 1 }
+    $kuerzel = 'SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'; $tage = @($r.BYDAY -split ',' | Where-Object { $_ })
+    if ($r.BYSETPOS -or $r.BYWEEKNO -or $r.BYYEARDAY -or $abstand -gt 999) { return }
+    $eins = { param($art, $tag, $n) @{ art = $art; abstand = $(if ($n -gt 1) { $n } else { 0 }); start = $tag } }
+    switch ($r.FREQ) {
+        'DAILY' { if (-not $tage -and -not $r.BYMONTH) { & $eins 'taeglich' $start $abstand } }
+        'WEEKLY' {
+            if ($abstand -eq 1 -and ((@($tage | Sort-Object) -join ',') -eq 'FR,MO,TH,TU,WE')) { return (& $eins 'werktags' $start 1) }
+            if ($tage | Where-Object { $_ -notin $kuerzel }) { return }
+            if (-not $tage) { $tage = @($kuerzel[[int]$start.DayOfWeek]) }
+            # Wochen zählen ab dem Montag der ersten Woche, bei WKST=SU ab dem Sonntag.
+            $versatz = if ($r.WKST -eq 'SU') { [int]$start.DayOfWeek } else { ([int]$start.DayOfWeek + 6) % 7 }
+            foreach ($t in $tage) {
+                $i = [array]::IndexOf($kuerzel, $t); if ($r.WKST -ne 'SU') { $i = ($i + 6) % 7 }
+                $tag = $start.AddDays($i - $versatz); if ($tag -lt $start) { $tag = $tag.AddDays(7 * $abstand) }
+                & $eins 'woechentlich' $tag $abstand
+            }
+        }
+        'MONTHLY' { if (-not $tage -and (-not $r.BYMONTHDAY -or $r.BYMONTHDAY -eq [string]$start.Day)) { & $eins 'monatlich' $start $abstand } }
+        'YEARLY' { if (-not $tage -and (-not $r.BYMONTH -or $r.BYMONTH -eq [string]$start.Month) -and (-not $r.BYMONTHDAY -or $r.BYMONTHDAY -eq [string]$start.Day)) { & $eins 'jaehrlich' $start $abstand } }
+    }
+}
+
+# Kalenderzeilen -> Einträge mit id, sync, art (quest/glossar), stand (Inhalt), datum (nächster Tag), hinweis
+function ConvertTo-HandyEintraege($zeilen, $folgen, [string]$geraet, [datetime]$heute) {
+    $vorsilben = @{}
+    foreach ($v in 'Person:', 'Ort:') { foreach ($x in $v, (L $v)) { $vorsilben[$x.TrimEnd(':', [char]0xFF1A, ' ', [char]0xA0).ToLower()] = $v } }
+    foreach ($z in $zeilen) {
+        $titel = ($z.title -replace '\s+', ' ').Trim()
+        if (-not $titel -or -not $z.dtstart -or $z.deleted -eq '1' -or $z.eventStatus -eq '2') { continue }
+        $ort = ($z.eventLocation -replace '\s+', ' ').Trim(); $notiz = ConvertFrom-HandyNotiz $z.description
+        $neu = { param($zusatz, $art, $stand, $datum, $hinweis)
+            [pscustomobject]@{ id = "${geraet}:$($z._id)$zusatz"; sync = $(if ($z._sync_id) { "$($z._sync_id)$zusatz" } else { '' }); art = $art; stand = $stand; datum = $datum; hinweis = $hinweis } }
+        $m = [regex]::Match($titel, '^([^:\uFF1A]{2,20})\s*[:\uFF1A]\s*(\S.*)$')
+        $vorsilbe = if ($m.Success) { $vorsilben[$m.Groups[1].Value.Trim().ToLower()] }
+        if ($vorsilbe) {
+            $kategorie = if ($vorsilbe -eq 'Person:') { 'Besondere Personen' } elseif ($ort) { 'Besondere Orte' } else { 'Orte' }
+            & $neu '' 'glossar' ([pscustomobject]@{ titel = $m.Groups[2].Value.Trim(); kategorie = $kategorie; text = $notiz; ort = $ort }) '' ''; continue
+        }
+        $ganz = $z.allDay -eq '1'; $start = ConvertFrom-HandyZeit $z.dtstart $ganz; $zeit = if ($ganz) { '' } else { $start.ToString('HH:mm', $script:Inv) }
+        $bau = { param([datetime]$tag, $art, $abstand, $bis) [pscustomobject]@{ titel = $titel; datum = ConvertTo-Tag $tag; zeit = $zeit; ort = $ort; notiz = $notiz; wiederholung = [string]$art; abstand = [int]$abstand; bis = [string]$bis } }
+        if ($z.rrule) {
+            $bis = if ($z.rrule -match 'UNTIL|COUNT' -and $z.lastDate) { ConvertTo-Tag (ConvertFrom-HandyZeit ([string]([long]$z.lastDate - 1)) $ganz) } else { '' }
+            $serien = @(ConvertFrom-Regel $z.rrule $start.Date)
+            foreach ($s in $serien) {
+                $stand = & $bau $s.start $s.art $s.abstand $bis; $naechster = Get-NaechsterTermin $stand $heute
+                if ($naechster) { & $neu $(if ($serien.Count -gt 1) { "/$([int]$s.start.DayOfWeek)" }) 'quest' $stand (ConvertTo-Tag $naechster) '' }
+            }
+            if (-not $serien.Count) {
+                $f = $folgen | Where-Object { $_.event_id -eq $z._id } | ForEach-Object { (ConvertFrom-HandyZeit $_.begin $ganz).Date } | Where-Object { $_ -ge $heute } | Sort-Object | Select-Object -First 1
+                if ($f) { $t = ConvertTo-Tag $f; & $neu "/$t" 'quest' (& $bau $f '' 0 '') $t (L 'Nur der nächste Tag, diese Wiederholung kennt die Questleiste nicht') }
+            }
+            continue
+        }
+        # Vergangene Termine sind vorbei, eine Aufgabe von gestern ist aber noch zu erledigen.
+        if ($start.Date -lt $heute -and (-not $ganz -or $start.Date -lt $heute.AddDays(-$script:HandyRueckblick))) { continue }
+        if ($ganz -and $z.dtend) {
+            $ende = (ConvertFrom-HandyZeit ([string]([long]$z.dtend - 1)) $true).Date
+            if ($ende -gt $start.Date) { $notiz = "$(L "Bis {0}" $ende.ToString((L 'ddd, d. MMM yyyy'), $script:Kultur))`r`n$notiz".Trim() }
+        }
+        & $neu '' 'quest' (& $bau $start.Date '' 0 '') (ConvertTo-Tag $start) ''
+    }
+}
+
+# Was davon ist neu oder geändert? Abgelehntes und hier Gelöschtes kommt nicht wieder, solange es am Handy gleich bleibt.
+function Get-HandyNeues($eintraege, $gemerkt, $quests, $glossar) {
+    $nachId = @{}; $nachSync = @{}
+    foreach ($g in $gemerkt) { if ($g.id) { $nachId[[string]$g.id] = $g }; if ($g.sync) { $nachSync[[string]$g.sync] = $g } }
+    foreach ($e in $eintraege) {
+        $alt = if ($e.sync -and $nachSync[$e.sync]) { $nachSync[$e.sync] } else { $nachId[$e.id] }
+        # Dieselbe Nummer kann später ein anderer Termin tragen.
+        if ($alt -and $alt.sync -and $e.sync -and $alt.sync -ne $e.sync) { $alt = $null }
+        $text = ConvertTo-Json $e.stand -Compress
+        if ($alt -and $alt.stand -ceq $text) { continue }
+        $r = [pscustomobject]@{ eintrag = $e; alt = $alt; text = $text; ziel = $null; an = $true; hinweis = $e.hinweis }
+        if ($alt -and $alt.ziel) { $r.ziel = @($(if ($e.art -eq 'quest') { $quests } else { $glossar }) | Where-Object { $_.id -eq $alt.ziel }) | Select-Object -First 1 }
+        if ($r.ziel) { $r.hinweis = (L 'Am Handy geändert') }
+        elseif ($e.art -eq 'quest' -and ($quests | Where-Object { $_.titel -eq $e.stand.titel -and $_.zeit -eq $e.stand.zeit -and ($_.datum -eq $e.datum -or ($_.wiederholung -and $_.wiederholung -eq $e.stand.wiederholung)) })) { $r.an = $false; $r.hinweis = (L 'Gibt es schon') }
+        elseif ($e.art -eq 'glossar') {
+            $da = @($glossar | Where-Object { $_.titel -eq $e.stand.titel }) | Select-Object -First 1
+            if ($da) { $r.ziel = $da; $r.hinweis = (L 'Ergänzt den Eintrag im Glossar') }
+        }
+        $r
+    }
+}
+
+function Set-HandyQuest($q, $e, $altText) {
+    $alt = if ($altText) { ConvertFrom-Json $altText }
+    foreach ($f in 'titel', 'zeit', 'ort', 'notiz', 'wiederholung', 'abstand', 'bis') { if (-not $alt -or [string]$alt.$f -cne [string]$e.stand.$f) { $q.$f = $e.stand.$f } }
+    if (-not $alt -or $alt.datum -cne $e.stand.datum) { $q.datum = $e.datum; $q.erledigtAm = '' }
+}
+function Set-HandyGlossar($g, $e, $altText) {
+    $alt = if ($altText) { ConvertFrom-Json $altText }; $s = $e.stand
+    if ($alt) { $g.titel = $s.titel }
+    if ($alt.text -and ([string]$g.text).Contains($alt.text)) { $g.text = $g.text.Replace($alt.text, $s.text).Trim() }
+    elseif ($s.text -and -not ([string]$g.text).Contains($s.text)) { $g.text = "$($g.text)`r`n$($s.text)".Trim() }
+    if ($s.ort -and (-not $g.ort -or ($alt -and $g.ort -eq $alt.ort))) { $g | Add-Member ort $s.ort -Force }
+}
+# $zeilen aus Get-HandyNeues: an = übernehmen, sonst merken, dass es nicht gewünscht ist.
+function Save-HandyAuswahl($zeilen) {
+    $zaehler = @{ quests = 0; glossar = 0 }
+    $vorher = Get-DatenText; $merkVorher = if (Test-Path -LiteralPath $script:HandyDatei) { [IO.File]::ReadAllText($script:HandyDatei, $script:Utf8) } else { '' }
+    if (@($zeilen | Where-Object an).Count) {
+        Edit-Quests {
+            param($ql, $gl)
+            foreach ($r in @($zeilen | Where-Object an)) {
+                $e = $r.eintrag; $s = $e.stand; $alt = if ($r.alt -and $r.alt.ziel -and $r.ziel) { $r.alt.stand } else { '' }
+                if ($e.art -eq 'quest') {
+                    $q = if ($r.ziel) { $ql | Where-Object { $_.id -eq $r.ziel.id } | Select-Object -First 1 }
+                    if ($q) { Set-HandyQuest $q $e $alt } else { $q = New-Quest -Titel $s.titel -Datum $e.datum -Zeit $s.zeit -Ort $s.ort -Notiz $s.notiz -Wiederholung $s.wiederholung -Bis $s.bis -Abstand $s.abstand; $ql.Add($q) }
+                    $r.ziel = $q; $zaehler.quests++
+                } else {
+                    # Zwei Einträge zur selben Person landen in einem.
+                    $g = $gl | Where-Object { ($r.ziel -and $_.id -eq $r.ziel.id) -or (-not $r.ziel -and $_.titel -eq $s.titel) } | Select-Object -First 1
+                    if ($g) { Set-HandyGlossar $g $e $alt } else { $g = New-GlossarEintrag $s.titel $s.kategorie $s.text $s.ort; $gl.Add($g) }
+                    $r.ziel = $g; $zaehler.glossar++
+                }
+            }
+        }
+    }
+    $m = Read-HandyStand; $ersetzt = @($zeilen | ForEach-Object { if ($_.alt) { $_.alt.id } })
+    $m.eintraege = @($m.eintraege | Where-Object { $_.id -notin $ersetzt }) + @(foreach ($r in $zeilen) {
+        # Abgelehnte Änderung: Die Quest bleibt verknüpft, spätere Änderungen werden wieder angeboten.
+        [pscustomobject]@{ id = $r.eintrag.id; sync = $r.eintrag.sync; ziel = $(if ($r.an) { $r.ziel.id } elseif ($r.alt) { [string]$r.alt.ziel } else { '' }); stand = $r.text }
+    })
+    Save-HandyStand $m
+    if ($zaehler.quests + $zaehler.glossar) { $script:rueck = @{ vorher = $vorher; nachher = Get-DatenText; handy = $merkVorher } }
+    $zaehler
+}
+
+# --- Handy lesen, im Hintergrund ---
+$script:HandyLesen = @'
+param($adb, $gewaehlt, $geduld, $spalten, $st)
+function Adb([string]$befehl, [int]$ms) {
+    $psi = New-Object Diagnostics.ProcessStartInfo $adb, "-P 5038 $befehl"   # eigener Anschluss, stört Android Studio nicht
+    $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
+    $psi.StandardOutputEncoding = New-Object Text.UTF8Encoding($false)
+    $p = [Diagnostics.Process]::Start($psi); $aus = $p.StandardOutput.ReadToEndAsync(); $err = $p.StandardError.ReadToEndAsync()
+    if (-not $p.WaitForExit($ms)) { try { $p.Kill() } catch { }; throw 'zeit' }
+    $aus.Result + $err.Result
+}
+function Dienst([string]$befehl) {   # ohne Umleitung: der Dienst würde die Ausgabe sonst offen halten
+    $psi = New-Object Diagnostics.ProcessStartInfo $adb, "-P 5038 $befehl"; $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
+    $p = [Diagnostics.Process]::Start($psi); if (-not $p.WaitForExit(12000)) { try { $p.Kill() } catch { } }
+}
+try {
+    Dienst 'start-server'
+    $uhr = [Diagnostics.Stopwatch]::StartNew(); $nummer = ''
+    while (-not $nummer) {
+        $liste = Adb 'devices' 8000
+        if ($liste -match '(?m)^(\S+)\tdevice\s*$') { $nummer = $Matches[1]; break }
+        if ($liste -match '(?m)^\S+\tunauthorized') { $st.status = 'erlauben'; if ($uhr.Elapsed.TotalSeconds -gt 60) { $st.ergebnis = 'verweigert'; return } }
+        elseif ($uhr.Elapsed.TotalSeconds -gt $geduld) { $st.ergebnis = 'keins'; return }
+        Start-Sleep -Milliseconds 700
+    }
+    $st.status = 'lesen'; $st.geraet = $nummer
+    $st.kalender = Adb "-s $nummer shell `"content query --uri content://com.android.calendar/calendars --projection _id:calendar_displayName`"" 20000
+    if ($st.kalender -match 'SecurityException|Error while accessing') { $st.ergebnis = 'gesperrt'; return }
+    $st.termine = ''; $st.folgen = ''
+    foreach ($m in [regex]::Matches($st.kalender.Replace("`r", ''), '(?m)^Row: \d+ _id=(\d+), calendar_displayName=(.*)$')) {
+        if ($m.Groups[2].Value.Trim() -notin $gewaehlt) { continue }
+        $st.termine += (Adb "-s $nummer shell `"content query --uri content://com.android.calendar/events --projection $($spalten -join ':') --where calendar_id=$($m.Groups[1].Value)`"" 40000) + "`n"
+    }
+    if ($st.termine -match 'rrule=FREQ') {
+        $jetzt = [DateTimeOffset]::Now
+        $st.folgen = Adb "-s $nummer shell `"content query --uri content://com.android.calendar/instances/when/$($jetzt.AddDays(-1).ToUnixTimeMilliseconds())/$($jetzt.AddDays(400).ToUnixTimeMilliseconds()) --projection event_id:begin`"" 40000
+    }
+    $st.ergebnis = if ($st.termine -match '(?m)^Error while accessing|SecurityException') { 'gesperrt' } else { 'fertig' }
+} catch { $st.fehler = $_.Exception.Message; $st.ergebnis = 'fehler' }
+finally { try { Dienst 'kill-server' } catch { } }
+'@
+
+function Start-Handy([switch]$vonHand) {
+    if ($script:handyLauf) { return }
+    $adb = Get-AdbPfad; if (-not $adb) { return }
+    $st = [hashtable]::Synchronized(@{ status = 'suchen'; ergebnis = '' })
+    $ps = [powershell]::Create()
+    [void]$ps.AddScript($script:HandyLesen).AddArgument($adb).AddArgument([string[]]@($script:einst.handyKalender)).AddArgument($(if ($vonHand) { 12 } else { 8 })).AddArgument([string[]]$script:HandySpalten).AddArgument($st)
+    $script:handyLauf = @{ ps = $ps; st = $st; vonHand = [bool]$vonHand; zeigt = ''; lauf = $ps.BeginInvoke() }
+    $script:handyZuletzt = Get-Date
+    if ($vonHand) { Set-HandyStatus (L 'Handy wird gesucht …') 'Leise' }
+    $handyuhr.Start()
+}
+function Set-HandyStatus([string]$text, [string]$farbe) {
+    $script:handyText = $text; $script:handyFarbe = $farbe
+    if ($script:buch) { $bu.HandyStatus.Text = $text; Set-Farbe $bu.HandyStatus $farbe }
+}
+# Von Hand gestartet steht das Ergebnis in den Optionen, sonst als Meldung in der Leiste.
+function Show-HandyErgebnis([string]$text, [string]$farbe, [bool]$auchLeiste) { Set-HandyStatus $text $farbe; if ($auchLeiste) { Show-Meldung $text $farbe } }
+
+$handyuhr = New-Object Windows.Threading.DispatcherTimer
+$handyuhr.Interval = [timespan]::FromMilliseconds(300)
+$handyuhr.Add_Tick({
+    $l = $script:handyLauf; if (-not $l) { $handyuhr.Stop(); return }
+    $st = $l.st
+    if ($st.status -ne $l.zeigt) {
+        $l.zeigt = $st.status
+        if ($st.status -eq 'erlauben') { Show-HandyErgebnis (L 'Tipp am Handy auf »Zulassen« und kreuz »Von diesem Computer immer zulassen« an.') 'Akzent' (-not $l.vonHand) }
+        elseif ($st.status -eq 'lesen') { Set-HandyStatus (L 'Kalender wird gelesen …') 'Leise' }
+    }
+    if (-not $l.lauf.IsCompleted) { return }
+    $handyuhr.Stop(); $script:handyLauf = $null
+    try { [void]$l.ps.EndInvoke($l.lauf) } catch { }; $l.ps.Dispose()
+    try { Complete-Handy $st $l.vonHand } catch { Show-HandyErgebnis (L "Handy-Kalender nicht gelesen: {0}" $_.Exception.Message) 'Fehler' (-not $l.vonHand) }
+})
+function Complete-Handy($st, [bool]$vonHand) {
+    switch ($st.ergebnis) {
+        'keins' { if ($vonHand) { Set-HandyStatus (L 'Kein Handy gefunden. Ist es entsperrt, per Kabel verbunden und das USB-Debugging an?') 'Fehler' }; return }
+        'verweigert' { Show-HandyErgebnis (L 'Das Handy hat den Zugriff nicht erlaubt.') 'Fehler' (-not $vonHand); return }
+        'gesperrt' { Show-HandyErgebnis (L 'Dieses Handy gibt seinen Kalender nicht frei.') 'Fehler' (-not $vonHand); return }
+        'fertig' { }
+        default { throw $(if ($st.fehler -and $st.fehler -ne 'zeit') { $st.fehler } else { (L 'Zeit abgelaufen') }) }
+    }
+    $namen = @(ConvertFrom-HandyZeilen $st.kalender @('_id', 'calendar_displayName') | ForEach-Object { $_.calendar_displayName.Trim() } | Where-Object { $_ } | Sort-Object -Unique)
+    $gemerkt = Read-HandyStand; $gemerkt.kalender = $namen; Save-HandyStand $gemerkt
+    if ($script:buch) { Update-HandyOptionen }
+    if (-not @($namen | Where-Object { $_ -in $script:einst.handyKalender }).Count) { Show-HandyErgebnis (L 'Verbunden. Wähl in den Optionen aus, welche Kalender übernommen werden.') 'Akzent' (-not $vonHand); return }
+    $folgen = @(ConvertFrom-HandyZeilen $st.folgen @('event_id', 'begin'))
+    $eintraege = @(ConvertTo-HandyEintraege @(ConvertFrom-HandyZeilen $st.termine $script:HandySpalten) $folgen (Get-HandyKennung $st.geraet) (Get-Date).Date)
+    $neues = @(Get-HandyNeues $eintraege $gemerkt.eintraege @(Get-Quests) @(Get-Glossar))
+    if (-not $neues.Count) { Set-HandyStatus (L 'Alles schon übernommen, nichts Neues am Handy.') 'Fertig'; return }
+    Set-HandyStatus (L "Neu am Handy: {0}" $neues.Count) 'Akzent'
+    Show-HandyListe $neues
+}
+# Die Seriennummer selbst wird nicht gespeichert.
+function Get-HandyKennung([string]$nummer) {
+    $h = [Security.Cryptography.SHA256]::Create(); try { [BitConverter]::ToString($h.ComputeHash([Text.Encoding]::UTF8.GetBytes($nummer)), 0, 4).Replace('-', '').ToLower() } finally { $h.Dispose() }
+}
+
+# --- Bestätigungsliste ---
+$script:HandyXaml = @'
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Vom Handy übernehmen" Width="560" SizeToContent="Height" WindowStyle="None" AllowsTransparency="True" ShowInTaskbar="False"
+        Background="Transparent" ResizeMode="NoResize" WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" FontSize="14"
+        Foreground="{DynamicResource Schrift}" UseLayoutRounding="True">
+  RESSOURCEN
+  </Window.Resources>
+  <Border Background="{DynamicResource HinterFest}" BorderBrush="{DynamicResource Akzent}" BorderThickness="1" CornerRadius="8">
+    <StackPanel Margin="22,18,22,20">
+      <TextBlock Text="Vom Handy übernehmen" FontFamily="{DynamicResource Zier}" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource Akzent}"/>
+      <TextBlock Text="Angehakte Einträge werden übernommen. Was du abwählst, wird erst wieder angeboten, wenn du es am Handy änderst." FontSize="12.5" Foreground="{DynamicResource Leise}" TextWrapping="Wrap" Margin="0,6,0,8"/>
+      <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="430"><StackPanel x:Name="Zeilen" Margin="0,0,8,0"/></ScrollViewer>
+      <TextBlock x:Name="Fehler" Foreground="{DynamicResource Fehler}" FontSize="12.5" TextWrapping="Wrap" Margin="0,8,0,0"/>
+      <DockPanel Margin="0,8,0,0" LastChildFill="False">
+        <Button x:Name="Alle" DockPanel.Dock="Left" Style="{StaticResource Flach}" Content="Alle an- oder abwählen"/>
+        <Button x:Name="Uebernehmen" DockPanel.Dock="Right" Style="{StaticResource Flach}" Content="Übernehmen" Margin="0"/>
+        <Button x:Name="Spaeter" DockPanel.Dock="Right" Style="{StaticResource Flach}" Content="Später" IsCancel="True"/>
+      </DockPanel>
+    </StackPanel>
+  </Border>
+</Window>
+'@
+function Get-HandyBereich($r) { if ($r.eintrag.art -eq 'glossar') { 'Glossar' } elseif (Test-Termin $r.eintrag.stand) { 'Termine' } else { 'Aufgaben' } }
+function Get-HandyZeile($r) {
+    $s = $r.eintrag.stand
+    $t = if ($r.eintrag.art -eq 'glossar') { @((Get-Anzeige $s.kategorie), $s.ort, ($s.text -split "`r`n")[0]) }
+    else { @("$((ConvertFrom-Tag $r.eintrag.datum).ToString((L 'ddd, d. MMM yyyy'), $script:Kultur)) $($s.zeit)".Trim(), $(if ($s.wiederholung) { Get-WiederholText $s }), $s.ort) }
+    (@($t | Where-Object { $_ }) -join ' · ')
+}
+function Show-HandyListe($neues) {
+    if ($script:hd) { $script:hd.fenster.Close() }
+    $stile = [regex]::Match($script:BuchXaml, '(?s)<Window\.Resources>.*?(?=</Window\.Resources>)').Value
+    $dialog = [Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader ([xml](Convert-Xaml $script:HandyXaml).Replace('RESSOURCEN', $stile))))
+    $dialog.Resources.MergedDictionaries.Add($script:farben)
+    $script:hd = @{ fenster = $dialog; zeilen = @($neues); haken = New-Object 'System.Collections.Generic.List[object]'; Fehler = $dialog.FindName('Fehler') }
+    $ziel = $dialog.FindName('Zeilen')
+    foreach ($bereich in 'Termine', 'Aufgaben', 'Glossar') {
+        $teil = @($neues | Where-Object { (Get-HandyBereich $_) -eq $bereich } | Sort-Object { $_.eintrag.datum }, { $_.eintrag.stand.zeit }, { $_.eintrag.stand.titel })
+        if (-not $teil.Count) { continue }
+        $k = New-Text (L $bereich) 'Leise' 12.5; $k.FontWeight = 'SemiBold'; $k.Margin = '0,8,0,2'; [void]$ziel.Children.Add($k)
+        foreach ($r in $teil) {
+            $z = New-Object Windows.Controls.DockPanel
+            $c = New-Object Windows.Controls.CheckBox; $c.Style = $fenster.FindResource('Quest'); $c.Tag = $r; $c.IsChecked = $r.an
+            [Windows.Automation.AutomationProperties]::SetName($c, $r.eintrag.stand.titel)
+            $c.Add_Checked({ $this.Tag.an = $true }); $c.Add_Unchecked({ $this.Tag.an = $false }); $script:hd.haken.Add($c); [void]$z.Children.Add($c)
+            $s = New-Object Windows.Controls.StackPanel; $s.Margin = '4,5,0,6'
+            [void]$s.Children.Add((New-Text $r.eintrag.stand.titel 'Schrift'))
+            $d = Get-HandyZeile $r; if ($d) { [void]$s.Children.Add((New-Text $d 'Leise' 12.5)) }
+            if ($r.hinweis) { [void]$s.Children.Add((New-Text $r.hinweis 'Akzent' 12.5)) }
+            [void]$z.Children.Add($s); [void]$ziel.Children.Add($z)
+        }
+    }
+    $dialog.FindName('Alle').Add_Click({ $an = [bool]@($script:hd.zeilen | Where-Object { -not $_.an }).Count; foreach ($c in $script:hd.haken) { $c.IsChecked = $an; $c.Tag.an = $an } })
+    $dialog.FindName('Spaeter').Add_Click({ $script:hd.fenster.Close() })
+    $dialog.FindName('Uebernehmen').Add_Click({
+        Save-Eintrag
+        try { $z = Save-HandyAuswahl $script:hd.zeilen } catch { $script:hd.Fehler.Text = $_.Exception.Message; return }
+        $script:hd.fenster.Close()
+        $script:buchStand = ''; Update-Leiste
+        if ($z.quests + $z.glossar) {
+            Show-HandyErgebnis (L "Vom Handy übernommen: Quests {0}, Glossar {1}" $z.quests $z.glossar) 'Fertig' $true; $ui.Rueck.Visibility = 'Visible'
+        } else { Set-HandyStatus (L 'Nichts übernommen.') 'Leise' }
+    })
+    $dialog.Add_Closed({ $script:hd = $null })
+    $dialog.Add_MouseLeftButtonDown({ $script:hd.fenster.DragMove() })
+    $dialog.Owner = $fenster
+    $dialog.Show()
+}
+
+# --- Programm von Google laden ---
+function Start-HandyLaden {
+    if ($script:handyLaden) { return }
+    [void][IO.Directory]::CreateDirectory($script:HandyOrdner)
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    $zip = Join-Path $script:HandyOrdner 'laden.zip'; $netz = New-Object Net.WebClient
+    $script:handyLaden = @{ zip = $zip; netz = $netz; lauf = $netz.DownloadFileTaskAsync('https://dl.google.com/android/repository/platform-tools-latest-windows.zip', $zip) }
+    Set-HandyStatus (L 'Programm wird geladen …') 'Leise'; $ladeuhr.Start()
+}
+$ladeuhr = New-Object Windows.Threading.DispatcherTimer
+$ladeuhr.Interval = [timespan]::FromMilliseconds(300)
+$ladeuhr.Add_Tick({
+    $l = $script:handyLaden; if ($l -and -not $l.lauf.IsCompleted) { return }
+    $ladeuhr.Stop(); if (-not $l) { return }
+    $script:handyLaden = $null; $l.netz.Dispose()
+    try {
+        if ($l.lauf.IsFaulted) { throw $l.lauf.Exception.GetBaseException().Message }
+        Expand-HandyProgramm $l.zip
+        Update-HandyOptionen; Start-Handy -vonHand
+    } catch { Set-HandyStatus (L "Programm nicht geladen: {0}" $_.Exception.Message) 'Fehler' }
+})
+# Behält nur, was gebraucht wird, und nur mit gültiger Unterschrift von Google.
+function Expand-HandyProgramm([string]$zip) {
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $a = [IO.Compression.ZipFile]::OpenRead($zip); $dateien = @()
+    try {
+        foreach ($n in 'AdbWinApi.dll', 'AdbWinUsbApi.dll', 'NOTICE.txt', 'adb.exe') {
+            $e = $a.GetEntry("platform-tools/$n"); if (-not $e) { throw (L 'Die Datei ist unvollständig.') }
+            $ziel = Join-Path $script:HandyOrdner "neu_$n"; [IO.Compression.ZipFileExtensions]::ExtractToFile($e, $ziel, $true); $dateien += $n
+        }
+    } finally { $a.Dispose(); [IO.File]::Delete($zip) }
+    foreach ($n in $dateien) {
+        if ($n -notmatch '\.(exe|dll)$') { continue }
+        $s = Get-AuthenticodeSignature -LiteralPath (Join-Path $script:HandyOrdner "neu_$n")
+        if ($s.Status -ne 'Valid' -or $s.SignerCertificate.Subject -notmatch '(^|, )O=Google LLC(,|$)') {
+            foreach ($x in $dateien) { [IO.File]::Delete((Join-Path $script:HandyOrdner "neu_$x")) }
+            throw (L 'Die Unterschrift von Google fehlt oder ist ungültig.')
+        }
+    }
+    foreach ($n in $dateien) { Move-Item -LiteralPath (Join-Path $script:HandyOrdner "neu_$n") (Join-Path $script:HandyOrdner $n) -Force }
+}
+
+# Beim Schließen: laufendes Lesen abbrechen, den Dienst von Google nicht zurücklassen
+function Stop-Handy {
+    $handyuhr.Stop(); $ladeuhr.Stop(); if ($script:handyLaden) { $script:handyLaden.netz.CancelAsync() }
+    if (-not $script:handyLauf) { return }
+    $script:handyLauf = $null
+    try { $psi = New-Object Diagnostics.ProcessStartInfo (Get-AdbPfad), '-P 5038 kill-server'; $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true; [void][Diagnostics.Process]::Start($psi).WaitForExit(3000) } catch { }
+}
+
+# --- Optionen ---
+function Update-HandyOptionen {
+    if (-not $script:buch) { return }
+    $an = [bool]$script:einst.handy; $da = [bool](Get-AdbPfad)
+    $bu.HandyAn.Content = if ($an) { (L 'Handy-Kalender ausschalten') } else { (L 'Handy-Kalender einschalten') }
+    $bu.HandyInfo.Text = (L 'Liest den Kalender deines Android-Handys, sobald du es per Kabel anschließt. Das geht ohne Internet und nur in eine Richtung: Am Handy ändert sich nichts. Termine mit Uhrzeit werden Termine, ganztägige werden Aufgaben. Beginnt der Titel mit »{0}« oder »{1}«, kommt er ins Glossar.' (L 'Person:') (L 'Ort:'))
+    $bu.HandyFeld.Visibility = if ($an) { 'Visible' } else { 'Collapsed' }
+    $bu.HandyLadenFeld.Visibility = if ($da) { 'Collapsed' } else { 'Visible' }; $bu.HandyLesen.Visibility = if ($da) { 'Visible' } else { 'Collapsed' }
+    $bu.HandyStatus.Text = $script:handyText; Set-Farbe $bu.HandyStatus $script:handyFarbe
+    $namen = @((Read-HandyStand).kalender)
+    $bu.HandyKalender.Children.Clear(); $bu.HandyWahl.Visibility = if ($da -and $namen.Count) { 'Visible' } else { 'Collapsed' }
+    foreach ($n in $namen) {
+        $k = New-FlachKnopf $n $n {
+            $w = @($script:einst.handyKalender); $script:einst.handyKalender = [string[]]@(if ($this.Tag -in $w) { $w | Where-Object { $_ -ne $this.Tag } } else { $w + $this.Tag })
+            Save-Einstellungen; Update-HandyOptionen
+        }
+        $gewaehlt = $n -in $script:einst.handyKalender; Set-Rahmen $k $gewaehlt
+        [Windows.Automation.AutomationProperties]::SetName($k, $(if ($gewaehlt) { $n + (L ', gewählt') } else { $n }))
+        [void]$bu.HandyKalender.Children.Add($k)
+    }
+}
+function Register-HandyKlicks {
+    $bu.HandyAn.Add_Click({
+        $script:einst.handy = -not $script:einst.handy; Save-Einstellungen; Set-HandyStatus '' 'Leise'; Update-HandyOptionen; Register-Handy
+        if ($script:einst.handy) { Start-Handy -vonHand }
+    })
+    $bu.HandyLaden.Add_Click({ Start-HandyLaden })
+    $bu.HandyBedingungen.Add_Click({ Start-Process 'https://developer.android.com/studio/releases/platform-tools' })
+    $bu.HandyLesen.Add_Click({ Start-Handy -vonHand })
+}
+
+# --- Anstecken bemerken ---
+# Windows meldet jede Geräteänderung, das Uhrwerk der Leiste sieht alle zwei Sekunden nach.
+function Register-Handy {
+    $da = [bool](Get-EventSubscriber -SourceIdentifier 'QuestHandy' -ErrorAction SilentlyContinue)
+    if ($script:einst.handy -and -not $da) { try { Register-CimIndicationEvent -ClassName Win32_DeviceChangeEvent -SourceIdentifier 'QuestHandy' | Out-Null } catch { } }
+    elseif (-not $script:einst.handy -and $da) { Unregister-Event -SourceIdentifier 'QuestHandy' }
+}
+function Test-Handy {
+    if (-not $script:einst.handy) { return }
+    $neu = @(Get-Event -SourceIdentifier 'QuestHandy' -ErrorAction SilentlyContinue); if (-not $neu.Count) { return }
+    if ($script:handyLauf -or $script:hd -or ((Get-Date) - $script:handyZuletzt).TotalSeconds -lt 10) { if ($script:handyLauf -or $script:hd) { $neu | Remove-Event }; return }
+    $neu | Remove-Event; Start-Handy
+}
