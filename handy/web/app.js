@@ -234,11 +234,11 @@ function seiteKarte() {
     const zeilen = menue.filter(m => { const da = !m.ober || (sichtbar.has(m.ober) && auf.includes(m.ober)); if (da) sichtbar.add(m.name); return da; });
     const klappe = n => { welt.auf = auf.includes(n) ? auf.filter(x => x !== n) : [...auf, n]; zeigeFilter(); };
     filter.replaceChildren(el('button', { klasse: 'weltschalter', 'aria-expanded': String(!!welt.menue), onclick: () => { welt.menue = !welt.menue; zeigeFilter(); } }, zeichen(aus ? 'augezu' : 'auge'), el('b', { text: L('Anzeigen') }), el('small', { text: !aus ? L('alles') : an.join(', ') || L('nichts') }), zeichen('auf')),
-      welt.menue && el('div', { klasse: 'weltmenue' }, el('button', { klasse: 'weltalles', text: aus ? L('Alles zeigen') : L('Alles ausblenden'), onclick: () => setzeAus(aus ? [] : alleGruppen()) }), ...zeilen.map(m => el('div', { klasse: 'weltgruppe ' + m.stand, style: `padding-left:${Math.min(4, m.tiefe) * 18}px` },
+      ...(!welt.menue ? [] : [el('div', { klasse: 'weltmenue' }, el('button', { klasse: 'weltalles', text: aus ? L('Alles zeigen') : L('Alles ausblenden'), onclick: () => setzeAus(aus ? [] : alleGruppen()) }), ...zeilen.map(m => el('div', { klasse: 'weltgruppe ' + m.stand, style: `padding-left:${Math.min(4, m.tiefe) * 18}px` },
         m.kinder ? el('button', { klasse: 'symbol klappe' + (auf.includes(m.name) ? '' : ' zu'), 'aria-expanded': String(auf.includes(m.name)), 'aria-label': auf.includes(m.name) ? L('{0} zuklappen', m.text) : L('{0} aufklappen', m.text), onclick: () => klappe(m.name) }, zeichen('auf')) : el('span', { klasse: 'klappe' }),
         ladeBild(bildQuelle(m.bild), 'symbole/reise.jpg', m.name[0] === '*' ? null : 'glossar', 'menue' + m.name), el('span', { klasse: 'name', text: m.text }), el('small', { text: m.anzahl }), el('button', { klasse: 'nur', text: L('Nur'), 'aria-label': L('Nur {0} zeigen', m.text), onclick: () => nur(m) }),
         symbolKnopf(m.stand === 'aus' ? 'augezu' : 'auge', m.stand === 'an' ? L('{0}, sichtbar', m.text) : m.stand === 'aus' ? L('{0}, ausgeblendet', m.text) : L('{0}, teilweise sichtbar', m.text), () => setzeAus(m.stand === 'an' ? [...w.aus, ...m.teil] : w.aus.filter(n => !m.teil.includes(n)))))),
-        weg > 0 && el('button', { klasse: 'weltalles', text: L('Einzeln Ausgeblendete zeigen: {0}', weg), onclick: () => schalte('weg', null) })));
+        weg > 0 && el('button', { klasse: 'weltalles', text: L('Einzeln Ausgeblendete zeigen: {0}', weg), onclick: () => schalte('weg', null) }))]));
     const p = filter.querySelector('.weltmenue'); if (p) p.scrollTop = oben;
   };
   const passend = () => mitOrt.filter(e => welt.suche ? passt(welt.suche, e.suche) : zeigt(e) || welt.wahl.includes(e.id));
