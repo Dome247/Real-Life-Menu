@@ -39,13 +39,18 @@ function Aufruf([string]$programm, [string[]]$werte) {
     if ($code) { throw "$(Split-Path $programm -Leaf): $($aus -join "`n")" }
 }
 Aufruf "$sdk\aapt2.exe" @('compile', '--dir', "$PSScriptRoot\res", '-o', "$bau\res.zip")
-Aufruf "$sdk\aapt2.exe" @('link', '-o', "$bau\roh.apk", '-I', $android, '--manifest', "$PSScriptRoot\AndroidManifest.xml", '-A', "$bau\assets", '--java', "$bau\gen", "$bau\res.zip")
+Aufruf "$sdk\aapt2.exe" @('link', '-o', "$bau\roh.apk", '-I', $android, '--manifest', "$PSScriptRoot\AndroidManifest.xml", '--java', "$bau\gen", "$bau\res.zip")
 $quellen = @(Get-ChildItem "$PSScriptRoot\java", "$bau\gen" -Recurse -Filter *.java | ForEach-Object FullName)
 Aufruf "$jdk\bin\javac.exe" (@('-encoding', 'UTF-8', '-source', '11', '-target', '11', '-nowarn', '-classpath', $android, '-d', "$bau\klassen") + $quellen)
 $klassen = @(Get-ChildItem "$bau\klassen" -Recurse -Filter *.class | ForEach-Object FullName)
 Aufruf "$jdk\bin\java.exe" (@('-cp', "$sdk\lib\d8.jar", 'com.android.tools.r8.D8', '--release', '--min-api', '26', '--lib', $android, '--output', $bau) + $klassen)
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
-$z = [IO.Compression.ZipFile]::Open("$bau\roh.apk", 'Update'); [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($z, "$bau\classes.dex", 'classes.dex'); $z.Dispose()
+$z = [IO.Compression.ZipFile]::Open("$bau\roh.apk", 'Update'); [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($z, "$bau\classes.dex", 'classes.dex')
+# aapt2 legt unter Windows Namen mit \ an, die Android nicht findet. Deshalb kommt die Oberfläche hier dazu.
+foreach ($f in Get-ChildItem "$bau\assets" -Recurse -File) { [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($z, $f.FullName, $f.FullName.Substring($bau.Length + 1).Replace('\', '/')) }
+$z.Dispose()
+$z = [IO.Compression.ZipFile]::OpenRead("$bau\roh.apk"); $namen = @($z.Entries | ForEach-Object FullName); $z.Dispose()
+if ($namen -match '\\' -or 'assets/web/index.html' -cnotin $namen) { throw 'Die Dateinamen in der App stimmen nicht.' }
 Aufruf "$sdk\zipalign.exe" @('-f', '4', "$bau\roh.apk", "$bau\fertig.apk")
 
 # Eigener Schlüssel zum Unterschreiben, bei den persönlichen Daten und nie im Repo. Ohne ihn lässt sich die App am Handy nicht aktualisieren.

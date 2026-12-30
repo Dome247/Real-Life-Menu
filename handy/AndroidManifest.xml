@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Keine Berechtigungen, auch kein Internet. Der Abgleich läuft nur über das USB-Kabel. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.questleiste.handy"
-    android:versionCode="1" android:versionName="1.0">
+    android:versionCode="2" android:versionName="1.0.1">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34"/>
     <application android:label="Questleiste" android:icon="@mipmap/zeichen" android:allowBackup="false" android:fullBackupContent="false"
         android:dataExtractionRules="@xml/keine_sicherung" android:supportsRtl="false" android:theme="@style/Fenster">
