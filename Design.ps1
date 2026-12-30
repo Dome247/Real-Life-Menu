@@ -115,7 +115,7 @@ function Update-Farben {
     Set-Ressource 'Fertig' (New-Pinsel (ConvertTo-Farbe $(if ($dunkel) { '#8FBF7A' } else { '#3A6E27' })))
     Set-Ressource 'Bonus' (New-Pinsel (ConvertTo-Farbe $(if ($dunkel) { '#8EC5E8' } else { '#1B557D' })))
     Set-Ressource 'Fehler' (New-Pinsel (ConvertTo-Farbe $(if ($dunkel) { '#F0907F' } else { '#A32A18' })))
-    Set-Ressource 'Kartenton' (New-Pinsel $h $(if ($dunkel) { 80 } else { 25 }))
+    Set-Ressource 'Kartenton' (New-Pinsel $h $(if ($dunkel) { 40 } else { 15 }))
     $zier = $script:Designs[[string]$script:einst.design].zier
     Set-Ressource 'Zier' (New-Object Windows.Media.FontFamily $(if ($zier) { "$zier, Georgia" } else { 'Segoe UI' }))
     $script:lesbar = (Get-Kontrast $s $h) -ge 4.5 -and (Get-Kontrast $a $h) -ge 3

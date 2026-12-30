@@ -41,22 +41,29 @@ function Save-Orte {
     [void][IO.Directory]::CreateDirectory($script:KartenOrdner)
     [IO.File]::WriteAllText("$($script:KartenOrdner)\orte.json", (ConvertTo-Json @{ orte = @($script:orte.Values) } -Depth 4), $script:Utf8)
 }
+# Das eigene Land zuerst: "Freiburg" soll in Deutschland liegen und nicht in der Schweiz.
+$script:Land = [Globalization.RegionInfo]::CurrentRegion.TwoLetterISORegionName.ToLower()
+function Get-OrtSchluessel([string]$text, $nahe) {
+    $k = "$($script:Land)|$($text.Trim().ToLower())"
+    if ($nahe) { $k += [string]::Format($script:Inv, '|{0:0.0},{1:0.0}', $nahe.lat, $nahe.lon) }
+    $k
+}
 # Liefert den Ort, $null solange gesucht wird, oder einen Eintrag mit fehlt = $true.
 function Get-Ort([string]$text, $nahe) {
     if (-not $script:orte) { Read-Orte }
-    $k = $text.Trim().ToLower()
-    if ($nahe) { $k += '|{0:0.0},{1:0.0}' -f $nahe.lat, $nahe.lon }
+    $k = Get-OrtSchluessel $text $nahe
     if ($script:orte.ContainsKey($k)) { return $script:orte[$k] }
     if (-not ($script:ortSchlange | Where-Object { $_.schluessel -eq $k }) -and -not $script:abrufe.ContainsKey("ort:$k") -and
         -not ($script:sperre["ort:$k"] -and (Get-Date) -lt $script:sperre["ort:$k"])) {
-        $script:ortSchlange.Enqueue(@{ schluessel = $k; text = $text.Trim(); nahe = $nahe; weit = -not $nahe })
+        $script:ortSchlange.Enqueue(@{ schluessel = $k; text = $text.Trim(); nahe = $nahe; stufe = $(if ($nahe) { 'nahe' } else { 'land' }) })
         $kartenuhr.Start()
     }
     return $null
 }
 function Start-Ortsuche($o) {
     $url = 'https://nominatim.openstreetmap.org/search?format=json&limit=1&accept-language=de&polygon_geojson=1&polygon_threshold=0.0003&q=' + [Uri]::EscapeDataString($o.text)
-    if (-not $o.weit) {
+    if ($o.stufe -eq 'land') { $url += "&countrycodes=$($script:Land)" }
+    if ($o.stufe -eq 'nahe') {
         # Erst in der Umgebung suchen, damit "Rewe" nicht am anderen Ende der Welt landet.
         $url += [string]::Format($script:Inv, '&bounded=1&viewbox={0:0.0000},{1:0.0000},{2:0.0000},{3:0.0000}', $o.nahe.lon - 0.7, $o.nahe.lat + 0.45, $o.nahe.lon + 0.7, $o.nahe.lat - 0.45)
     }
@@ -65,8 +72,9 @@ function Start-Ortsuche($o) {
 function Complete-Ortsuche($o, [string]$json) {
     $treffer = @(ConvertFrom-Json $json | ForEach-Object { $_ }) | Select-Object -First 1
     # Fern der Heimat nur Städte, Regionen und genaue Adressen annehmen, keine gleichnamigen Läden.
-    if ($treffer -and $o.weit -and $o.nahe -and $treffer.class -notin 'place', 'boundary', 'highway', 'building') { $treffer = $null }
-    if (-not $treffer -and -not $o.weit) { $o.weit = $true; $script:ortSchlange.Enqueue($o); return }
+    if ($treffer -and $o.stufe -ne 'nahe' -and $o.nahe -and $treffer.class -notin 'place', 'boundary', 'highway', 'building') { $treffer = $null }
+    # Umgebung, dann eigenes Land, dann weltweit
+    if (-not $treffer -and $o.stufe -ne 'welt') { $o.stufe = if ($o.stufe -eq 'nahe') { 'land' } else { 'welt' }; $script:ortSchlange.Enqueue($o); return }
     if (-not $treffer) { $script:orte[$o.schluessel] = [pscustomobject]@{ schluessel = $o.schluessel; fehlt = $true }; Save-Orte; return }
     $bb = @($treffer.boundingbox | ForEach-Object { [double]::Parse($_, $script:Inv) })
     $lat = [double]::Parse($treffer.lat, $script:Inv); $lon = [double]::Parse($treffer.lon, $script:Inv)
@@ -186,7 +194,7 @@ function Update-Karte {
     $ui.KarteFeld.Visibility = 'Collapsed'; $ui.KarteEinrichten.Visibility = 'Collapsed'; $ui.KarteInfo.Visibility = 'Visible'
     if (-not $script:einst.startort) { $ui.KarteEinrichten.Visibility = 'Visible'; $ui.KarteInfo.Visibility = 'Collapsed'; return }
     $heim = Get-Ort $script:einst.startort $null
-    if (-not $heim) { $ui.KarteInfo.Text = $(if ($script:sperre["ort:$($script:einst.startort.Trim().ToLower())"]) { 'Karte gerade nicht erreichbar' } else { 'Karte wird geladen …' }); return }
+    if (-not $heim) { $ui.KarteInfo.Text = $(if ($script:sperre["ort:$(Get-OrtSchluessel $script:einst.startort $null)"]) { 'Karte gerade nicht erreichbar' } else { 'Karte wird geladen …' }); return }
     if ($heim.fehlt) { $ui.KarteInfo.Text = "Startort »$($script:einst.startort)« nicht gefunden"; $ui.KarteEinrichten.Visibility = 'Visible'; return }
     $ui.KarteFeld.Visibility = 'Visible'
 
@@ -280,7 +288,7 @@ function Update-Karte {
     # Spielerpfeil in der Mitte, N am Rand
     $pfeil = New-Object Windows.Shapes.Polygon
     foreach ($p in @(0, -9), @(6.5, 7), @(0, 3.5), @(-6.5, 7)) { $pfeil.Points.Add((New-Object Windows.Point ($r + $p[0]), ($r + $p[1]))) }
-    $pfeil.StrokeThickness = 1.5; $pfeil.ToolTip = $script:einst.startort
+    $pfeil.StrokeThickness = 1.5; $pfeil.ToolTip = $heim.name
     $pfeil.SetResourceReference([Windows.Shapes.Shape]::FillProperty, 'Schrift'); $pfeil.SetResourceReference([Windows.Shapes.Shape]::StrokeProperty, 'HinterFest')
     [void]$ui.KarteBild.Children.Add($pfeil)
     $n = $dreher.Transform((New-Object Windows.Point $r, 1))
@@ -290,9 +298,14 @@ function Update-Karte {
     elseif ($aktiv.ort) { "$($aktiv.quest.titel): $(Format-Strecke (Get-Entfernung $heim.lat $heim.lon $aktiv.ort.lat $aktiv.ort.lon)) Luftlinie" }
     elseif ($aktiv.fehlt) { "Ort »$($aktiv.quest.ort)« nicht gefunden" }
     elseif ($aktiv) { 'Ort wird gesucht …' }
-    else { '' }
+    else { Get-KurzName $heim.name }
     $ui.KarteInfo.Visibility = if ($ui.KarteInfo.Text) { 'Visible' } else { 'Collapsed' }
 }
 
+# "Göttingen, Landkreis Göttingen, Niedersachsen, Deutschland" -> "Göttingen, Niedersachsen, Deutschland"
+function Get-KurzName([string]$name) {
+    $t = @($name -split '\s*,\s*' | Where-Object { $_ -and $_ -notmatch '^\d{4,5}$|^(Landkreis|Kreis|Regierungsbezirk)\b' })
+    if ($t.Count -le 3) { $t -join ', ' } else { "$($t[0]), $($t[-2]), $($t[-1])" }
+}
 function Set-Verfolgt([string]$id) { $script:einst.verfolgt = $id; Save-Einstellungen; $script:buchStand = '' }
 function Set-Startort([string]$ort) { $script:einst.startort = $ort.Trim(); Save-Einstellungen; $script:sperre.Clear() }
