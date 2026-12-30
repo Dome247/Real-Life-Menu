@@ -1,5 +1,5 @@
 ﻿# Das Fenster auf dem Desktop. -Bild <pfad.png> speichert nur eine Ansicht und beendet sich.
-param([string]$Bild, [ValidateSet('Leiste', 'Quests', 'Kalender', 'Glossar', 'Optionen')][string]$Ansicht = 'Leiste')
+param([string]$Bild, [ValidateSet('Leiste', 'Quests', 'Kalender', 'Glossar', 'Chronik', 'Optionen')][string]$Ansicht = 'Leiste')
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
 . (Join-Path $PSScriptRoot 'questlib.ps1')
@@ -197,13 +197,29 @@ function Set-QuestDatum([string]$id, [string]$datum) {
 
 function Remove-MitFrage([string]$id, [string]$titel) {
     if ([Windows.MessageBox]::Show("»$titel« löschen?", 'Questleiste', 'YesNo', 'Question') -eq 'Yes') {
-        Invoke-Aktion { Edit-Quests { param($ql, $gl) foreach ($l in $ql, $gl) { [void]$l.RemoveAll([Predicate[object]] { param($x) $x.id -eq $id }) } } }
+        Invoke-Aktion { Edit-Quests { param($ql, $gl) $x = $ql | Where-Object { $_.id -eq $id }; if ($x) { Remove-Quest $ql $x } else { [void]$gl.Remove(($gl | Where-Object { $_.id -eq $id })) } } }
     }
 }
 
 function Get-ErsteZeile([string]$text) {
     $z = ($text.Trim() -split "\r?\n")[0]
     if ($z.Length -gt 80) { $z.Substring(0, 78).TrimEnd() + ' …' } elseif ($z -ne $text.Trim()) { "$z …" } else { $z }
+}
+
+# Auswahl der Wiederholung, für Rechtsklick-Menü und Questbuch
+function Add-WiederholMenue($menue, $q) {
+    $wahl = { $id = $this.Tag[0]; $art = $this.Tag[1]; $ab = $this.Tag[2]
+        Invoke-Aktion { Edit-Quests { param($l) Set-Wiederholung ($l | Where-Object { $_.id -eq $id }) $art $ab } } }
+    foreach ($w in @('Einmalig', ''), @('Täglich', 'taeglich'), @('Werktags', 'werktags'), @('Wöchentlich', 'woechentlich'), @('Monatlich', 'monatlich'), @('Jährlich, z. B. Geburtstage', 'jaehrlich')) {
+        New-Menuepunkt $menue $w[0] @($q.id, $w[1], 0) $wahl
+        $menue.Items[$menue.Items.Count - 1].IsChecked = [string]$q.wiederholung -eq $w[1]
+    }
+    $nach = New-Object Windows.Controls.MenuItem; $nach.Header = 'Nach dem Abhaken wieder in'; $nach.IsChecked = $q.wiederholung -eq 'nachErledigung'
+    foreach ($n in 1, 2, 3, 4, 5, 7, 10, 14, 30) {
+        New-Menuepunkt $nach $(if ($n -eq 1) { '1 Tag' } else { "$n Tagen" }) @($q.id, 'nachErledigung', $n) $wahl
+        $nach.Items[$nach.Items.Count - 1].IsChecked = $q.wiederholung -eq 'nachErledigung' -and $q.abstand -eq $n
+    }
+    [void]$menue.Items.Add($nach)
 }
 
 function New-Zeile($e, [bool]$naechster, [datetime]$zeilenTag) {
@@ -230,6 +246,7 @@ function New-Zeile($e, [bool]$naechster, [datetime]$zeilenTag) {
 
     $unten = @()
     if ($naechster) { $unten += Get-Dauertext ((Get-Date).Date + [timespan]$q.zeit - (Get-Date)) }
+    if ($q.wiederholung -eq 'nachErledigung' -and $e.fertig -and [string]::CompareOrdinal($q.datum, (ConvertTo-Tag $script:heute)) -gt 0) { $unten += 'wieder am ' + (ConvertFrom-Tag $q.datum).ToString('ddd, d. MMM', $script:De) }
     if (-not $e.fertig -and -not $q.wiederholung -and $q.datum -and [string]::CompareOrdinal($q.datum, (ConvertTo-Tag $script:heute)) -lt 0) { $unten += 'von ' + (ConvertFrom-Tag $q.datum).ToString('ddd, d. MMM', $script:De) }
     if ($q.ort) { $unten += $q.ort }
     if ($q.notiz) { $unten += Get-ErsteZeile $q.notiz; $box.ToolTip = $q.notiz }
@@ -243,7 +260,7 @@ function New-Zeile($e, [bool]$naechster, [datetime]$zeilenTag) {
     $box.Add_Checked($umschalten); $box.Add_Unchecked($umschalten)
 
     $menue = New-Object Windows.Controls.ContextMenu
-    if (-not $q.wiederholung -and -not $e.fertig) {
+    if (-not (Test-FesteSerie $q) -and -not $e.fertig) {
         foreach ($ziel in @(@('Auf heute legen', 0), @('Auf morgen verschieben', 1), @('Um eine Woche verschieben', 7))) {
             New-Menuepunkt $menue $ziel[0] @($q.id, $ziel[1]) {
                 $id = $this.Tag[0]; $neu = ConvertTo-Tag ($script:heute.AddDays($this.Tag[1]))
@@ -253,13 +270,16 @@ function New-Zeile($e, [bool]$naechster, [datetime]$zeilenTag) {
         $folgt = $q.id -eq $script:einst.verfolgt
         New-Menuepunkt $menue $(if ($folgt) { 'Nicht mehr verfolgen' } else { 'Auf der Minimap verfolgen' }) $(if ($folgt) { '' } else { $q.id }) { Set-Verfolgt $this.Tag; Update-Leiste }
         New-Menuepunkt $menue 'Tag im Kalender wählen' $q.id { Start-Planung $this.Tag }
-        New-Menuepunkt $menue 'Ins Notizbuch legen' $q.id { $id = $this.Tag; Invoke-Aktion { Set-QuestDatum $id '' } }
+        if (-not $q.wiederholung) { New-Menuepunkt $menue 'Ins Notizbuch legen' $q.id { $id = $this.Tag; Invoke-Aktion { Set-QuestDatum $id '' } } }
     }
+    $wieder = New-Object Windows.Controls.MenuItem; $wieder.Header = 'Wiederholen'
+    Add-WiederholMenue $wieder $q
+    [void]$menue.Items.Add($wieder)
     New-Menuepunkt $menue $(if ($q.bonus) { 'Zur normalen Quest machen' } else { 'Zur Bonusquest machen' }) @($q.id, (-not $q.bonus)) {
         $id = $this.Tag[0]; $bonus = $this.Tag[1]
         Invoke-Aktion { Edit-Quests { param($l) $l | Where-Object { $_.id -eq $id } | Add-Member bonus $bonus -Force } }
     }
-    New-Menuepunkt $menue $(if ($q.wiederholung) { 'Ganze Serie löschen' } else { 'Löschen' }) @($q.id, $q.titel) {
+    New-Menuepunkt $menue $(if ($q.wiederholung) { 'Quest mit Wiederholung löschen' } else { 'Löschen' }) @($q.id, $q.titel) {
         Remove-MitFrage $this.Tag[0] $this.Tag[1]
     }
     $box.ContextMenu = $menue
@@ -305,7 +325,7 @@ function Update-Leiste {
     $naechster = if ($abstand -eq 0) { $eintraege | Where-Object { $_.bereich -eq 'Termine' -and -not $_.fertig -and $_.quest.zeit -gt $uhr } | Select-Object -First 1 }
     Add-TagesListe $ui.Liste $eintraege $script:tag $naechster.quest.id
 
-    $script:kartenQuests = @($alle | Where-Object { $_.ort -and $_.id -eq $script:einst.verfolgt -and -not $_.erledigtAm }) +
+    $script:kartenQuests = @($alle | Where-Object { $_.ort -and $_.id -eq $script:einst.verfolgt -and -not $_.erledigtAm -and -not $_.beendet }) +
         @($eintraege | Where-Object { $_.quest.ort -and -not $_.fertig -and $_.quest.id -ne $script:einst.verfolgt } | ForEach-Object { $_.quest })
     Update-Karte
 
@@ -314,7 +334,7 @@ function Update-Leiste {
         $bald = @(foreach ($i in 1..14) {
             $d = $script:heute.AddDays($i)
             foreach ($e in @(Get-TagesQuests $alle $d $script:heute)) {
-                if (-not $e.fertig -and -not $e.quest.wiederholung) { "$($d.ToString('ddd, d. MMM', $script:De))  $($e.quest.zeit) $($e.quest.titel)" -replace '\s{3,}', '  ' }
+                if (-not $e.fertig -and $e.quest.wiederholung -in '', $null, 'jaehrlich') { "$($d.ToString('ddd, d. MMM', $script:De))  $($e.quest.zeit) $($e.quest.titel)" -replace '\s{3,}', '  ' }
             }
         }) | Select-Object -First 3
         if ($bald) {
@@ -431,7 +451,7 @@ if ($Bild) {
             $w.Start(); return
         }
         Show-Buch $Ansicht
-        $erster = switch ($Ansicht) { 'Quests' { Get-Quests } 'Glossar' { Get-Glossar } }
+        $erster = switch ($Ansicht) { 'Quests' { Get-Quests } 'Chronik' { (Get-Chronik @(Get-Quests)).quest } 'Glossar' { Get-Glossar } }
         if ($erster) { Open-Eintrag (@($erster)[0].id) }
         $script:buch.Add_ContentRendered({ Save-Bild $script:buch; $fenster.Close() })    })
 }

@@ -9,7 +9,7 @@ BEREICHE
 - Glossar: Nachschlagewerk für Wissen über Personen, Orte und Dinge. Keine Aufgaben.
 
 AKTIONEN (Feld "art")
-- quest_neu: titel, dazu datum, zeit, ort, text, bonus, wiederholung, bis, verfolgen. Für das Notizbuch datum weglassen.
+- quest_neu: titel, dazu datum, zeit, ort, text, bonus, wiederholung, abstand, bis, verfolgen. Für das Notizbuch datum weglassen.
 - quest_aendern: id und nur die Felder, die sich ändern. Ins Notizbuch legen: datum "-".
 - quest_fertig / quest_offen: id. Bei Wiederholungen zusätzlich datum des betroffenen Tages.
 - quest_loeschen: id.
@@ -18,9 +18,16 @@ AKTIONEN (Feld "art")
 - glossar_loeschen: id.
 - verfolgen: id der Quest, die auf der Minimap verfolgt wird. Ohne id: Verfolgung beenden.
 - startort: ort. Der eigene Standort oder die Adresse für die Minimap.
-- zeige: seite (quests, kalender, glossar, optionen oder leiste), optional datum.
+- zeige: seite (quests, kalender, glossar, chronik, optionen oder leiste), optional datum.
 - design: design und/oder muster.
 - rueckgaengig: letzte Änderung zurücknehmen.
+
+WIEDERHOLUNG
+- taeglich, werktags, woechentlich, monatlich, jaehrlich: fest nach Kalender ab datum. Geburtstage und Jahrestage sind jaehrlich, datum ist der nächste Termin, Titel z. B. "Geburtstag Lisa".
+- nachErledigung mit abstand (Tage): kommt so viele Tage nach dem Abhaken wieder. Richtig für "alle zwei, drei Tage", "alle paar Tage" (3) und Haushalt ohne festen Tag. Bei einer Spanne die größere Zahl nehmen. Ohne genannten Tag ist datum heute.
+- "Einmalig" oder "nicht mehr wiederholen": wiederholung "-".
+- "Setz mir das heute auf die Liste": Gibt es die Quest schon, quest_aendern mit datum heute, auch wenn sie erst später wiederkäme. Nur bei fester Serie oder ohne passenden Eintrag quest_neu.
+- Erledigte Quests stehen mit ihren Tagen in erledigtAm und erledigtAnTagen (letzte 14 Tage). Für Älteres die Chronik zeigen.
 
 REGELN
 - Der Befehl selbst ist nie der Titel. "Trag am 15. Januar einen Termin beim Zahnarzt ein" ergibt den Titel "Zahnarzt".

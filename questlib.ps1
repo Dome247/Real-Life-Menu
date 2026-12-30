@@ -63,13 +63,48 @@ function New-GlossarEintrag([string]$Titel, [string]$Kategorie, [string]$Text) {
     [pscustomobject]@{ id = [guid]::NewGuid().ToString('N').Substring(0, 6); titel = $Titel; kategorie = $(if ($Kategorie) { $Kategorie } else { 'Allgemein' }); text = $Text }
 }
 function New-Quest {
-    param([string]$Titel, [string]$Datum, [string]$Zeit, [string]$Ort, [string]$Notiz, [string]$Wiederholung, [string]$Bis, [bool]$Bonus)
+    param([string]$Titel, [string]$Datum, [string]$Zeit, [string]$Ort, [string]$Notiz, [string]$Wiederholung, [string]$Bis, [bool]$Bonus, [int]$Abstand)
     [pscustomobject]@{
         id = [guid]::NewGuid().ToString('N').Substring(0, 6)
         titel = $Titel; datum = $Datum; zeit = $Zeit; ort = $Ort; notiz = $Notiz
-        wiederholung = $Wiederholung; bis = $Bis; bonus = $Bonus
+        wiederholung = $Wiederholung; bis = $Bis; bonus = $Bonus; abstand = $Abstand
         erledigtAm = ''; erledigtTage = @()
     }
+}
+
+# Zwei Arten von Wiederholung:
+# - feste Serien (taeglich ... jaehrlich) stehen an ihren Kalendertagen, Verpasstes wandert nicht mit
+# - nachErledigung: datum ist die nächste Fälligkeit. Nach dem Abhaken kommt die Quest nach "abstand" Tagen wieder.
+$script:Wiederholungen = 'taeglich', 'werktags', 'woechentlich', 'monatlich', 'jaehrlich', 'nachErledigung'
+function Test-FesteSerie($q) { [bool]($q.wiederholung -and $q.wiederholung -ne 'nachErledigung') }
+function Get-WiederholText($q) {
+    switch ($q.wiederholung) {
+        'taeglich' { 'täglich' } 'werktags' { 'werktags' } 'woechentlich' { 'wöchentlich' } 'monatlich' { 'monatlich' } 'jaehrlich' { 'jährlich' }
+        'nachErledigung' { if ($q.abstand -eq 1) { 'am Tag nach dem Abhaken wieder' } else { "$($q.abstand) Tage nach dem Abhaken wieder" } }
+        default { 'einmalig' }
+    }
+}
+function Set-Wiederholung($q, [string]$art, [int]$abstand) {
+    if ($art -and $art -notin $script:Wiederholungen) { throw "Die Wiederholung '$art' kenne ich nicht." }
+    if ($art -eq 'nachErledigung' -and $abstand -lt 1) { throw 'Nach wie vielen Tagen soll die Quest wiederkommen?' }
+    $h = ConvertTo-Tag (Get-Date)
+    if ($q.erledigtAm) { $q.erledigtTage = @(@($q.erledigtTage) | Where-Object { $_ -and $_ -ne $q.erledigtAm }) + $q.erledigtAm; $q.erledigtAm = '' }
+    # Vom Serienanfang auf heute springen, sonst gälte eine lange laufende Serie danach als überfällig.
+    if (-not $q.datum -or ((Test-FesteSerie $q) -and $art -in '', 'nachErledigung' -and [string]::CompareOrdinal($q.datum, $h) -lt 0)) { $q.datum = $h }
+    $q.wiederholung = $art; $q | Add-Member abstand $(if ($art -eq 'nachErledigung') { $abstand } else { 0 }) -Force
+    if (-not $art) { $q.bis = '' }
+}
+
+# Löschen. Wurde eine Quest schon öfter erledigt, verschwindet sie überall, bleibt aber in der Chronik. Nochmal löschen entfernt sie auch dort.
+function Remove-Quest($liste, $q) {
+    if (-not $q.beendet -and @($q.erledigtTage | Where-Object { $_ }).Count) { $q | Add-Member beendet $true -Force } else { [void]$liste.Remove($q) }
+}
+
+# Alles Erledigte, neueste Tage zuerst: ein Eintrag je Quest und Tag.
+function Get-Chronik($quests) {
+    $(foreach ($q in $quests) {
+        foreach ($t in (@($q.erledigtTage) + $q.erledigtAm | Where-Object { $_ } | Sort-Object -Unique)) { [pscustomobject]@{ tag = $t; quest = $q } }
+    }) | Sort-Object @{ e = { $_.tag }; Descending = $true }, @{ e = { $_.quest.zeit } }, @{ e = { $_.quest.titel } }
 }
 
 function Test-SerieAmTag($q, [datetime]$tag) {
@@ -81,6 +116,7 @@ function Test-SerieAmTag($q, [datetime]$tag) {
         'werktags'     { return ($tag.DayOfWeek -notin 'Saturday', 'Sunday') }
         'woechentlich' { return ($tag.DayOfWeek -eq $start.DayOfWeek) }
         'monatlich'    { return ($tag.Day -eq [Math]::Min($start.Day, [datetime]::DaysInMonth($tag.Year, $tag.Month))) }
+        'jaehrlich'    { return ($tag.Month -eq $start.Month -and $tag.Day -eq [Math]::Min($start.Day, [datetime]::DaysInMonth($tag.Year, $tag.Month))) }
     }
     return $false
 }
@@ -91,8 +127,13 @@ function Get-TagesQuests($quests, [datetime]$tag, [datetime]$heute) {
     $nr = 0
     $treffer = foreach ($q in $quests) {
         $nr++
+        if ($q.beendet) { continue }
         $fertig = $false; $bereich = $null
-        if ($q.wiederholung) {
+        $offenHeute = $t -eq $h -and [string]::CompareOrdinal($q.datum, $h) -le 0
+        if ($q.wiederholung -eq 'nachErledigung') {
+            if ($offenHeute -or ($q.datum -eq $t -and [string]::CompareOrdinal($t, $h) -gt 0)) { $bereich = if ($q.zeit) { 'Termine' } else { 'Aufgaben' } }
+            elseif (@($q.erledigtTage) -contains $t) { $fertig = $true; $bereich = if ($q.zeit) { 'Termine' } else { 'Aufgaben' } }
+        } elseif ($q.wiederholung) {
             if (Test-SerieAmTag $q $tag) {
                 $fertig = @($q.erledigtTage) -contains $t
                 $bereich = if ($q.zeit) { 'Termine' } else { 'Aufgaben' }
@@ -120,6 +161,7 @@ function Set-FertigFeld($q, [bool]$Fertig, [datetime]$Tag) {
         $tage = @(@($q.erledigtTage) | Where-Object { $_ -and $_ -ne $t })
         if ($Fertig) { $tage += $t }
         $q.erledigtTage = $tage
+        if ($q.wiederholung -eq 'nachErledigung') { $q.datum = ConvertTo-Tag $(if ($Fertig) { $Tag.AddDays([Math]::Max(1, $q.abstand)) } else { $Tag }) }
     } else { $q.erledigtAm = if ($Fertig) { ConvertTo-Tag (Get-Date) } else { '' } }
 }
 function Set-QuestFertig([string]$Id, [bool]$Fertig, [datetime]$Tag) {
@@ -149,7 +191,7 @@ function Split-Freitext([string]$Text) {
     $t = $t -replace '(?i)[,\s]\s*(?:und\s+)?(?:dann|danach|außerdem|ausserdem)\s', "`n"
     # "und"/Komma trennt nur nach einem Verb, einer Uhrzeit oder einem Tag, damit "Milch und Brot kaufen" ganz bleibt.
     $t = $t -creplace "(?<=\b[a-zäöüß]+(?:en|ern|eln|un)|[Uu]hr|\d:\d\d|\b[Aa]m (?i:$wt))(?:\s*,\s*(?:und\s+)?|\s+und\s+)", "`n"
-    $t = $t -replace "(?i),\s*(?:und\s+)?(?=(?:heute|morgen|übermorgen|am\s+(?:$wt|\d{1,2}\.\s?\d{1,2}\.)|$wt|jeden)\s)", "`n"
+    $t = $t -replace "(?i),\s*(?:und\s+)?(?=(?:heute|morgen|übermorgen|am\s+(?:$wt|\d{1,2}\.\s?\d{1,2}\.)|$wt|jeden|jedes|alle)\s)", "`n"
     $t -split "`n"
 }
 
@@ -160,10 +202,15 @@ function ConvertFrom-Freitext([string]$Text, [datetime]$Standardtag) {
     if ($tag -lt $heute) { $tag = $heute }
     $art = 'N'
     $ergebnis = foreach ($teil in (Split-Freitext $Text)) {
-        $rest = " $($teil.Trim()) "; $zeit = ''; $ort = ''; $notiz = ''; $serie = ''; $eigenerTag = $null
+        $rest = " $($teil.Trim()) "; $zeit = ''; $ort = ''; $notiz = ''; $serie = ''; $abstand = 0; $eigenerTag = $null
         if ($rest -match '^ \[([BNL]\+?)\]') { $art = $Matches[1]; $rest = $rest.Substring($Matches[0].Length) }
         if ($rest -match '^(.*\S)\s+@\s*(.+?)\s*$') { $rest = "$($Matches[1]) "; $ort = $Matches[2] }
 
+        if ($rest -match "(?i)\s(?:alle\s+($zahl)\s+tage)(?=[\s,])") {
+            $serie = 'nachErledigung'
+            $abstand = if ($Matches[1] -match '^\d') { [int]$Matches[1] } else { $script:Zahlwort[$Matches[1].ToLower()] }
+            $rest = $rest -replace "(?i)\salle\s+($zahl)\s+tage(?=[\s,])", ' '
+        } elseif ($rest -match '(?i)\s(?:jedes\s+jahr|jährlich)(?=[\s,])') { $serie = 'jaehrlich'; $rest = $rest.Replace($Matches[0], ' ') }
         $ohneTag = $art -like 'L*'
         if ($rest -match '(?i)\s(?:irgendwann(?:\s+mal)?|langfristig|(?:ins|fürs|für\s+das)\s+notizbuch)(?=[\s,.:])') { $ohneTag = $true; $rest = $rest.Replace($Matches[0], ' ') }
 
@@ -223,7 +270,7 @@ function ConvertFrom-Freitext([string]$Text, [datetime]$Standardtag) {
         $titel = $titel.Substring(0, 1).ToUpper() + $titel.Substring(1)
 
         $datum = if ($null -ne $eigenerTag) { $eigenerTag } else { $tag }
-        New-Quest -Titel $titel -Datum $(if (-not $ohneTag) { ConvertTo-Tag $datum }) -Zeit $(if (-not $ohneTag) { $zeit }) -Ort $ort -Notiz $notiz -Wiederholung $serie -Bonus ($art -like 'B*')
+        New-Quest -Titel $titel -Datum $(if (-not $ohneTag) { ConvertTo-Tag $datum }) -Zeit $(if (-not $ohneTag) { $zeit }) -Ort $ort -Notiz $notiz -Wiederholung $serie -Abstand $abstand -Bonus ($art -like 'B*')
         if ($art -notlike '*+') { $art = 'N' }
     }
     if (-not $ergebnis) { throw 'Da fehlt noch, was zu tun ist.' }

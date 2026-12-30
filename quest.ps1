@@ -1,12 +1,13 @@
 ﻿# Befehle zum Eintragen und Ändern. Beispiele stehen in CLAUDE.md.
 param(
-    [Parameter(Position = 0)][ValidateSet('liste', 'neu', 'aendern', 'fertig', 'offen', 'loeschen', 'glossar')][string]$Befehl = 'liste',
+    [Parameter(Position = 0)][ValidateSet('liste', 'neu', 'aendern', 'fertig', 'offen', 'loeschen', 'glossar', 'chronik')][string]$Befehl = 'liste',
     [string]$Id, [string]$Titel,
     [string]$Datum,   # yyyy-MM-dd, leer = Notizbuch
     [string]$Zeit,    # HH:mm
     [string]$Ort, [string]$Notiz,
     [string]$Kategorie, # nur für glossar
-    [ValidateSet('', 'taeglich', 'werktags', 'woechentlich', 'monatlich')][string]$Wiederholung,
+    [ValidateSet('', 'taeglich', 'werktags', 'woechentlich', 'monatlich', 'jaehrlich', 'nachErledigung')][string]$Wiederholung,
+    [int]$Abstand,    # für nachErledigung: Tage bis zum nächsten Mal
     [switch]$Bonus,   # bei aendern auch -Bonus:$false
     [string]$Bis      # letzter Tag einer Serie, yyyy-MM-dd
 )
@@ -18,13 +19,14 @@ if ($Zeit -and $Zeit -notmatch '^([01]\d|2[0-3]):[0-5]\d$') { throw "Zeit bitte 
 
 switch ($Befehl) {
     'liste' {
-        Get-Quests | Where-Object { -not $_.erledigtAm } | Sort-Object datum, zeit |
-            Format-Table id, datum, zeit, titel, ort, notiz, wiederholung, bis, bonus -AutoSize | Out-String -Width 250
+        Get-Quests | Where-Object { -not $_.erledigtAm -and -not $_.beendet } | Sort-Object datum, zeit |
+            Format-Table id, datum, zeit, titel, ort, notiz, wiederholung, abstand, bis, bonus -AutoSize | Out-String -Width 250
     }
     'neu' {
         if (-not $Titel) { throw 'Titel fehlt.' }
         if ($Wiederholung -and -not $Datum) { throw 'Eine Wiederholung braucht ein Startdatum.' }
-        $q = New-Quest -Titel $Titel -Datum $Datum -Zeit $Zeit -Ort $Ort -Notiz $Notiz -Wiederholung $Wiederholung -Bis $Bis -Bonus $Bonus
+        if ($Wiederholung -eq 'nachErledigung' -and $Abstand -lt 1) { throw 'nachErledigung braucht -Abstand in Tagen.' }
+        $q = New-Quest -Titel $Titel -Datum $Datum -Zeit $Zeit -Ort $Ort -Notiz $Notiz -Wiederholung $Wiederholung -Bis $Bis -Bonus $Bonus -Abstand $Abstand
         Edit-Quests { param($liste) $liste.Add($q) }
         "Eingetragen: $($q.id)  $Datum $Zeit $Titel"
     }
@@ -34,9 +36,10 @@ switch ($Befehl) {
             param($liste)
             $q = $liste | Where-Object { $_.id -eq $Id }
             if (-not $q) { throw "Keine Quest mit der ID $Id gefunden." }
-            foreach ($f in 'Titel', 'Datum', 'Zeit', 'Ort', 'Notiz', 'Wiederholung', 'Bis') {
+            foreach ($f in 'Titel', 'Datum', 'Zeit', 'Ort', 'Notiz', 'Bis') {
                 if ($neu.ContainsKey($f)) { $q.($f.ToLower()) = $neu[$f] }
             }
+            if ($neu.ContainsKey('Wiederholung')) { Set-Wiederholung $q $Wiederholung $Abstand }
             if ($neu.ContainsKey('Bonus')) { $q | Add-Member bonus ([bool]$neu['Bonus']) -Force }
             if ($q.wiederholung -and -not $q.datum) { throw 'Eine Wiederholung braucht ein Startdatum.' }
         }
@@ -47,6 +50,7 @@ switch ($Befehl) {
         Set-QuestFertig $Id ($Befehl -eq 'fertig') $tag
         "${Befehl}: $Id"
     }
+    'chronik' { Get-Chronik @(Get-Quests) | ForEach-Object { "$($_.tag)  $($_.quest.titel)" } }
     'glossar' {
         # Ohne Titel: anzeigen. Mit Titel: anlegen oder vorhandenen Eintrag ergänzen.
         if (-not $Titel) { Get-Glossar | Sort-Object kategorie, titel | Format-Table id, kategorie, titel, text -AutoSize -Wrap | Out-String -Width 200; break }
@@ -61,7 +65,9 @@ switch ($Befehl) {
     'loeschen' {
         Edit-Quests {
             param($liste)
-            if ($liste.RemoveAll([Predicate[object]] { param($x) $x.id -eq $Id }) -eq 0) { throw "Keine Quest mit der ID $Id gefunden." }
+            $q = $liste | Where-Object { $_.id -eq $Id }
+            if (-not $q) { throw "Keine Quest mit der ID $Id gefunden." }
+            Remove-Quest $liste $q
         }
         "Gelöscht: $Id"
     }

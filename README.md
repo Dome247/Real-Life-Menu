@@ -10,7 +10,9 @@ zum Abhaken, mit Spracheingabe. Läuft mit dem in Windows enthaltenen PowerShell
 - Sprachsteuerung: Mikrofon anklicken und frei sprechen. Claude versteht den Befehl und die Leiste führt ihn aus:
   „Trag am 18. Januar um 15 Uhr Friseur ein“, „Schreib ins Glossar unter Lisa, dass sie Tee mag“, „Lösch die Quest mit dem Keller“,
   „Führ mich zum Zahnarzt“, „Was steht morgen an?“. Jede Änderung lässt sich zurücknehmen.
-- Questbuch im Stil von Rollenspielen: aktive, geplante, wiederkehrende und abgeschlossene Quests, dazu ein Notizbuch für ruhende
+- Questbuch im Stil von Rollenspielen: aktive, geplante und wiederkehrende Quests, dazu ein Notizbuch für ruhende
+- Wiederholungen: täglich bis jährlich (Geburtstage) oder „drei Tage nach dem Abhaken wieder“, zum Beispiel fürs Blumengießen
+- Chronik: alles Erledigte nach Tagen sortiert und durchsuchbar
 - Glossar für Personen, Orte und Dinge
 - Monatskalender: Tag anklicken, Quests ansehen, abhaken und eintragen
 - Minimap mit Route zur verfolgten Quest. Gebiete werden als Fläche gezeigt, die Karte dreht sich in Richtung der Route.

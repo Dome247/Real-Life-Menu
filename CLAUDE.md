@@ -19,7 +19,8 @@ Persönliche Daten liegen in `~\Questleiste-Daten`, nie im Repo. Keine echten Qu
 & "$HOME\Questleiste\quest.ps1" glossar -Titel 'Lisa' -Kategorie Personen -Notiz 'Verträgt keine Erdnüsse'
 ```
 
-- Wiederholung: `taeglich`, `werktags`, `woechentlich`, `monatlich`; Ende mit `-Bis`.
+- Wiederholung: `taeglich`, `werktags`, `woechentlich`, `monatlich`, `jaehrlich` (Geburtstage); Ende mit `-Bis`.
+  `nachErledigung` mit `-Abstand 3`: kommt 3 Tage nach dem Abhaken wieder. `chronik` zeigt alles Erledigte.
 - Bonusquests (Freiwilliges, Belohnungen) mit `-Bonus`; sie haben eine eigene Rubrik und zählen nicht im Fortschritt.
 - Ohne `-Datum` landet die Aufgabe im Notizbuch (langfristig, nicht aktiv). Längere Notizen kommen in `-Notiz`.
 - `glossar` mit Titel legt einen Eintrag an oder ergänzt ihn, ohne Titel zeigt es alle. Wissen gehört ins Glossar, Aufgaben sind Quests.
