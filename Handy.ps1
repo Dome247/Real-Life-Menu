@@ -210,6 +210,23 @@ try {
         elseif ($uhr.Elapsed.TotalSeconds -gt $geduld) { $st.ergebnis = 'keins'; return }
         Start-Sleep -Milliseconds 700
     }
+    if ($modus -eq 'horchen') {
+        $st.status = 'horchen'
+        $psi = New-Object Diagnostics.ProcessStartInfo $adb, "-P 5038 -s $nummer logcat -v raw -T 1 -s QuestleisteNeu:W"; $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true; $psi.RedirectStandardOutput = $true
+        $p = [Diagnostics.Process]::Start($psi); $zeile = $p.StandardOutput.ReadLineAsync(); $ruhe = $null; $n = 0
+        try {
+            while (-not $st.halt) {
+                if ($zeile.Wait(400)) {
+                    if ($null -eq $zeile.Result) { $st.ergebnis = 'weg'; return }
+                    if ($zeile.Result -match '^neu (\d+) (\w+)' -and $Matches[2] -eq $daten.kennung -and [int]$Matches[1] -gt $daten.nummer) { $ruhe = [Diagnostics.Stopwatch]::StartNew() }
+                    $zeile = $p.StandardOutput.ReadLineAsync(); continue
+                }
+                if ($ruhe -and $ruhe.Elapsed.TotalSeconds -gt 3) { $st.ergebnis = 'neu'; return }   # erst, wenn kurz nichts mehr kommt
+                if (++$n % 12 -eq 0 -and @([Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners() | Where-Object { $_.Port -eq 5037 }).Count) { $st.ergebnis = 'belegt'; return }
+            }
+        } finally { try { $p.Kill() } catch { } }
+        return
+    }
     if ($modus -eq 'installieren') {
         $st.status = 'installieren'; $st.meldung = Adb "-s $nummer install -r `"$daten`"" 120000
         $st.ergebnis = if ($st.meldung -match '(?m)^Success') { 'fertig' } else { 'abgelehnt' }
@@ -285,7 +302,11 @@ finally { try { Dienst 'kill-server' } catch { } }
 
 function Start-Handy([switch]$vonHand) { Start-HandyLauf 'lesen' ([bool]$vonHand) $null }
 function Start-HandyLauf([string]$modus, [bool]$vonHand, $daten) {
-    if ($script:handyLauf) { return }
+    if ($script:handyLauf) {
+        # Mithören macht Platz: Der neue Lauf beginnt, sobald es beendet ist.
+        if ($script:handyLauf.modus -eq 'horchen' -and $modus -ne 'horchen') { $script:handyDanach = @{ modus = $modus; vonHand = $vonHand; daten = $daten }; $script:handyLauf.st.halt = $true; if ($vonHand) { Set-HandyStatus (L 'Handy wird gesucht …') 'Leise' } }
+        return
+    }
     $adb = Get-AdbPfad; if (-not $adb) { return }
     $st = [hashtable]::Synchronized(@{ status = 'suchen'; ergebnis = '' })
     $ps = [powershell]::Create()
@@ -294,6 +315,13 @@ function Start-HandyLauf([string]$modus, [bool]$vonHand, $daten) {
     $script:handyZuletzt = Get-Date
     if ($vonHand -and $modus -ne 'schreiben') { Set-HandyStatus (L 'Handy wird gesucht …') 'Leise' }
     $handyuhr.Start()
+}
+# Solange das Handy angesteckt ist, hört die Leiste mit, ob in der App etwas gespeichert wird, und gleicht dann sofort ab.
+# Die App schreibt dafür nur die Nummer ihres Standes ins Protokoll von Android. Braucht ein anderes Programm das Handy, lässt die Leiste es los.
+function Start-HandyHorchen($lauf) {
+    if (-not $script:einst.handy -or -not $script:handyApp -or $script:handyVersion.nr -lt 17 -or (Test-HandyBelegt)) { return }
+    if ($lauf.modus -eq 'schreiben') { $script:handyNummer = [int]$lauf.daten.version + [int]($lauf.st.ergebnis -eq 'fertig') }
+    Start-HandyLauf 'horchen' $false @{ kennung = $script:handyVersion.kennung.Substring(0, 6); nummer = [int]$script:handyNummer }
 }
 function Set-HandyStatus([string]$text, [string]$farbe) {
     $script:handyText = $text; $script:handyFarbe = $farbe
@@ -319,8 +347,14 @@ $handyuhr.Add_Tick({
     if (-not $l.lauf.IsCompleted) { return }
     $handyuhr.Stop(); $script:handyLauf = $null
     try { [void]$l.ps.EndInvoke($l.lauf) } catch { }; $l.ps.Dispose()
+    if ($l.modus -eq 'horchen') {
+        $d = $script:handyDanach; $script:handyDanach = $null
+        if ($d) { Start-HandyLauf $d.modus $d.vonHand $d.daten } elseif ($st.ergebnis -eq 'neu') { Start-Handy }
+        return
+    }
     try { Complete-Handy $st $l } catch { Show-HandyErgebnis (L "Handy nicht abgeglichen: {0}" $_.Exception.Message) 'Fehler' (-not $l.vonHand) }
     if ($script:handyNochmal -and -not $script:handyLauf) { $script:handyNochmal = $false; Start-Handy }   # inzwischen fertige Bilder
+    if (-not $script:handyLauf -and $st.ergebnis -in 'fertig', 'abgelehnt') { Start-HandyHorchen $l }
 })
 # Nur ein Programm auf einmal bekommt die Verbindung. Andere benutzen adb am üblichen Anschluss 5037.
 function Test-HandyBelegt { [bool]@([Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners() | Where-Object Port -eq 5037).Count }
@@ -515,6 +549,7 @@ function Update-HandyOptionen {
 function Register-HandyKlicks {
     $bu.HandyAn.Add_Click({
         $script:einst.handy = -not $script:einst.handy; Save-Einstellungen; Set-HandyStatus '' 'Leise'; Update-HandyOptionen; Register-Handy
+        if (-not $script:einst.handy -and $script:handyLauf.modus -eq 'horchen') { $script:handyLauf.st.halt = $true }
         if ($script:einst.handy) { Start-Handy -vonHand }
     })
     $bu.HandyLaden.Add_Click({ Start-HandyLaden })

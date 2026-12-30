@@ -159,7 +159,7 @@ function Complete-Zeichenauftrag([string]$id, [string]$fehler) {
     $a = Get-Zeichenauftraege; $offen = @($a.Keys | Where-Object { $a[$_].stand -eq 'offen' -and ($fehler -or $_ -eq $id) }); if (-not $offen.Count) { return }
     foreach ($i in $offen) { $a[$i].stand = if ($fehler) { 'fehler' } else { 'fertig' }; $a[$i].text = $fehler; $a[$i].zeit = (Get-Date).ToString('s') }
     Save-Zeichenauftraege $a
-    if ($script:handyLauf) { $script:handyNochmal = $true } elseif ($script:handyApp) { Start-Handy }
+    if ($script:handyLauf -and $script:handyLauf.modus -ne 'horchen') { $script:handyNochmal = $true } elseif ($script:handyApp) { Start-Handy }
 }
 function Show-Bildfenster([string]$id) {
     Save-Eintrag; if ($script:bw) { $script:bw.fenster.Close() }

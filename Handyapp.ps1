@@ -221,7 +221,7 @@ function Merge-HandyApp([string]$text, [scriptblock]$fragen) {
         foreach ($n in Get-Fotonamen $glossar) { if (Get-FotoDatei $n) { if ($n -notin $dort) { $hin += $n } } elseif ($n -in $dort) { $her += $n } }
         foreach ($n in $wartet.Values) { if ($n -in $dort -and $n -notin $her) { $her += $n } }
     }
-    @{ kennung = $app.kennung; json = $json; fotosHin = $hin; fotosHer = $her; bildwahl = [pscustomobject]$wartet; zeichnen = $app.zeichnen; fotoOrdner = $script:FotoOrdner; karte = $paket; kartenstand = $stand.stand; abgeglichen = $neu.abgeglichen; vomHandy = $anzahl; zumHandy = (Get-Unterschiede $quests $app.quests) + (Get-Unterschiede $glossar $app.glossar) + $(if ($app.PSObject.Properties['gegessen']) { Get-EssUnterschiede $gegessen $app.gegessen } else { 0 }); vorher = $vorher; nachher = Get-DatenText
+    @{ kennung = $app.kennung; version = [int]$app.version; json = $json; fotosHin = $hin; fotosHer = $her; bildwahl = [pscustomobject]$wartet; zeichnen = $app.zeichnen; fotoOrdner = $script:FotoOrdner; karte = $paket; kartenstand = $stand.stand; abgeglichen = $neu.abgeglichen; vomHandy = $anzahl; zumHandy = (Get-Unterschiede $quests $app.quests) + (Get-Unterschiede $glossar $app.glossar) + $(if ($app.PSObject.Properties['gegessen']) { Get-EssUnterschiede $gegessen $app.gegessen } else { 0 }); vorher = $vorher; nachher = Get-DatenText
         basis = ConvertTo-Json @{ quests = $quests; glossar = $glossar; gegessen = $gegessen } -Depth 6 -Compress }
 }
 function Merge-Zaehler([string]$vorher) {

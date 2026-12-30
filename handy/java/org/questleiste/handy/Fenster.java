@@ -91,7 +91,13 @@ public final class Fenster extends Activity {
             try { return Speicher.lesen(Fenster.this); } catch (Exception e) { return ""; }
         }
         @JavascriptInterface public boolean speichern(String text) {
-            try { return Speicher.ersetzen(Fenster.this, text); } catch (Exception e) { return false; }
+            try {
+                if (!Speicher.ersetzen(Fenster.this, text)) return false;
+                // Steckt das Handy am PC, hört er hier mit und gleicht gleich ab. Nur Nummer des Standes und Kennung, nie Inhalte.
+                org.json.JSONObject d = new org.json.JSONObject(text);
+                android.util.Log.w("QuestleisteNeu", "neu " + (d.getInt("version") + 1) + " " + d.getString("kennung").substring(0, 6));
+                return true;
+            } catch (Exception e) { return false; }
         }
         /** Welche Quellen die App lesen darf, zum Beispiel "kalender,kontakte". */
         @JavascriptInterface public String darf() {
