@@ -743,7 +743,8 @@
     "{0} zuklappen": "Zwiń: {0}",
     "{0} aufklappen": "Rozwiń: {0}",
     "alles": "wszystko",
-    "nichts": "nic"
+    "nichts": "nic",
+    "Abgeglichen, aber die Karte kam nicht am Handy an. Bitte nochmal abgleichen.": "Zsynchronizowano, ale mapa nie dotarła na telefon. Zsynchronizuj jeszcze raz."
   },
   "lebensmittel": {
     "Äpfel": "Jabłka",

@@ -191,7 +191,7 @@ function Merge-HandyApp([string]$text, [scriptblock]$fragen) {
     # Nur einfache Zeichen, dann kann auf dem Weg durch Windows und adb nichts verloren gehen.
     $json = [regex]::Replace($json, '[^\x20-\x7E]', { param($z) '\u{0:x4}' -f [int][char]$z.Value })
     $stand = Get-Paketstand; $paket = if ($app.app -and $app.app.PSObject.Properties['karte'] -and $stand.stand -and $app.app.karte -ne $stand.stand) { $script:PaketDatei }
-    @{ kennung = $app.kennung; json = $json; karte = $paket; abgeglichen = $neu.abgeglichen; vomHandy = $anzahl; zumHandy = (Get-Unterschiede $quests $app.quests) + (Get-Unterschiede $glossar $app.glossar) + $(if ($app.PSObject.Properties['gegessen']) { Get-EssUnterschiede $gegessen $app.gegessen } else { 0 }); vorher = $vorher; nachher = Get-DatenText
+    @{ kennung = $app.kennung; json = $json; karte = $paket; kartenstand = $stand.stand; abgeglichen = $neu.abgeglichen; vomHandy = $anzahl; zumHandy = (Get-Unterschiede $quests $app.quests) + (Get-Unterschiede $glossar $app.glossar) + $(if ($app.PSObject.Properties['gegessen']) { Get-EssUnterschiede $gegessen $app.gegessen } else { 0 }); vorher = $vorher; nachher = Get-DatenText
         basis = ConvertTo-Json @{ quests = $quests; glossar = $glossar; gegessen = $gegessen } -Depth 6 -Compress }
 }
 function Merge-Zaehler([string]$vorher) {
@@ -275,6 +275,7 @@ function Complete-HandyApp($st, $a, [bool]$vonHand) {
     Save-HandyBasis $a
     $viel = [bool]($a.vomHandy + $a.zumHandy)
     Show-HandyErgebnis (L "Mit dem Handy abgeglichen. Vom Handy: {0}, zum Handy: {1}" $a.vomHandy $a.zumHandy) 'Fertig' ($viel -and (-not $vonHand -or $a.vomHandy))
+    if ($st.karte -eq 'fehlt') { Show-HandyErgebnis (L 'Abgeglichen, aber die Karte kam nicht am Handy an. Bitte nochmal abgleichen.') 'Fehler' (-not $vonHand) }
     if ($a.vomHandy) { $ui.Rueck.Visibility = 'Visible' }
     Update-Version
 }

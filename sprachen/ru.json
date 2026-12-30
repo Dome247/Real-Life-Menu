@@ -743,7 +743,8 @@
     "{0} zuklappen": "Свернуть {0}",
     "{0} aufklappen": "Развернуть {0}",
     "alles": "всё",
-    "nichts": "ничего"
+    "nichts": "ничего",
+    "Abgeglichen, aber die Karte kam nicht am Handy an. Bitte nochmal abgleichen.": "Синхронизировано, но карта не дошла до телефона. Синхронизируй ещё раз."
   },
   "lebensmittel": {
     "Äpfel": "Яблоки",

@@ -181,13 +181,12 @@ function Save-HandyAuswahl($zeilen) {
 $script:HandyLesen = @'
 param($adb, $gewaehlt, $geduld, $spalten, $st, $modus, $daten)
 $quelle = "content://org.questleiste.handy.abgleich/daten"
-function Adb([string]$befehl, [int]$ms, [string]$ein, [switch]$nurAus, [byte[]]$roh) {
+function Adb([string]$befehl, [int]$ms, [string]$ein, [switch]$nurAus) {
     $psi = New-Object Diagnostics.ProcessStartInfo $adb, "-P 5038 $befehl"   # eigener Anschluss, stört Android Studio nicht
     $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
-    $psi.StandardOutputEncoding = New-Object Text.UTF8Encoding($false); $psi.RedirectStandardInput = $ein -or $roh
+    $psi.StandardOutputEncoding = New-Object Text.UTF8Encoding($false); $psi.RedirectStandardInput = [bool]$ein
     $p = [Diagnostics.Process]::Start($psi); $aus = $p.StandardOutput.ReadToEndAsync(); $err = $p.StandardError.ReadToEndAsync()
-    if ($ein) { $roh = [Text.Encoding]::ASCII.GetBytes($ein) }
-    if ($roh) { $y = $roh; $p.StandardInput.BaseStream.Write($y, 0, $y.Length); $p.StandardInput.Close() }
+    if ($ein) { $y = [Text.Encoding]::ASCII.GetBytes($ein); $p.StandardInput.BaseStream.Write($y, 0, $y.Length); $p.StandardInput.Close() }
     if (-not $p.WaitForExit($ms)) { try { $p.Kill() } catch { }; throw 'zeit' }
     if ($nurAus) { $aus.Result } else { $aus.Result + $err.Result }
 }
@@ -224,7 +223,14 @@ try {
         foreach ($i in 1..6) { if ((Adb "-s $nummer exec-out content read --uri $quelle" 15000 -nurAus).Contains("`"abgeglichen`":`"$($daten.abgeglichen)`"")) { $st.ergebnis = 'fertig'; break }; Start-Sleep -Milliseconds 400 }
         if ($st.ergebnis -ne 'fertig') { $st.ergebnis = 'abgelehnt'; return }
         # Die Karte ist groß und geht nur hinüber, wenn das Handy eine andere hat.
-        if ($daten.karte) { try { $st.status = 'karte'; [void](Adb "-s $nummer shell -T `"content write --uri $($quelle.Replace('/daten', '/karte'))`"" 180000 -roh ([IO.File]::ReadAllBytes($daten.karte))) } catch { } }
+        # Nie über die Eingabe von adb: Unter Windows bricht sie beim ersten Byte 26 ab. Deshalb als Datei ablegen, von dort lesen, wieder löschen.
+        if ($daten.karte) {
+            $st.status = 'karte'; $st.karte = 'fehlt'; $ablage = '/data/local/tmp/questleiste-karte.zip'
+            try {
+                [void](Adb "-s $nummer push `"$($daten.karte)`" $ablage" 180000); [void](Adb "-s $nummer shell `"content write --uri $($quelle.Replace('/daten', '/karte')) < $ablage`"" 120000)
+                foreach ($i in 1..20) { if ((Adb "-s $nummer exec-out content read --uri $quelle" 15000 -nurAus).Contains("`"karte`":`"$($daten.kartenstand)`"")) { $st.karte = 'da'; break }; Start-Sleep -Milliseconds 500 }
+            } catch { } finally { try { [void](Adb "-s $nummer shell rm -f $ablage" 15000) } catch { } }
+        }
         return
     }
     $st.status = 'lesen'; $st.geraet = $nummer

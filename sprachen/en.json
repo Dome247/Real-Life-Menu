@@ -743,7 +743,8 @@
     "{0} zuklappen": "Collapse {0}",
     "{0} aufklappen": "Expand {0}",
     "alles": "all",
-    "nichts": "none"
+    "nichts": "none",
+    "Abgeglichen, aber die Karte kam nicht am Handy an. Bitte nochmal abgleichen.": "Synced, but the map did not reach the phone. Please sync again."
   },
   "lebensmittel": {
     "Äpfel": "Apples",
