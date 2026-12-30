@@ -205,8 +205,9 @@ function Merge-HandyApp([string]$text, [scriptblock]$fragen) {
         $v = @(foreach ($n in @(Get-Vorschlaege $id | Select-Object -First 6)) { if (-not $logos[$n] -and -not $script:Symbole.Contains($n)) { $l = Get-HandyLogo $n; if (-not $l) { continue }; $logos[$n] = $l }; $n })
         $zeichnet[$id] = @{ stand = $auftraege[$id].stand; text = $auftraege[$id].text; bilder = $v }
     }
+    # Was hier fehlt, behält das Handy. Deshalb "zeichnen" ausdrücklich leeren, sonst käme jeder Auftrag wieder.
     $neu = [pscustomobject]@{
-        kennung = $app.kennung; version = $app.version; quests = $quests; glossar = $glossar; kategorien = @(Get-Kategorien); gegessen = $gegessen; bildwahl = $wartet; gourmet = Get-HandyGourmet; abgeglichen = (Get-Date).ToString('s')
+        kennung = $app.kennung; version = $app.version; quests = $quests; glossar = $glossar; kategorien = @(Get-Kategorien); gegessen = $gegessen; bildwahl = $wartet; zeichnen = @{}; gourmet = Get-HandyGourmet; abgeglichen = (Get-Date).ToString('s')
         aussehen = @{ sprache = $script:sprache; hinten = @($p.hinten); schrift = $p.schrift; akzent = $p.akzent; zier = [bool]$script:Designs[[string]$script:einst.design].zier; bilder = $bilder; logos = $logos; zeichnet = $zeichnet; verfolgt = [string]$script:einst.verfolgt; wetter = Get-HandyWetter; karte = $karte }
     }
     $json = ConvertTo-Json $neu -Depth 7 -Compress
