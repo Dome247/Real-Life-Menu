@@ -184,7 +184,7 @@ $script:BuchXaml = @'
           <DockPanel Margin="0,0,18,0">
             <TextBlock DockPanel.Dock="Top" Text="Auf der Karte finden" Foreground="{DynamicResource Leise}" FontSize="12.5" Margin="0,0,0,4"/>
             <TextBox x:Name="WSuche" DockPanel.Dock="Top" Margin="0,0,0,8" AutomationProperties.Name="Auf der Karte finden"/>
-            <ScrollViewer DockPanel.Dock="Top" MaxHeight="150" VerticalScrollBarVisibility="Auto" Margin="0,0,0,4"><WrapPanel x:Name="WFilter"/></ScrollViewer>
+            <ScrollViewer DockPanel.Dock="Top" MaxHeight="290" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,0,0,8"><StackPanel x:Name="WFilter"/></ScrollViewer>
             <StackPanel x:Name="WHandyFeld" DockPanel.Dock="Bottom" Margin="0,10,0,0">
               <TextBlock x:Name="WHandyInfo" Foreground="{DynamicResource Leise}" FontSize="12.5" TextWrapping="Wrap" Margin="0,0,0,8"/>
               <Button x:Name="WHandy" Style="{StaticResource Flach}" HorizontalAlignment="Left"/>
@@ -528,9 +528,16 @@ function Update-Liste {
     elseif ($quests) { 'Aktive Quests', 'Bonusquests', 'Geplant', 'Wiederkehrend', 'Notizbuch', 'Vergangene Termine' }
     elseif ($wort) { @($alle | Group-Object { [string]$_.kategorie } | Sort-Object { -($_.Group | ForEach-Object { $wert[$_.id] } | Measure-Object -Maximum).Maximum }, Name | ForEach-Object Name) }   # beste Treffer zuerst
     else { @($(if ($aktuell) { $script:GruppeAktuell })) + @(@($alle | ForEach-Object { [string]$_.kategorie }) + @(Get-Kategorien | Where-Object { -not $script:Standardfragen.Contains($_.name) } | ForEach-Object name) | Sort-Object -Unique) }
+    # Im Glossar stehen Unterkategorien eingerückt unter ihrer Kategorie.
+    $baum = @{}
+    if (-not $quests -and -not $istChronik -and -not $wort) {
+        $kl = @(Get-Kategorien); $da = @($gruppen); $gruppen = @($gruppen | Where-Object { $_ -eq $script:GruppeAktuell }) + @(foreach ($b in (Get-Kategoriebaum $alle $kl)) { $teil = @(Get-Teilbaum $b.name $kl); if (@($teil | Where-Object { $_ -in $da }).Count) { $baum[$b.name] = @{ tiefe = $b.tiefe; ober = $b.ober; teil = $teil }; $b.name } })
+    }
     $gruppen = @($gruppen | Where-Object { $null -ne $_ })
     $bu.Eintraege.Children.Clear()
     foreach ($gruppe in $gruppen) {
+        $ast = $baum[[string]$gruppe]; $ueber = if ($ast) { $ast.ober }; $versteckt = $false; while ($ueber) { if ($script:eingeklappt[$ueber]) { $versteckt = $true }; $ueber = if ($baum[$ueber]) { $baum[$ueber].ober } }; if ($versteckt) { continue }
+        $einzug = 16 * [int]$ast.tiefe
         $istAktuell = $gruppe -eq $script:GruppeAktuell; $ueberschrift = if ($istAktuell) { (L 'Aktuell') } elseif ($quests) { L $gruppe } else { Get-Anzeige $gruppe }
         if ($istChronik) {
             $d = ConvertFrom-Tag $gruppe
@@ -544,12 +551,12 @@ function Update-Liste {
         if ($wort -and $mitglieder.Count -and -not $script:ersterTreffer) { $script:ersterTreffer = $mitglieder[0].id }
         $zu = -not $wort -and [bool]$script:eingeklappt[$gruppe]   # beim Suchen ist alles offen
         $k = New-FlachKnopf '' $gruppe { $script:eingeklappt[$this.Tag] = -not $script:eingeklappt[$this.Tag]; Update-Buch }
-        $k.Background = [Windows.Media.Brushes]::Transparent; $k.BorderThickness = '0,0,0,1'; $k.HorizontalContentAlignment = 'Stretch'; $k.Padding = '2,5'; $k.Margin = '0,10,0,4'
+        $k.Background = [Windows.Media.Brushes]::Transparent; $k.BorderThickness = '0,0,0,1'; $k.HorizontalContentAlignment = 'Stretch'; $k.Padding = '2,5'; $k.Margin = "$einzug,$(if ($einzug) { 4 } else { 10 }),0,4"
         $zeile = New-Object Windows.Controls.DockPanel
-        $zahl = New-Text "$($mitglieder.Count)" 'Leise' 13; [Windows.Controls.DockPanel]::SetDock($zahl, 'Right'); [void]$zeile.Children.Add($zahl)
+        $zahl = New-Text "$(if ($ast) { @($alle | Where-Object { $_.kategorie -in $ast.teil }).Count } else { $mitglieder.Count })" 'Leise' 13; [Windows.Controls.DockPanel]::SetDock($zahl, 'Right'); [void]$zeile.Children.Add($zahl)
         $pf = New-Text ([string][char]$(if ($zu) { 0xE76C } else { 0xE70D })) 'Akzent' 10; $pf.FontFamily = 'Segoe MDL2 Assets'; $pf.VerticalAlignment = 'Center'; $pf.Margin = '0,0,8,0'
         [void]$zeile.Children.Add($pf)
-        $name = New-Text $ueberschrift 'Akzent' 16; $name.FontWeight = 'SemiBold'; $name.SetResourceReference([Windows.Documents.TextElement]::FontFamilyProperty, 'Zier'); [void]$zeile.Children.Add($name)
+        $name = New-Text $ueberschrift 'Akzent' $(if ($einzug) { 14.5 } else { 16 }); $name.FontWeight = 'SemiBold'; $name.SetResourceReference([Windows.Documents.TextElement]::FontFamilyProperty, 'Zier'); [void]$zeile.Children.Add($name)
         $k.Content = $zeile
         [Windows.Automation.AutomationProperties]::SetName($k, (L "Gruppe {0}" $ueberschrift))
         [void]$bu.Eintraege.Children.Add($k)
@@ -557,7 +564,7 @@ function Update-Liste {
         foreach ($m in $mitglieder) {
             $k = New-FlachKnopf '' $m.id { Open-Eintrag $this.Tag }
             $gewaehlt = $eintrag -and $m.id -eq $eintrag.id
-            $k.Margin = '0,0,0,2'; $k.Padding = '10,6'; $k.HorizontalContentAlignment = 'Stretch'; $k.BorderThickness = '3,0,0,0'
+            $k.Margin = "$einzug,0,0,2"; $k.Padding = '10,6'; $k.HorizontalContentAlignment = 'Stretch'; $k.BorderThickness = '3,0,0,0'
             if ($gewaehlt) { Set-Rahmen $k $true } else { $k.Background = [Windows.Media.Brushes]::Transparent; $k.BorderBrush = [Windows.Media.Brushes]::Transparent }
             [Windows.Automation.AutomationProperties]::SetName($k, $m.titel)
             $s = New-Object Windows.Controls.StackPanel
@@ -794,8 +801,9 @@ function Show-FeldWahl {
 
 function Show-KategorieWahl {
     $menue = New-Object Windows.Controls.ContextMenu
-    foreach ($n in (Get-KategorieNamen @(Get-Glossar) @(Get-Kategorien))) { New-Menuepunkt $menue (Get-Anzeige $n) $n { $bu.FKategorie.Text = Get-Anzeige $this.Tag; & $script:adresseFertig } }
+    foreach ($b in (Get-Kategoriebaum @(Get-Glossar) @(Get-Kategorien))) { New-Menuepunkt $menue (('      ' * $b.tiefe) + (Get-Anzeige $b.name)) $b.name { $bu.FKategorie.Text = Get-Anzeige $this.Tag; & $script:adresseFertig } }
     New-Menuepunkt $menue (L 'Neue Kategorie …') '' { Show-Kategorien -neu }
+    New-Menuepunkt $menue (L 'Kategorien verwalten …') '' { Show-Kategorien }
     $menue.PlacementTarget = $bu.FKategorieWahl; $menue.Placement = 'Bottom'; $menue.IsOpen = $true
 }
 

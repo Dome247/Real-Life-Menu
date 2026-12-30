@@ -10,6 +10,7 @@ param(
     [string]$Feld,    # weiteres Feld einer Quest, z. B. Womit, zusammen mit -Wert
     [string]$Wert,
     [string]$Kategorie, # nur für glossar
+    [string]$Ober,    # nur für glossar mit -Kategorie: die Kategorie darüber, leer = eigenständig
     [string]$Frage,   # nur für glossar mit -Kategorie: so heißt das Feld in Quests, leer = kein Feld
     [ValidateSet('', 'taeglich', 'werktags', 'woechentlich', 'monatlich', 'jaehrlich', 'nachErledigung')][string]$Wiederholung,
     [int]$Abstand,    # nachErledigung: Tage bis zum nächsten Mal. Sonst: jede wievielte Woche, jeder wievielte Monat, ...
@@ -72,6 +73,11 @@ switch ($Befehl) {
     }
     'glossar' {
         $neu = $PSBoundParameters
+        if ($Kategorie -and $PSBoundParameters.ContainsKey('Ober')) {
+            Edit-Quests { param($ql, $gl, $kl) Set-Ober $ql $gl $kl $Kategorie $Ober }
+            "Kategorie ${Kategorie}: $(if ($Ober) { "unter »$Ober«" } else { 'eigenständig' })"
+            if (-not $Titel -and -not $PSBoundParameters.ContainsKey('Frage')) { break }
+        }
         if ($Kategorie -and $PSBoundParameters.ContainsKey('Frage')) {
             Edit-Quests { param($ql, $gl, $kl) Set-Frage $ql $gl $kl $Kategorie $Frage }
             "Kategorie ${Kategorie}: Feld »$Frage«"

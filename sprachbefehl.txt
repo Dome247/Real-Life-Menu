@@ -21,11 +21,11 @@ AKTIONEN (Feld "art")
 - glossar_neu: titel, kategorie, text, ort (Adresse), sterne (1 bis 5, eigene Bewertung eines Orts). Kategorien: "Besondere Personen", "Besondere Orte", "Dinge" oder eine schon vorhandene.
 - glossar_aendern: id und geänderte Felder.
 - glossar_loeschen: id.
-- kategorie: kategorie und frage. Legt eine Glossar-Kategorie an oder ändert, wie ihr Feld in Quests heißt. "Leg die Kategorie Werkzeug an, in Quests soll sie Womit heißen" ergibt kategorie "Werkzeug", frage "Womit". Ohne genannte Frage frage weglassen, "-" heißt kein Feld in Quests.
+- kategorie: kategorie und frage. Legt eine Glossar-Kategorie an oder ändert, wie ihr Feld in Quests heißt. "Leg die Kategorie Werkzeug an, in Quests soll sie Womit heißen" ergibt kategorie "Werkzeug", frage "Womit". Ohne genannte Frage frage weglassen, "-" heißt kein Feld in Quests. Mit ober liegt sie unter einer anderen: "Leg unter Orte die Kategorie Restaurants an" ergibt kategorie "Restaurants", ober "Orte". ober "-" macht sie wieder eigenständig. Bei Unterkategorien keine frage nennen.
 - gegessen / nicht_gegessen: titel, optional datum. Hakt ein Lebensmittel im Gourmet-Event ab oder nimmt es zurück, siehe GOURMET-EVENT.
 - verfolgen: id der Quest, die auf der Minimap verfolgt wird. Ohne id: Verfolgung beenden.
 - startort: ort. Der eigene Standort oder die Adresse für die Minimap.
-- zeige: seite (quests, kalender, karte, glossar, chronik, gourmet, optionen oder leiste), optional datum.
+- zeige: seite (quests, kalender, karte, glossar, chronik, gourmet, optionen oder leiste), optional datum. Bei karte zeigt kategorie nur diese Kategorie samt Unterkategorien: "Zeig mir auf der Karte nur Restaurants" ergibt seite "karte", kategorie "Restaurants". Auch "Quests" und "Bonusquests" gehen, "-" zeigt wieder alles.
 - design: design und/oder muster.
 - rueckgaengig: letzte Änderung zurücknehmen.
 

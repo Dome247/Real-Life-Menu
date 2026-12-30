@@ -133,14 +133,26 @@ const Logik = (() => {
   // --- Felder und Kategorien ---
   const FRAGEN = { 'Besondere Orte': 'Wo', 'Besondere Personen': 'Wer', 'Orte': 'Wo', 'Personen': 'Wer', 'Allgemein': '' };
   const gleich = (a, b) => a.toLowerCase() === b.toLowerCase();
+  // Kategorien sind verschachtelt, "ober" nennt die darüber. Das Feld in Quests gehört der obersten.
+  const ober = (kategorie, kl) => { const k = kl.find(x => gleich(x.name, kategorie)); return k && k.ober && !gleich(k.ober, k.name) ? k.ober : ''; };
+  function oberste(kategorie, kl) { const da = [kategorie.toLowerCase()]; for (let o; (o = ober(kategorie, kl)) && !da.includes(o.toLowerCase());) { da.push(o.toLowerCase()); kategorie = o; } return kategorie; }
+  function teilbaum(kategorie, kl) { const da = [kategorie]; for (let i = 0; i < da.length; i++) for (const k of kl) if (k.ober && gleich(k.ober, da[i]) && !da.some(n => gleich(n, k.name))) da.push(k.name); return da; }
+  function kategoriebaum(gl, kl, name = n => n) {
+    const alle = kategorien(gl, kl), unter = new Map(), aus = [];
+    for (const n of alle) { let o = ober(n, kl).toLowerCase(); if (o && teilbaum(n, kl).some(x => x.toLowerCase() === o)) o = ''; if (!unter.has(o)) unter.set(o, []); unter.get(o).push(n); }
+    const rein = (n, tiefe, o) => { aus.push({ name: n, tiefe, ober: o }); for (const k of (unter.get(n.toLowerCase()) || []).sort((a, b) => name(a).localeCompare(name(b)))) rein(k, tiefe + 1, n); };
+    for (const n of unter.get('') || []) rein(n, 0, '');
+    return aus;
+  }
   function frage(kategorie, kl) {
+    kategorie = oberste(kategorie, kl);
     const k = kl.find(x => gleich(x.name, kategorie));
     return k ? k.frage || '' : kategorie in FRAGEN ? FRAGEN[kategorie] : kategorie;
   }
   const schluessel = (f, kl) => !f ? '' : gleich(f, frage('Besondere Orte', kl)) ? 'ort' : gleich(f, frage('Besondere Personen', kl)) ? 'wer' : f;
   function kategorien(gl, kl) {
     const fest = ['Besondere Orte', 'Besondere Personen'];
-    const rest = [...new Set([...gl.map(g => g.kategorie), ...kl.map(k => k.name)].filter(n => n && !fest.includes(n)))];
+    const rest = [...new Set([...gl.map(g => g.kategorie), ...kl.flatMap(k => [k.name, k.ober])].filter(n => n && !fest.includes(n)))];
     return fest.concat(rest.sort((a, b) => a.localeCompare(b)));
   }
   function felder(gl, kl) {
@@ -183,5 +195,5 @@ const Logik = (() => {
   }
   return { heute, plus, plusMonate, wochentag, monatsTage, abstandTage, istTermin, istTerminAuto, setzeTermin, istFest, serieAmTag, naechster, tagesQuests, setzeFertig, setzeWiederholung, tageVon, gruppe, chronik, GRUPPEN,
     ESSGRUPPEN, saison, monatGegessen, essPunkte, eintragspunkte, punktestand, stufe, medaillenziel, medaille, setzeGegessen,
-    kategorien, felder, feldwert, setzeFeld, questFelder, suchform, findeSymbol, BEREICHE };
+    kategorien, ober, teilbaum, kategoriebaum, felder, feldwert, setzeFeld, questFelder, suchform, findeSymbol, BEREICHE };
 })();

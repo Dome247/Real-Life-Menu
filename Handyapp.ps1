@@ -172,6 +172,8 @@ function Merge-HandyApp([string]$text, [scriptblock]$fragen) {
             if ($m.fragen.Count) { throw (L 'Während des Abgleichs wurde etwas geändert. Bitte nochmal abgleichen.') }
             $alteTitel = @{}; foreach ($g in $gl) { $alteTitel[$g.id] = $g.titel }
             $ql.Clear(); foreach ($q in $m.quests.liste) { $ql.Add($q) }; $gl.Clear(); foreach ($g in $m.glossar.liste) { $gl.Add($g) }
+            # Am Handy angelegte Unterkategorien, aber nur, wenn etwas darin steht
+            foreach ($k in @($app.kategorien | Where-Object { $_.ober })) { if ($k.name -notin @($kl | ForEach-Object name) -and $k.name -in @($gl | ForEach-Object kategorie)) { $kl.Add([pscustomobject]@{ name = [string]$k.name; frage = ''; ober = [string]$k.ober }) } }
             foreach ($g in $m.glossar.zumPc) { if ($alteTitel[$g.id] -and $alteTitel[$g.id] -cne $g.titel) { Rename-Bezug $ql $g $alteTitel[$g.id] } }
             foreach ($q in $m.quests.zumPc) { if ($ql.Contains($q)) { [void]@(Add-FeldEintraege $gl $kl $q) } }
         }
@@ -180,7 +182,7 @@ function Merge-HandyApp([string]$text, [scriptblock]$fragen) {
     $quests = @(Get-Quests); $glossar = @(Get-Glossar); $gegessen = @(Get-Gegessen); $p = Get-Palette
     $bilder = @{}; $logos = @{}; $eigene = Get-QuestBilder; foreach ($q in $quests) { $b = $eigene[[string]$q.id]; if ($b -and $script:Symbole.Contains($b)) { $bilder[$q.id] = $b } elseif ($b -and ($l = Get-HandyLogo $b)) { $bilder[$q.id] = $b; $logos[$b] = $l } }
     $karte = Get-HandyKarte; if (-not $karte) { $karte = @{} }; $kd = Get-HandyKartendaten; foreach ($x in $kd.Keys) { $karte[$x] = $kd[$x] }
-    foreach ($o in $karte.orte.Values) { if (-not $script:Symbole.Contains($o.bild) -and -not $logos[$o.bild] -and ($l = Get-HandyLogo $o.bild)) { $logos[$o.bild] = $l } }
+    foreach ($o in @($karte.orte.Values) + @($karte.gruppen.Values | ForEach-Object { @{ bild = $_ } })) { if (-not $script:Symbole.Contains($o.bild) -and -not $logos[$o.bild] -and ($l = Get-HandyLogo $o.bild)) { $logos[$o.bild] = $l } }
     $neu = [pscustomobject]@{
         kennung = $app.kennung; version = $app.version; quests = $quests; glossar = $glossar; kategorien = @(Get-Kategorien); gegessen = $gegessen; gourmet = Get-HandyGourmet; abgeglichen = (Get-Date).ToString('s')
         aussehen = @{ sprache = $script:sprache; hinten = @($p.hinten); schrift = $p.schrift; akzent = $p.akzent; zier = [bool]$script:Designs[[string]$script:einst.design].zier; bilder = $bilder; logos = $logos; verfolgt = [string]$script:einst.verfolgt; wetter = Get-HandyWetter; karte = $karte }

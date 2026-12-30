@@ -71,13 +71,14 @@ function bildName(q) {
 }
 // Geladene Bilder bleiben erhalten und wandern beim Neuzeichnen mit, sonst lädt jedes jedes Mal neu und fehlt kurz oder ganz.
 const vorrat = new Map(); let runde = 0;
-function ladeBild(src, ersatz, klasse) {
-  if (!vorrat.has(src)) vorrat.set(src, []);
-  let e = vorrat.get(src).find(x => x.runde !== runde);
+// platz: eigenes Bild für eine feste Stelle, das kein anderes Neuzeichnen wegnimmt
+function ladeBild(src, ersatz, klasse, platz) {
+  const fach = platz ? platz + '|' + src : src; if (!vorrat.has(fach)) vorrat.set(fach, []);
+  let e = vorrat.get(fach).find(x => platz || x.runde !== runde);
   if (!e) {
     e = new Image(); e.alt = ''; e.decoding = 'sync'; let versuch = 0;
     e.addEventListener('error', () => { if (versuch < 3) setTimeout(() => { e.src = src; }, 300 * 3 ** versuch++); else if (versuch++ === 3) e.src = ersatz; });
-    e.src = src; vorrat.get(src).push(e);
+    e.src = src; vorrat.get(fach).push(e);
   }
   e.runde = runde; e.className = klasse || ''; return e;
 }
@@ -184,6 +185,7 @@ function karteFeld() {
   drehe();
   return [feld, el('p', { klasse: 'quelle', text: '© OpenMapTiles © OpenStreetMap' }), info];
 }
+const kategoriepfad = n => { const da = []; for (; n && !da.includes(n); n = Logik.ober(n, daten.kategorien)) da.unshift(n); return da.map(anzeige).join(' '); };
 // Alles Eingetragene mit Ort. Am Handy Geändertes bekommt seinen Punkt erst beim nächsten Abgleich, außer der Ort steht im Glossar.
 function kartenZiele(nurHeute) {
   const k = kartenDaten(), orte = k.orte || {}, jetzt = new Set(Logik.tagesQuests(daten.quests, heute, heute).filter(e => !e.fertig).map(e => e.quest.id)), aus = [], verfolgt = zielId();
@@ -197,14 +199,14 @@ function kartenZiele(nurHeute) {
     const fertig = !!q.erledigtAm || !!q.beendet; if (nurHeute && (fertig || !ort)) continue;
     dazu(q, 'quest', ort, { gruppe: q.bonus ? '*Bonusquests' : '*Quests', bonus: q.bonus, fertig, aktiv: !fertig && (jetzt.has(q.id) || q.id === verfolgt), verfolgt: q.id === verfolgt, bild: bildQuelle(bildName(q)), unter: [q.datum && datum(q.datum, KURZ) + (q.zeit ? ' ' + q.zeit : ''), wo || q.wer].filter(Boolean).join(' · '), suche: [q.titel, q.ort, q.wer, q.notiz].join(' ') });
   }
-  for (const g of daten.glossar) if (g.ort && (!nurHeute || g.id === verfolgt)) { const o = gleich(orte[g.id], g, 'glossar'); dazu(g, 'glossar', o, { gruppe: g.kategorie, aktiv: true, verfolgt: g.id === verfolgt, rezension: sterneText(g) && (g.text || '').trim(), bild: bildQuelle((orte[g.id] || {}).bild || 'reise'), unter: [sterneText(g), anzeige(g.kategorie), g.ort].filter(Boolean).join(' · '), suche: [g.titel, anzeige(g.kategorie), g.ort, g.text].join(' ') }); }
+  for (const g of daten.glossar) if (g.ort && (!nurHeute || g.id === verfolgt)) { const o = gleich(orte[g.id], g, 'glossar'); dazu(g, 'glossar', o, { gruppe: g.kategorie, aktiv: true, verfolgt: g.id === verfolgt, rezension: sterneText(g) && (g.text || '').trim(), bild: bildQuelle((orte[g.id] || {}).bild || 'reise'), unter: [sterneText(g), anzeige(g.kategorie), g.ort].filter(Boolean).join(' · '), suche: [g.titel, kategoriepfad(g.kategorie), g.ort, g.text].join(' ') }); }
   return aus;
 }
 // --- Eigene Bewertungen: "sterne" 1 bis 5 am Glossareintrag, wie in Rezension.ps1 am PC ---
 const sterne = g => { const n = Number(g.sterne); return n >= 1 && n <= 5 ? Math.floor(n) : 0; };
 const sterneText = g => sterne(g) ? '★'.repeat(sterne(g)) + '☆'.repeat(5 - sterne(g)) : '';
 // --- Große Karte ---
-const welt = { x: -1, y: 0, z: 13, wahl: [], suche: '' };
+const welt = { x: -1, y: 0, z: 13, wahl: [], suche: '', menue: false, auf: [] };
 function zeigeKarte(id) { welt.suche = ''; welt.wahl = id ? [id] : []; const e = id && kartenZiele().find(x => x.id === id && x.ort); if (e) { welt.x = e.x; welt.y = e.y; welt.z = Math.max(welt.z, 14); } gehe('Karte'); }
 const strecke = m => m < 950 ? L('{0} m', Math.round(m / 10) * 10) : (m / 1000).toLocaleString(kultur(), { minimumFractionDigits: m < 20000 ? 1 : 0, maximumFractionDigits: m < 20000 ? 1 : 0 }) + L(' km');
 function seiteKarte() {
@@ -215,10 +217,29 @@ function seiteKarte() {
   // Was ausgeblendet ist, merkt sich jedes Gerät für sich.
   const auswahl = () => ({ aus: [], weg: [], ...(daten.kartenwahl || {}) }), zeigt = e => { const w = auswahl(); return e.aktiv && !w.aus.includes(e.gruppe) && !w.weg.includes(e.id); };
   const schalte = (liste, wert) => { if (aendern(d => { const w = d.kartenwahl = { aus: [], weg: [], ...(d.kartenwahl || {}) }; w[liste] = wert === null ? [] : w[liste].includes(wert) ? w[liste].filter(x => x !== wert) : [...w[liste], wert]; })) { welt.wahl = []; neu(); zeigeFilter(); } };
+  // Menü »Anzeigen«, wie Get-Kartenmenue in Weltkarte.ps1: jede Zeile mit Bild, Anzahl, »Nur« und Auge. Eine Oberkategorie schaltet alles darunter.
+  const setzeAus = namen => { if (aendern(d => { d.kartenwahl = { aus: [], weg: [], ...(d.kartenwahl || {}) }; d.kartenwahl.aus = [...new Set(namen)]; })) { welt.wahl = []; neu(); zeigeFilter(); } };
+  const alleGruppen = () => ['*Quests', '*Bonusquests', ...Logik.kategorien(daten.glossar, daten.kategorien)];
+  const kartenMenue = () => {
+    const w = auswahl(), zahl = {}, kl = daten.kategorien; for (const e of mitOrt) if (e.aktiv) zahl[e.gruppe] = (zahl[e.gruppe] || 0) + 1;
+    return [{ name: '*Quests', tiefe: 0, ober: '', text: L('Quests'), bild: 'aufgabe' }, { name: '*Bonusquests', tiefe: 0, ober: '', text: L('Bonusquests'), bild: 'bonus' }, ...Logik.kategoriebaum(daten.glossar, kl, anzeige).map(b => ({ ...b, text: anzeige(b.name), bild: (k.gruppen || {})[b.name] || 'reise' }))].map(b => {
+      const teil = b.name[0] === '*' ? [b.name] : Logik.teilbaum(b.name, kl), hat = teil.filter(n => zahl[n]), aus = hat.filter(n => w.aus.includes(n)).length;
+      return { ...b, teil, hat, anzahl: hat.reduce((s, n) => s + zahl[n], 0), stand: !aus ? 'an' : aus === hat.length ? 'aus' : 'teil', kinder: hat.some(n => n !== b.name) };
+    }).filter(b => b.hat.length);
+  };
+  const nur = m => { const w = auswahl(), da = [...new Set(kartenMenue().flatMap(x => x.hat))]; setzeAus(w.aus.length && da.every(n => m.teil.includes(n) !== w.aus.includes(n)) ? [] : alleGruppen().filter(n => !m.teil.includes(n))); };
   const filter = el('div', { klasse: 'weltfilter' }), zeigeFilter = () => {
-    const w = auswahl(), da = mitOrt.filter(e => e.aktiv), weg = alle.filter(e => w.weg.includes(e.id)).length, namen = { '*Quests': L('Quests'), '*Bonusquests': L('Bonusquests') };
-    const gruppen = [...new Set(da.map(e => e.gruppe))].sort((a, b) => (a[0] === '*' ? 0 : 1) - (b[0] === '*' ? 0 : 1) || (a === '*Quests' ? -1 : b === '*Quests' ? 1 : a.localeCompare(b)));
-    filter.replaceChildren(...gruppen.map(g => el('button', { 'aria-pressed': String(!w.aus.includes(g)), onclick: () => schalte('aus', g) }, zeichen(w.aus.includes(g) ? 'augezu' : 'auge'), el('span', { text: `${namen[g] || anzeige(g)} ${da.filter(e => e.gruppe === g).length}` }))), ...(weg ? [el('button', { text: L('Einzeln Ausgeblendete zeigen: {0}', weg), onclick: () => schalte('weg', null) })] : []));
+    const w = auswahl(), menue = kartenMenue(), weg = alle.filter(e => w.weg.includes(e.id)).length, aus = menue.some(m => m.stand !== 'an'), an = menue.filter(m => !m.ober && m.stand !== 'aus').map(m => m.stand === 'an' || !m.kinder ? m.text : menue.filter(x => m.teil.includes(x.name) && x.hat.includes(x.name) && !w.aus.includes(x.name)).map(x => x.text).join(', '));
+    const oben = (filter.querySelector('.weltmenue') || {}).scrollTop || 0, sichtbar = new Set(), auf = welt.auf;
+    const zeilen = menue.filter(m => { const da = !m.ober || (sichtbar.has(m.ober) && auf.includes(m.ober)); if (da) sichtbar.add(m.name); return da; });
+    const klappe = n => { welt.auf = auf.includes(n) ? auf.filter(x => x !== n) : [...auf, n]; zeigeFilter(); };
+    filter.replaceChildren(el('button', { klasse: 'weltschalter', 'aria-expanded': String(!!welt.menue), onclick: () => { welt.menue = !welt.menue; zeigeFilter(); } }, zeichen(aus ? 'augezu' : 'auge'), el('b', { text: L('Anzeigen') }), el('small', { text: !aus ? L('alles') : an.join(', ') || L('nichts') }), zeichen('auf')),
+      welt.menue && el('div', { klasse: 'weltmenue' }, el('button', { klasse: 'weltalles', text: aus ? L('Alles zeigen') : L('Alles ausblenden'), onclick: () => setzeAus(aus ? [] : alleGruppen()) }), ...zeilen.map(m => el('div', { klasse: 'weltgruppe ' + m.stand, style: `padding-left:${Math.min(4, m.tiefe) * 18}px` },
+        m.kinder ? el('button', { klasse: 'symbol klappe' + (auf.includes(m.name) ? '' : ' zu'), 'aria-expanded': String(auf.includes(m.name)), 'aria-label': auf.includes(m.name) ? L('{0} zuklappen', m.text) : L('{0} aufklappen', m.text), onclick: () => klappe(m.name) }, zeichen('auf')) : el('span', { klasse: 'klappe' }),
+        ladeBild(bildQuelle(m.bild), 'symbole/reise.jpg', m.name[0] === '*' ? null : 'glossar', 'menue' + m.name), el('span', { klasse: 'name', text: m.text }), el('small', { text: m.anzahl }), el('button', { klasse: 'nur', text: L('Nur'), 'aria-label': L('Nur {0} zeigen', m.text), onclick: () => nur(m) }),
+        symbolKnopf(m.stand === 'aus' ? 'augezu' : 'auge', m.stand === 'an' ? L('{0}, sichtbar', m.text) : m.stand === 'aus' ? L('{0}, ausgeblendet', m.text) : L('{0}, teilweise sichtbar', m.text), () => setzeAus(m.stand === 'an' ? [...w.aus, ...m.teil] : w.aus.filter(n => !m.teil.includes(n)))))),
+        weg > 0 && el('button', { klasse: 'weltalles', text: L('Einzeln Ausgeblendete zeigen: {0}', weg), onclick: () => schalte('weg', null) })));
+    const p = filter.querySelector('.weltmenue'); if (p) p.scrollTop = oben;
   };
   const passend = () => mitOrt.filter(e => welt.suche ? passt(welt.suche, e.suche) : zeigt(e) || welt.wahl.includes(e.id));
   const ausschnitt = p => { if (!p.length) return; const [b, h] = masse(), x = p.map(e => e.x), y = p.map(e => e.y), x0 = Math.min(...x), x1 = Math.max(...x), y0 = Math.min(...y), y1 = Math.max(...y); let z = 15; while (z > 3 && ((x1 - x0) * 256 * 2 ** z > b - 80 || (y1 - y0) * 256 * 2 ** z > h - 120)) z--; Object.assign(welt, { x: (x0 + x1) / 2, y: (y0 + y1) / 2, z }); };
@@ -248,7 +269,7 @@ function seiteKarte() {
   const finger = new Map(); let zug = null, geplant = 0, tipp = 0;
   const bewege = () => { if (geplant) return; geplant = requestAnimationFrame(() => { geplant = 0; if (!vorher) return; const n = 256 * 2 ** welt.z, f = 2 ** (welt.z - vorher.z), dx = (vorher.x - welt.x) * n, dy = (vorher.y - welt.y) * n; if (Math.abs(dx) + Math.abs(dy) > 160 || f > 1.6 || f < .65) { runde++; male(true); } else c.style.transform = zeichenFeld.style.transform = `translate(${dx}px,${dy}px) scale(${f})`; }); };
   const lage = () => { const p = [...finger.values()], r = flaeche.getBoundingClientRect(), x = p.reduce((s, q) => s + q[0], 0) / p.length - r.left, y = p.reduce((s, q) => s + q[1], 0) / p.length - r.top; return { x, y, w: p.length > 1 ? Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]) : 0 }; };
-  flaeche.addEventListener('pointerdown', e => { if (e.target.closest('.weltknoepfe,.kartenquelle')) return; feld.blur(); finger.set(e.pointerId, [e.clientX, e.clientY]); const l = lage(); zug = { ...l, weit: zug ? zug.weit : 0 }; });
+  flaeche.addEventListener('pointerdown', e => { if (e.target.closest('.weltknoepfe,.kartenquelle')) return; feld.blur(); if (welt.menue) { welt.menue = false; zeigeFilter(); } finger.set(e.pointerId, [e.clientX, e.clientY]); const l = lage(); zug = { ...l, weit: zug ? zug.weit : 0 }; });
   flaeche.addEventListener('pointermove', e => { if (!finger.has(e.pointerId) || !zug) return; finger.set(e.pointerId, [e.clientX, e.clientY]); const l = lage(), n = 256 * 2 ** welt.z; zug.weit += Math.abs(l.x - zug.x) + Math.abs(l.y - zug.y);
     if (zug.weit < 6 && finger.size < 2) { zug.x = l.x; zug.y = l.y; return; } if (!flaeche.hasPointerCapture(e.pointerId)) flaeche.setPointerCapture(e.pointerId);
     welt.x -= (l.x - zug.x) / n; welt.y = Math.min(1, Math.max(0, welt.y - (l.y - zug.y) / n)); if (l.w && zug.w) { stufe(Math.log2(l.w / zug.w), l.x, l.y); zug.weit += 10; } Object.assign(zug, l); bewege(); });
@@ -415,12 +436,17 @@ function seiteKalender() {
     el('button', { klasse: 'neu', text: L('Neue Quest'), onclick: () => questBlatt(null, auswahl < heute ? heute : auswahl) })];
 }
 function glossarListe() {
-  const treffer = daten.glossar.filter(g => passt(suche, [g.titel, anzeige(g.kategorie), g.text, g.ort].join(' ')));
+  const treffer = daten.glossar.filter(g => passt(suche, [g.titel, kategoriepfad(g.kategorie), g.text, g.ort].join(' ')));
   if (!treffer.length) return [el('p', { klasse: 'leise', text: suche ? L('Nichts gefunden zu »{0}«.', suche) : L('Noch nichts im Glossar.') })];
-  return Logik.kategorien(treffer, []).flatMap(k => {
+  const kl = daten.kategorien, zu = new Set();
+  return Logik.kategoriebaum(treffer, kl, anzeige).flatMap(({ name: k, tiefe, ober }) => {
+    const baum = Logik.teilbaum(k, kl), anzahl = treffer.filter(g => baum.includes(g.kategorie)).length;
+    if (!anzahl || zu.has(ober)) { zu.add(k); return []; } if (!suche && zugeklappt['g' + k]) zu.add(k);
     const teil = treffer.filter(g => g.kategorie === k).sort((a, b) => a.titel.localeCompare(b.titel, kultur()));
-    return teil.length ? rubrik('g' + k, anzeige(k), teil.length, () => teil.map(g => { const unter = [sterneText(g), g.ort, (g.text || '').split('\n')[0]].filter(Boolean).join(' · ');
-      return el('button', { klasse: 'eintrag buchzeile', onclick: () => glossarBlatt(g) }, el('span', {}, el('b', { text: g.titel }), unter && el('small', { text: unter }))); }), suche) : [];
+    const aus = rubrik('g' + k, anzeige(k), anzahl, () => teil.map(g => { const unter = [sterneText(g), g.ort, (g.text || '').split('\n')[0]].filter(Boolean).join(' · ');
+      return el('button', { klasse: 'eintrag buchzeile', onclick: () => glossarBlatt(g) }, el('span', {}, el('b', { text: g.titel }), unter && el('small', { text: unter }))); }), suche);
+    if (tiefe) for (const e of aus) e.style.marginLeft = Math.min(4, tiefe) * 16 + 'px';
+    return aus;
   });
 }
 const seiteGlossar = () => [...suchSeite(L('Im Glossar suchen'), suche, w => { suche = w; }, glossarListe), el('button', { klasse: 'neu', text: L('Neuer Glossareintrag'), onclick: () => glossarBlatt(null) })];
@@ -528,15 +554,16 @@ function questBlatt(q, tag, erledigt) {
 function glossarBlatt(g) {
   const alt = g || { titel: '', kategorie: 'Besondere Personen', text: '', ort: '' };
   const titel = el('input', { value: alt.titel }), ort = el('input', { value: alt.ort || '' }), text = el('textarea', { rows: 6 }); text.value = (alt.text || '').replace(/\r/g, '');
-  const alle = [...new Set([...Logik.kategorien(daten.glossar, daten.kategorien), 'Personen', 'Orte', 'Allgemein'])];
-  const kategorie = el('select', {}, alle.map(k => el('option', { value: k, text: anzeige(k) })), el('option', { value: '+', text: L('Neue Kategorie …') })); kategorie.value = alt.kategorie;
-  const neue = el('input'), neueFeld = beschriftet(L('Neue Kategorie'), neue); neueFeld.hidden = true;
+  const alle = Logik.kategoriebaum(daten.glossar.concat(['Personen', 'Orte', 'Allgemein'].map(k => ({ kategorie: k }))), daten.kategorien, anzeige), wahl = () => alle.map(k => el('option', { value: k.name, text: '\u00a0\u00a0\u00a0'.repeat(k.tiefe) + anzeige(k.name) }));
+  const kategorie = el('select', {}, wahl(), el('option', { value: '+', text: L('Neue Kategorie …') })); kategorie.value = alt.kategorie;
+  const neue = el('input'), ueber = el('select', {}, el('option', { value: '', text: L('eigenständig') }), wahl()), neueFeld = el('div', {}, beschriftet(L('Neue Kategorie'), neue), beschriftet(L('Gehört zu'), ueber)); neueFeld.hidden = true;
   kategorie.addEventListener('input', () => { neueFeld.hidden = kategorie.value !== '+'; });
   const speichern = () => {
     const name = titel.value.trim(), k = kategorie.value === '+' ? kennung(neue.value.trim()) : kategorie.value;
     if (!name || !k) { zeigeHinweis(L('Der Name fehlt noch.')); (name ? neue : titel).focus(); return; }
     if (daten.glossar.some(x => x.titel.toLowerCase() === name.toLowerCase() && (!g || x.id !== g.id))) { zeigeHinweis(L('»{0}« gibt es schon.', name)); return; }
     const ok = aendern(d => {
+      if (kategorie.value === '+' && ueber.value && !Logik.teilbaum(k, d.kategorien).includes(ueber.value) && !Logik.kategorien(d.glossar, d.kategorien).some(n => n.toLowerCase() === k.toLowerCase())) d.kategorien.push({ name: k, frage: '', ober: ueber.value });
       let x = g && d.glossar.find(y => y.id === g.id);
       if (!x) { x = { id: g ? g.id : neueId(), titel: name, kategorie: k, text: '', ort: '' }; d.glossar.push(x); }
       // Quests, die den alten Namen nennen, ziehen mit.

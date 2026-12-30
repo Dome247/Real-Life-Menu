@@ -55,22 +55,34 @@ function Add-Vorschlag([string]$id, [string]$name) {
     foreach ($n in @($liste | Select-Object -Skip 12)) { if ($n -like 'eigen-*' -and $n -notin $benutzt) { try { [IO.File]::Delete((Join-Path $script:LogoOrdner "$n.jpg")) } catch { } } }
     [IO.File]::WriteAllText($script:VorschlagDatei, (ConvertTo-Json $alle), $script:Utf8)
 }
+# Kategorien haben die Kennung "kat:" und den Namen, neue im offenen Fenster »Kategorien« vorläufig "kat:*" und eine Nummer.
 function Get-BildEintrag([string]$id) {
+    if ($id -like 'kat:*') {
+        $n = $id.Substring(4); $z = if ($script:kd) { $script:kd.zeilen | Where-Object { $_.schluessel -eq $id } | Select-Object -First 1 }
+        return @{ art = 'kategorie'; name = $n; e = [pscustomobject]@{ id = $id; titel = $(if ($z) { $z.name.Text.Trim() } else { Get-Anzeige $n }); kategorie = $n } }
+    }
     $q = Get-Quests | Where-Object { $_.id -eq $id } | Select-Object -First 1; if ($q) { return @{ art = 'quest'; e = $q } }
     $g = Get-Glossar | Where-Object { $_.id -eq $id } | Select-Object -First 1; if ($g) { @{ art = 'glossar'; e = $g } }
 }
 # Was ChatGPT über den Eintrag erfährt. Namen von Personen und alles aus Handy-Kontakten bleiben hier.
+# Kategorien für Personen können wie eine Familie heißen, ihr Name bleibt deshalb hier.
+function Test-Personenkategorie($b, $kl) {
+    $z = if ($script:kd) { $script:kd.zeilen | Where-Object { $_.schluessel -eq $b.e.id } | Select-Object -First 1 }
+    if (-not $z) { return (Get-FeldSchluessel (Get-Frage $b.name $kl) $kl) -eq 'wer' }
+    while ($o = Get-OberZeile $z) { $z = $o }; $wer = $script:kd.zeilen | Where-Object { $_.alt -eq 'Besondere Personen' } | Select-Object -First 1
+    $z.alt -in 'Personen', 'Besondere Personen' -or ($z.frage.Text.Trim() -and $z.frage.Text.Trim() -eq $wer.frage.Text.Trim())
+}
 function Get-Bildthema($b) {
     if ($b.art -eq 'quest') { if ($b.e.quelle -eq 'kontakt') { return 'Geburtstag' }; return [string]$b.e.titel }
-    $kl = @(Get-Kategorien)
+    $kl = @(Get-Kategorien); if ($b.art -eq 'kategorie') { return $(if (Test-Personenkategorie $b $kl) { 'Freundschaft' } elseif ($b.e.titel) { [string]$b.e.titel } else { 'Ort' }) }
     if ($b.e.quelle -eq 'kontakt' -or (Get-FeldSchluessel (Get-Frage $b.e.kategorie $kl) $kl) -eq 'wer') { return 'Freundschaft' }
     [string]$b.e.titel
 }
-function Get-Eintragsbild($b) { if ($b.art -eq 'quest') { Get-BildName $b.e } else { Get-GlossarBild $b.e @(Get-Kategorien) } }
+function Get-Eintragsbild($b) { if ($b.art -eq 'quest') { Get-BildName $b.e } elseif ($b.art -eq 'kategorie') { Get-KategorieZeilenbild $b } else { Get-GlossarBild $b.e @(Get-Kategorien) } }
 
 # --- Fenster ---
 function Set-Bildwahl([string]$bild) {
-    Set-QuestBild $script:bw.id $bild; Update-Buch; Update-Leiste; Update-Bildfenster
+    Set-QuestBild $script:bw.id $bild; Update-Buch; Update-Leiste; if ($script:kd) { Update-Kategorienbilder }; Update-Bildfenster
 }
 function Update-Bildfenster {
     $w = $script:bw; if (-not $w) { return }
@@ -89,6 +101,7 @@ function Update-Bildfenster {
     if (-not $offen -and -not $nr) { [void]$w.Vorschlaege.Children.Add((New-Text (L 'Noch keine. Lass dir drei zeichnen oder nimm ein Symbol von unten.') 'Leise' 13)) }
     $w.Zeichnen.Content = if ($offen) { (L 'Abbrechen') } else { (L 'Drei neue Vorschläge zeichnen') }
     $w.Info.Text = if ($w.fehler) { $w.fehler } else { (L 'ChatGPT zeichnet drei verschiedene Bilder, eins dauert etwa eine Minute. Hinaus gehen nur der Titel und dein Wunsch, bei Personen nur der Wunsch.') }
+    if ($b.art -eq 'kategorie' -and -not $w.fehler) { $w.Info.Text = (L 'Das Bild gilt für alle Einträge dieser Kategorie, die kein eigenes haben.') + ' ' + $(if (Test-Personenkategorie $b @(Get-Kategorien)) { (L 'ChatGPT zeichnet drei verschiedene Bilder, eins dauert etwa eine Minute. Hinaus geht nur dein Wunsch.') } else { (L 'ChatGPT zeichnet drei verschiedene Bilder, eins dauert etwa eine Minute. Hinaus gehen nur der Name der Kategorie und dein Wunsch.') }) }
     Set-Farbe $w.Info $(if ($w.fehler) { 'Fehler' } else { 'Leise' })
     foreach ($k in $w.Symbole.Children) { Set-Rahmen $k ($k.Tag -eq $ist) }
     $w.Zurueck.Visibility = if ((Get-QuestBilder)[$w.id]) { 'Visible' } else { 'Collapsed' }
@@ -127,5 +140,5 @@ function Show-Bildfenster([string]$id) {
         if (-not $d.ShowDialog($script:bw.fenster)) { return }
         try { $n = Import-Bild $d.FileName $script:LogoOrdner; Add-Vorschlag $script:bw.id $n; Set-Bildwahl $n } catch { $script:bw.fehler = $_.Exception.Message; Update-Bildfenster }
     })
-    $f.Add_Closed({ $script:bw = $null }); $f.Owner = $script:buch; Update-Bildfenster; $f.Show()
+    $f.Add_Closed({ $script:bw = $null }); $f.Owner = if ($script:kd) { $script:kd.fenster } else { $script:buch }; Update-Bildfenster; $f.Show()
 }

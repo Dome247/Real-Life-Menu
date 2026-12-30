@@ -19,7 +19,7 @@ function Get-DatenText {
 }
 function Get-Quests { $t = Get-DatenText; if ($t) { foreach ($q in (ConvertFrom-Json $t).quests) { $q } } }
 function Get-Glossar { $t = Get-DatenText; if ($t) { foreach ($g in (ConvertFrom-Json $t).glossar) { if ($g) { $g } } } }
-# Selbst festgelegte Kategorien: name und frage (so heißt das Feld in Quests)
+# Selbst festgelegte Kategorien: name, frage (so heißt das Feld in Quests) und ober (die Kategorie darüber)
 function Get-Kategorien { $t = Get-DatenText; if ($t) { foreach ($k in (ConvertFrom-Json $t).kategorien) { if ($k) { $k } } } }
 # Gourmet-Event: was an welchem Tag gegessen wurde
 function Get-Gegessen { $t = Get-DatenText; if ($t) { foreach ($e in (ConvertFrom-Json $t).gegessen) { if ($e) { $e } } } }
@@ -85,7 +85,43 @@ function New-GlossarEintrag([string]$Titel, [string]$Kategorie, [string]$Text, [
 # Jede Glossar-Kategorie kann in Quests ein Feld sein, benannt nach ihrer Frage. Kategorien mit gleicher Frage teilen sich eins.
 # Wo und Wer stehen in der Quest als ort und wer, alle anderen Felder unter "angaben".
 $script:Standardfragen = [ordered]@{ 'Besondere Orte' = 'Wo'; 'Besondere Personen' = 'Wer'; 'Orte' = 'Wo'; 'Personen' = 'Wer'; 'Allgemein' = '' }
+# Kategorien lassen sich verschachteln: "ober" nennt die Kategorie darüber. Das Feld in Quests gehört immer der obersten.
+function Get-Ober([string]$kategorie, $kl) { foreach ($k in $kl) { if ($k.name -eq $kategorie) { if ($k.ober -and $k.ober -ne $kategorie) { return [string]$k.ober }; return '' } }; '' }
+function Get-Oberste([string]$kategorie, $kl) { $da = @($kategorie); while ($o = Get-Ober $kategorie $kl) { if ($o -in $da) { break }; $da += $o; $kategorie = $o }; $kategorie }
+# Die Kategorie selbst und alles darunter
+function Get-Teilbaum([string]$kategorie, $kl) {
+    $da = New-Object 'System.Collections.Generic.List[string]'; $da.Add($kategorie)
+    for ($i = 0; $i -lt $da.Count; $i++) { foreach ($k in $kl) { if ($k.ober -eq $da[$i] -and $k.name -notin $da) { $da.Add([string]$k.name) } } }
+    $da.ToArray()
+}
+# Alle Kategorien in der Reihenfolge der Anzeige: name, tiefe, ober
+function Get-Kategoriebaum($gl, $kl) {
+    $namen = @(Get-KategorieNamen $gl $kl); $unter = @{}
+    foreach ($n in $namen) {
+        # Ein Kreis, zum Beispiel nach zwei Änderungen an PC und Handy, wird an dieser Stelle aufgelöst.
+        $o = Get-Ober $n $kl; if ($o -and $o -in @(Get-Teilbaum $n $kl)) { $o = '' }
+        if (-not $unter[$o]) { $unter[$o] = @() }; $unter[$o] += $n
+    }
+    $stapel = New-Object System.Collections.Stack; $wurzeln = @($unter['']); for ($i = $wurzeln.Count - 1; $i -ge 0; $i--) { $stapel.Push(@($wurzeln[$i], 0, '')) }
+    while ($stapel.Count) {
+        $x = $stapel.Pop(); [pscustomobject]@{ name = $x[0]; tiefe = $x[1]; ober = $x[2] }
+        $kinder = @($unter[$x[0]] | Where-Object { $_ } | Sort-Object { Get-Anzeige $_ } -Descending); foreach ($k in $kinder) { $stapel.Push(@($k, ($x[1] + 1), $x[0])) }
+    }
+}
+# Hängt eine Kategorie unter eine andere, leer macht sie wieder eigenständig.
+function Set-Ober($ql, $gl, $kl, [string]$kategorie, [string]$ober) {
+    $kategorie = Get-Kennung $kategorie; $ober = Get-Kennung $ober.Trim(); if ((Get-Ober $kategorie $kl) -eq $ober) { return }
+    if ($script:Standardfragen.Contains($kategorie)) { throw (L '»{0}« bleibt eigenständig, sie gehört fest zur Questleiste.' (Get-Anzeige $kategorie)) }
+    $teil = @(Get-Teilbaum $kategorie $kl); if ($ober -in $teil) { throw (L '»{0}« kann nicht unter sich selbst liegen.' (Get-Anzeige $kategorie)) }
+    $frage = Get-Frage $kategorie $kl; $von = Get-FeldSchluessel $frage $kl
+    $k = $kl | Where-Object { $_.name -eq $kategorie } | Select-Object -First 1
+    if (-not $k) { $k = [pscustomobject]@{ name = $kategorie; frage = $frage }; $kl.Add($k) }
+    if (-not $ober) { $k.frage = $frage }   # bisher vom Feld darüber geerbt
+    $k | Add-Member -NotePropertyName ober -NotePropertyValue $ober -Force
+    Move-Feldwerte $ql $von (Get-FeldSchluessel (Get-Frage $kategorie $kl) $kl) @($gl | Where-Object { $_.kategorie -in $teil } | ForEach-Object titel)
+}
 function Get-Frage([string]$kategorie, $kl) {
+    $kategorie = Get-Oberste $kategorie $kl
     $k = $kl | Where-Object { $_.name -eq $kategorie } | Select-Object -First 1
     if ($k) { [string]$k.frage } elseif ($script:Standardfragen.Contains($kategorie)) { $script:Standardfragen[$kategorie] } else { $kategorie }
 }
@@ -93,7 +129,7 @@ function Get-FeldSchluessel([string]$frage, $kl) {
     if (-not $frage) { '' } elseif ($frage -eq (Get-Frage 'Besondere Orte' $kl)) { 'ort' } elseif ($frage -eq (Get-Frage 'Besondere Personen' $kl)) { 'wer' } else { $frage }
 }
 function Get-KategorieNamen($gl, $kl) {
-    @('Besondere Orte', 'Besondere Personen') + @(@($gl | ForEach-Object { [string]$_.kategorie }) + @($kl | ForEach-Object { [string]$_.name }) | Where-Object { $_ -and $_ -notin 'Besondere Orte', 'Besondere Personen' } | Sort-Object -Unique)
+    @('Besondere Orte', 'Besondere Personen') + @(@($gl | ForEach-Object { [string]$_.kategorie }) + @($kl | ForEach-Object { [string]$_.name; [string]$_.ober }) | Where-Object { $_ -and $_ -notin 'Besondere Orte', 'Besondere Personen' } | Sort-Object -Unique)
 }
 # Alle Felder, die eine Quest haben kann: schluessel, frage, kategorien
 function Get-Felder($gl, $kl) {
@@ -173,29 +209,36 @@ function Set-Frage($ql, $gl, $kl, [string]$kategorie, [string]$frage) {
         $k = $kl | Where-Object { $_.name -eq $name } | Select-Object -First 1
         if ($k) { $k.frage = $wert } else { $kl.Add([pscustomobject]@{ name = $name; frage = $wert }) }
     }
-    $s = Get-FeldSchluessel (Get-Frage $kategorie $kl) $kl
-    $mit = @(if ($s) { Get-Mitnutzer $gl $kl $kategorie $s })
+    if (Get-Ober $kategorie $kl) { return }   # das Feld bestimmt die Kategorie darüber
+    $teil = @(Get-Teilbaum $kategorie $kl); $s = Get-FeldSchluessel (Get-Frage $kategorie $kl) $kl
+    $mit = @(if ($s) { Get-Mitnutzer $gl $kl $kategorie $s | Where-Object { $_ -notin $teil } })
     if ($kategorie -in 'Besondere Orte', 'Besondere Personen') {
         if (-not $frage) { $frage = $script:Standardfragen[$kategorie] }
         $belegt = Get-KategorieNamen $gl $kl | Where-Object { $_ -ne $kategorie -and $_ -notin $mit -and (Get-Frage $_ $kl) -eq $frage } | Select-Object -First 1
         if ($belegt) { throw (L "»{0}« heißt schon das Feld von »{1}«." (Get-Anzeige $frage) (Get-Anzeige $belegt)) }
         # Wer sich das Feld teilt, zieht mit um.
-        foreach ($n in @($kategorie) + $mit) { & $setze $n $frage }
+        foreach ($n in @($kategorie) + $mit) { if (-not (Get-Ober $n $kl)) { & $setze $n $frage } }
         return
     }
     & $setze $kategorie $frage
-    Move-Feldwerte $ql $s (Get-FeldSchluessel $frage $kl) $(if ($mit.Count -or $s -in 'ort', 'wer') { , @($gl | Where-Object { $_.kategorie -eq $kategorie } | ForEach-Object titel) })
+    Move-Feldwerte $ql $s (Get-FeldSchluessel $frage $kl) $(if ($mit.Count -or $s -in 'ort', 'wer') { , @($gl | Where-Object { $_.kategorie -in $teil } | ForEach-Object titel) })
 }
 function Rename-Kategorie($ql, $gl, $kl, [string]$alt, [string]$neu) {
     $neu = Get-Kennung $neu
     if ($script:Standardfragen.Contains($alt)) { throw (L "»{0}« lässt sich nicht umbenennen." (Get-Anzeige $alt)) }
     $s = Get-FeldSchluessel (Get-Frage $alt $kl) $kl
-    $mit = @(if ($s) { Get-Mitnutzer $gl $kl $alt $s })
-    $titel = @($gl | Where-Object { $_.kategorie -eq $alt } | ForEach-Object titel)
+    $teil = @(Get-Teilbaum $alt $kl); $mit = @(if ($s) { Get-Mitnutzer $gl $kl $alt $s | Where-Object { $_ -notin $teil } })
+    $titel = @($gl | Where-Object { $_.kategorie -in $teil } | ForEach-Object titel)
     foreach ($g in $gl) { if ($g.kategorie -eq $alt) { $g.kategorie = $neu } }
     $k = $kl | Where-Object { $_.name -eq $alt } | Select-Object -First 1
     if ($k) { if ($neu -ne $alt -and ($kl | Where-Object { $_.name -eq $neu })) { [void]$kl.Remove($k) } else { $k.name = $neu } }
+    foreach ($x in $kl) { if ($x.ober -eq $alt) { $x.ober = $neu } }
     Move-Feldwerte $ql $s (Get-FeldSchluessel (Get-Frage $neu $kl) $kl) $(if ($mit.Count) { , $titel })
+}
+# Was darunter lag, rückt eine Ebene hoch.
+function Remove-Kategorie($kl, [string]$name) {
+    $ober = Get-Ober $name $kl; foreach ($x in $kl) { if ($x.ober -eq $name) { if (-not $ober) { $x.frage = Get-Frage $name $kl }; $x.ober = $ober } }
+    foreach ($k in @($kl | Where-Object { $_.name -eq $name })) { [void]$kl.Remove($k) }
 }
 # Legt für neue Namen aus den Feldern Glossareinträge an und liefert sie. Orte kommen nicht von selbst dazu, sie sind oft nur eine Adresse.
 function Add-FeldEintraege($gl, $kl, $q) {

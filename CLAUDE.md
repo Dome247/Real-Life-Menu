@@ -30,6 +30,7 @@ Persönliche Daten liegen in `~\Questleiste-Daten`, nie im Repo. Keine echten Qu
 - Eigene Bewertung: `glossar -Titel 'Café Sonne' -Kategorie 'Orte' -Ort 'Marktplatz 3, Lüneburg' -Sterne 4 -Notiz 'Guter Kuchen'`.
 - `-Wer 'Lisa, Jonas'` nennt beteiligte Personen; neue kommen von selbst ins Glossar unter „Besondere Personen“.
 - Eigene Kategorie als Feld: `glossar -Kategorie 'Werkzeug' -Frage 'Womit'`, danach bei Quests `-Feld Womit -Wert 'Bohrer, Leiter'`.
+- Unterkategorie: `glossar -Kategorie 'Restaurants' -Ober 'Orte'`, mit `-Ober ''` wieder eigenständig. Einträge bekommen einfach die Unterkategorie: `-Kategorie 'Restaurants'`.
 - Gourmet-Event: `gegessen -Titel 'Grünkohl'` hakt ein Lebensmittel für diesen Monat ab, ohne Titel zeigt es alles.
 - Vor dem Eintragen das heutige Datum prüfen und `liste` ansehen, um Doppeltes zu vermeiden.
 - Aus einer Erzählung jede Aufgabe einzeln eintragen, kurze Titel. Uhrzeiten nicht erfinden.
@@ -55,6 +56,8 @@ Gespeichert werden immer die deutschen Kennungen (Kategorien, Lebensmittel, Grup
 Karte: Rohkacheln kommen von OpenFreeMap (nie von `tile.openstreetmap.org`, dort ist Mitnehmen verboten). `Kartenmaler.cs` (nur C# 5) und `handy\web\karte.js` zeichnen nach denselben Regeln aus `kartenstil.txt`, Änderungen immer in beiden. Das Kartenpaket fürs Handy lädt nur auf Knopfdruck, höchstens 3.000 Kacheln und 50 MB, vier Anfragen zugleich. Dabei werden auch Routen vorausberechnet (höchstens 150, eine Anfrage pro Sekunde), gespeichert in `routen.json`; gepackt mit `Weg` in `Kartenmaler.cs`, gelesen mit `Karte.weg` am Handy. Das Ziel (`verfolgt`) kann eine Quest oder ein Glossareintrag sein. Der Hinweis „© OpenMapTiles © OpenStreetMap“ muss auf jeder Karte stehen.
 
 Auf der Karte stehen von den Quests nur aktive: heute dran und offen, dazu die verfolgte. Regel in `Weltkarte.ps1` (`aktiv`) und `handy\web\app.js` (`kartenZiele`), Änderungen immer in beiden. Ausgeblendetes (`Test-KarteAus` am PC, `zeigt` am Handy) merkt sich jedes Gerät für sich. Einträge mit `quelle` = `google` kommen aus `Rezension.ps1`; `lage` hält Koordinaten und die Adresse, zu der sie gehören.
+
+Kategorien sind über `ober` in der Liste `kategorien` verschachtelt (`Get-Ober`, `Get-Teilbaum`, `Get-Kategoriebaum` in `questlib.ps1`, `ober`, `teilbaum`, `kategoriebaum` in `logik.js`, Änderungen immer in beiden). Das Feld in Quests gehört der obersten. Bilder je Kategorie liegen in `bilder.json` unter `kat:<Name>` und gelten für Einträge ohne eigenes Bild (`Get-KategorieBild`). `karteAus` nennt immer einzelne Kategorien, ein Schalter im Kartenmenü setzt den ganzen Teilbaum (`Get-Kartenmenue` am PC, `kartenMenue` am Handy). Namen von Personenkategorien gehen nie an ChatGPT.
 
 Wetterregeln stehen in `Wetter.ps1`: Schwellen für heute in `Get-TagesHinweise`, für die nächsten Tage in `Get-AusblickHinweise`.
 

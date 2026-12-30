@@ -12,9 +12,24 @@ function Get-GlossarBild($g, $kl) {
     $eigen = (Get-QuestBilder)[[string]$g.id]
     if ($eigen -and (Get-SymbolDatei $eigen)) { return $eigen }
     if ((Get-Ortskennung $g.titel) -eq 'zuhause') { return 'zuhause' }
+    $k = Get-KategorieBild $g.kategorie $kl -eigenes; if ($k) { return $k }
     if ((Get-FeldSchluessel (Get-Frage $g.kategorie $kl) $kl) -eq 'wer') { return 'freunde' }
     $s = Find-Symbol $g.titel; if ($s) { $s } else { 'reise' }
 }
+# Das Bild einer Kategorie: selbst gewählt, passend zum Namen (Restaurants, Kinos) oder von der Kategorie darüber.
+# Mit -eigenes kommt nur etwas zurück, das mehr sagt als das allgemeine Bild. Es gilt dann für alle Einträge ohne eigenes Bild.
+function Get-KategorieBild([string]$name, $kl, [switch]$eigenes) {
+    $da = @(); $n = $name
+    while ($n -and $n -notin $da) {
+        $da += $n; $b = (Get-QuestBilder)["kat:$n"]; if ($b -and (Get-SymbolDatei $b)) { return $b }
+        if (-not $script:Standardfragen.Contains($n)) { $s = Find-Symbol (Get-Anzeige $n); if ($s) { return $s } }
+        $n = Get-Ober $n $kl
+    }
+    if ($eigenes) { return }
+    if ((Get-FeldSchluessel (Get-Frage $name $kl) $kl) -eq 'wer') { 'freunde' } else { 'reise' }
+}
+# "Orte Restaurants": So findet die Suche nach Orten auch die Unterkategorien.
+function Get-Kategoriepfad([string]$name, $kl) { $da = @(); while ($name -and $name -notin $da) { $da += $name; $name = Get-Ober $name $kl }; [array]::Reverse($da); @($da | ForEach-Object { Get-Anzeige $_ }) -join ' ' }
 # Der Ort einer Quest: ein besonderer Ort, eine Person mit Adresse oder der eingetragene Text
 function Get-QuestOrt($q, $heim) {
     $wohin = Get-Zielort $q; if (-not $wohin) { return }
@@ -40,7 +55,7 @@ function Get-KartenEintraege {
         foreach ($g in @(Get-Glossar | Where-Object { $_.ort })) {
             # Adressen aus Handy-Kontakten werden erst gesucht, wenn du sie in der Liste anklickst.
             $o = if ($g.quelle -eq 'kontakt') { Get-OrtGemerkt $g.ort $heim } else { Get-GlossarOrt $g $heim }; $sterne = Get-SterneText $g
-            @{ id = [string]$g.id; art = 'glossar'; filter = [string]$g.kategorie; titel = [string]$g.titel; unter = "$(if ($sterne) { "$sterne · " })$(Get-Anzeige $g.kategorie) · $($g.ort)"; rezension = $(if ($sterne) { ([string]$g.text).Trim() }); suche = "$($g.titel) $($g.kategorie) $($g.ort) $($g.text)"; ort = $o; bild = Get-GlossarBild $g $kl; farbe = 'Schrift'; fertig = $false; aktiv = $true; verfolgt = $g.id -eq $script:einst.verfolgt; kontakt = $g.quelle -eq 'kontakt'; adresse = [string]$g.ort; text = [string]$g.ort }
+            @{ id = [string]$g.id; art = 'glossar'; filter = [string]$g.kategorie; titel = [string]$g.titel; unter = "$(if ($sterne) { "$sterne · " })$(Get-Anzeige $g.kategorie) · $($g.ort)"; rezension = $(if ($sterne) { ([string]$g.text).Trim() }); suche = "$($g.titel) $(Get-Kategoriepfad $g.kategorie $kl) $($g.ort) $($g.text)"; ort = $o; bild = Get-GlossarBild $g $kl; farbe = 'Schrift'; fertig = $false; aktiv = $true; verfolgt = $g.id -eq $script:einst.verfolgt; kontakt = $g.quelle -eq 'kontakt'; adresse = [string]$g.ort; text = [string]$g.ort }
         }
     )
     foreach ($e in $script:weltEintraege) { if ($e.ort -and -not $e.ort.fehlt) { $p = Get-Weltpunkt $e.ort.lat $e.ort.lon 0; $e.x = $p.X / 256; $e.y = $p.Y / 256 } }
@@ -216,22 +231,72 @@ function Update-Weltkarte {
 }
 
 # --- Liste, Auswahl und Bedienung ---
-# Ein Schalter je Gruppe, dazu einer, der einzeln Ausgeblendetes zurückholt
+# Das Menü »Anzeigen«: Quests, Bonusquests und der Baum der Kategorien, jede Zeile mit Bild, Anzahl, »Nur« und Auge.
+# Ausgeblendet wird immer die einzelne Kategorie. Schaltet man eine Oberkategorie, gilt das für alles darunter.
+# Am Handy rechnet kartenMenue in app.js genauso.
 $script:weltFilter = ''
-function Update-Weltfilter {
-    $gruppen = @(Get-KartenEintraege | Where-Object { $_.aktiv } | Group-Object { $_.filter } | Sort-Object { if ($_.Name[0] -eq '*') { 0 } else { 1 } }, { $_.Name -ne '*Quests' }, Name)
-    $weg = @(Get-KartenEintraege | Where-Object { $_.id -in $script:einst.karteWeg }).Count
-    $stand = "$(@($gruppen | ForEach-Object { "$($_.Name)=$($_.Count)" }) -join '|')|$($script:einst.karteAus -join ',')|$weg"
-    if ($stand -ceq $script:weltFilter -and ($bu.WFilter.Children.Count -or -not $gruppen.Count)) { return }; $script:weltFilter = $stand; $bu.WFilter.Children.Clear()
-    foreach ($g in $gruppen) {
-        $aus = $g.Name -in $script:einst.karteAus; $name = if ($g.Name -eq '*Quests') { (L 'Quests') } elseif ($g.Name -eq '*Bonusquests') { (L 'Bonusquests') } else { Get-Anzeige $g.Name }
-        $s = New-Object Windows.Controls.StackPanel; $s.Orientation = 'Horizontal'
-        $z = New-Text ([string][char]$(if ($aus) { 0xED1A } else { 0xE7B3 })) $(if ($aus) { 'Leise' } else { 'Akzent' }) 13; $z.FontFamily = 'Segoe MDL2 Assets'; $z.VerticalAlignment = 'Center'; $z.Margin = '0,0,6,0'; [void]$s.Children.Add($z)
-        [void]$s.Children.Add((New-Text "$name $($g.Count)" $(if ($aus) { 'Leise' } else { 'Schrift' }) 13))
-        $k = New-FlachKnopf '' $g.Name { Switch-KarteAus 'karteAus' $this.Tag }; $k.Content = $s; $k.Padding = '8,4'; $k.Margin = '0,0,6,6'; Set-Rahmen $k (-not $aus)
-        [Windows.Automation.AutomationProperties]::SetName($k, $(if ($aus) { (L '{0}, ausgeblendet' $name) } else { (L '{0}, sichtbar' $name) })); [void]$bu.WFilter.Children.Add($k)
+function Get-Kartenmenue {
+    $zahl = @{}; foreach ($e in Get-KartenEintraege) { if ($e.aktiv) { $zahl[$e.filter] = 1 + $zahl[$e.filter] } }
+    $kl = @(Get-Kategorien); $baum = @(Get-Kategoriebaum @(Get-Glossar) $kl)
+    $zeilen = @([pscustomobject]@{ name = '*Quests'; tiefe = 0; ober = '' }, [pscustomobject]@{ name = '*Bonusquests'; tiefe = 0; ober = '' }) + $baum
+    foreach ($b in $zeilen) {
+        $teil = @(if ($b.name[0] -eq '*') { $b.name } else { Get-Teilbaum $b.name $kl })
+        $hat = @($teil | Where-Object { $zahl[$_] }); if (-not $hat.Count) { continue }
+        $aus = @($hat | Where-Object { $_ -in $script:einst.karteAus }).Count
+        [pscustomobject]@{ name = $b.name; tiefe = $b.tiefe; ober = $b.ober; teil = $teil; anzahl = ($hat | ForEach-Object { $zahl[$_] } | Measure-Object -Sum).Sum; stand = $(if (-not $aus) { 'an' } elseif ($aus -eq $hat.Count) { 'aus' } else { 'teil' }); kinder = @($hat | Where-Object { $_ -ne $b.name }).Count -gt 0
+            text = $(if ($b.name -eq '*Quests') { (L 'Quests') } elseif ($b.name -eq '*Bonusquests') { (L 'Bonusquests') } else { Get-Anzeige $b.name }); bild = $(if ($b.name -eq '*Quests') { 'aufgabe' } elseif ($b.name -eq '*Bonusquests') { 'bonus' } else { Get-KategorieBild $b.name $kl }) }
     }
-    if ($weg) { $k = New-FlachKnopf (L 'Einzeln Ausgeblendete zeigen: {0}' $weg) $null { $script:einst.karteWeg = @(); Save-Einstellungen; Update-Weltkarte; Update-Karte }; $k.Padding = '8,4'; $k.Margin = '0,0,6,6'; $k.FontSize = 13; [void]$bu.WFilter.Children.Add($k) }
+}
+function Set-KarteAus($namen) {
+    $script:einst.karteAus = [string[]]@($namen | Where-Object { $_ } | Select-Object -Unique)
+    $script:welt.wahl = @(); Save-Einstellungen; Update-Weltkarte; Update-Karte
+}
+function Get-Kartengruppennamen { @('*Quests', '*Bonusquests') + @(Get-KategorieNamen @(Get-Glossar) @(Get-Kategorien)) }
+# Zeigt nur diese Gruppen. Stehen sie schon allein da, kommt alles zurück.
+function Set-KarteNur($teil) {
+    $rest = @(Get-Kartenmenue | Where-Object { $_.stand -ne 'aus' } | ForEach-Object { $n = $_.name; if ($n -notin $teil -and $n -notin $script:einst.karteAus -and @(Get-KartenEintraege | Where-Object { $_.aktiv -and $_.filter -eq $n }).Count) { $n } })
+    $schon = -not $rest.Count -and -not @($teil | Where-Object { $_ -in $script:einst.karteAus }).Count -and @($script:einst.karteAus).Count
+    Set-KarteAus $(if (-not $schon) { Get-Kartengruppennamen | Where-Object { $_ -notin $teil } })
+}
+function Switch-Kartenast([string]$name) {
+    $da = @($script:einst.karteAuf | Where-Object { $_ }); $script:einst.karteAuf = [string[]]@(if ($name -in $da) { $da | Where-Object { $_ -ne $name } } else { $da + $name })
+    Save-Einstellungen; Update-Weltfilter
+}
+function New-Kartenknopf([string]$zeichen, [string]$farbe, [string]$name, $daten, [scriptblock]$klick) {
+    $t = New-Text $zeichen $farbe 13; if ($zeichen.Length -eq 1) { $t.FontFamily = 'Segoe MDL2 Assets' } else { $t.FontSize = 12.5 }
+    $k = New-FlachKnopf '' $daten $klick; $k.Content = $t; $k.Padding = '6,5'; $k.Margin = '0'; $k.Background = [Windows.Media.Brushes]::Transparent; $k.BorderThickness = 0; $k.VerticalAlignment = 'Center'
+    [Windows.Automation.AutomationProperties]::SetName($k, $name); $k
+}
+function Update-Weltfilter {
+    $menue = @(Get-Kartenmenue); $weg = @(Get-KartenEintraege | Where-Object { $_.id -in $script:einst.karteWeg }).Count; $offen = '*zu' -notin $script:einst.karteAuf
+    $stand = "$(@($menue | ForEach-Object { "$($_.name)=$($_.anzahl)=$($_.stand)=$($_.tiefe)=$($_.bild)" }) -join '|')|$($script:einst.karteAuf -join ',')|$weg"
+    if ($stand -ceq $script:weltFilter -and ($bu.WFilter.Children.Count -or -not $menue.Count)) { return }; $script:weltFilter = $stand; $bu.WFilter.Children.Clear()
+    if (-not $menue.Count) { return }
+    $aus = @($menue | Where-Object { $_.stand -ne 'an' }).Count
+    $kopf = New-Object Windows.Controls.DockPanel; $kopf.Margin = '0,0,0,2'
+    $k = if ($aus) { New-Kartenknopf (L 'Alles zeigen') 'Akzent' (L 'Alle Gruppen zeigen') $null { Set-KarteAus @() } } else { New-Kartenknopf (L 'Alles ausblenden') 'Leise' (L 'Alle Gruppen ausblenden') $null { Set-KarteAus (Get-Kartengruppennamen) } }
+    [Windows.Controls.DockPanel]::SetDock($k, 'Right'); [void]$kopf.Children.Add($k)
+    $k = New-Kartenknopf ([string][char]$(if ($offen) { 0xE70D } else { 0xE76C })) 'Akzent' (L 'Anzeigen auf der Karte') $null { Switch-Kartenast '*zu' }; $k.Content.FontSize = 10; $k.HorizontalContentAlignment = 'Left'
+    $z = New-Object Windows.Controls.StackPanel; $z.Orientation = 'Horizontal'; $pf = $k.Content; $k.Content = $null; $pf.VerticalAlignment = 'Center'; $pf.Margin = '0,0,7,0'; [void]$z.Children.Add($pf); $t = New-Text (L 'Anzeigen') 'Akzent' 15; $t.FontWeight = 'SemiBold'; [void]$z.Children.Add($t); $k.Content = $z
+    [void]$kopf.Children.Add($k); [void]$bu.WFilter.Children.Add($kopf)
+    if (-not $offen) { return }
+    $zeigt = @{}   # Zeilen, deren Oberkategorie aufgeklappt ist
+    foreach ($m in $menue) {
+        if ($m.ober -and -not ($zeigt[$m.ober] -and $m.ober -in $script:einst.karteAuf)) { continue }; $zeigt[$m.name] = $true
+        $d = New-Object Windows.Controls.DockPanel; $d.Margin = "$(16 * [Math]::Min(4, $m.tiefe)),0,0,1"; $d.Tag = $m
+        $sicht = switch ($m.stand) { 'an' { (L '{0}, sichtbar' $m.text) } 'aus' { (L '{0}, ausgeblendet' $m.text) } default { (L '{0}, teilweise sichtbar' $m.text) } }
+        $k = New-Kartenknopf ([string][char]$(if ($m.stand -eq 'aus') { 0xED1A } else { 0xE7B3 })) $(if ($m.stand -eq 'an') { 'Akzent' } else { 'Leise' }) $sicht $m { $m = $this.Tag; Set-KarteAus $(if ($m.stand -eq 'an') { @($script:einst.karteAus) + $m.teil } else { $script:einst.karteAus | Where-Object { $_ -notin $m.teil } }) }
+        [Windows.Controls.DockPanel]::SetDock($k, 'Right'); [void]$d.Children.Add($k)
+        $k = New-Kartenknopf (L 'Nur') 'Leise' (L 'Nur {0} zeigen' $m.text) $m { Set-KarteNur $this.Tag.teil }; [Windows.Controls.DockPanel]::SetDock($k, 'Right'); [void]$d.Children.Add($k)
+        $auf = $m.name -in $script:einst.karteAuf
+        if ($m.kinder) { $k = New-Kartenknopf ([string][char]$(if ($auf) { 0xE70D } else { 0xE76C })) 'Akzent' $(if ($auf) { (L '{0} zuklappen' $m.text) } else { (L '{0} aufklappen' $m.text) }) $m.name { Switch-Kartenast $this.Tag }; $k.Content.FontSize = 10; $k.Width = 24; [void]$d.Children.Add($k) }
+        else { $l = New-Object Windows.Controls.Border; $l.Width = 24; [void]$d.Children.Add($l) }
+        $b = New-Bildfeld (Get-Symbolbild $m.bild) 24 $(if ($m.name[0] -eq '*') { 4 } else { 12 }); $b.Margin = '0,3,8,3'; if ($m.stand -eq 'aus') { $b.Opacity = 0.4 }; [void]$d.Children.Add($b)
+        $z = New-Text "$($m.anzahl)" 'Leise' 12.5; $z.VerticalAlignment = 'Center'; $z.Margin = '6,0,2,0'; [Windows.Controls.DockPanel]::SetDock($z, 'Right'); [void]$d.Children.Add($z)
+        $t = New-Text $m.text $(if ($m.stand -eq 'aus') { 'Leise' } else { 'Schrift' }) 13.5; $t.TextWrapping = 'NoWrap'; $t.TextTrimming = 'CharacterEllipsis'; $t.VerticalAlignment = 'Center'; [void]$d.Children.Add($t)
+        [void]$bu.WFilter.Children.Add($d)
+    }
+    if ($weg) { $k = New-FlachKnopf (L 'Einzeln Ausgeblendete zeigen: {0}' $weg) $null { $script:einst.karteWeg = @(); Save-Einstellungen; Update-Weltkarte; Update-Karte }; $k.Padding = '8,4'; $k.Margin = '0,4,0,4'; $k.HorizontalAlignment = 'Left'; $k.FontSize = 13; [void]$bu.WFilter.Children.Add($k) }
 }
 # Beim Schieben und Zoomen bleibt die Liste, wie sie ist. Das Neubauen kostet bei vielen Orten am meisten.
 $script:weltListe = ''
@@ -457,7 +522,8 @@ function Get-HandyKartendaten {
     $heim = Get-Heim; $f = { param($w) [Math]::Round([double]$w, 5) }; $orte = @{}
     foreach ($e in Get-KartenEintraege) { if ($null -ne $e.x) { $orte[$e.id] = @{ lat = & $f $e.ort.lat; lon = & $f $e.ort.lon; bild = $e.bild; flaeche = [string]$e.ort.flaeche; radius = [int]$e.ort.radius; text = $e.text }
         $k = if ($heim) { Get-RouteSchluessel $heim $e.ort }; $w = if ($k) { (Get-Wegspeicher)[$k] }; if ($w) { $orte[$e.id].weg = @{ linie = [string]$w.linie; text = Get-RouteText $w } } } }
-    $aus = @{ orte = $orte; zoom = [int]$script:einst.zoom }
+    $kl = @(Get-Kategorien); $bilder = @{}; foreach ($n in (Get-KategorieNamen @(Get-Glossar) $kl)) { $bilder[$n] = Get-KategorieBild $n $kl }
+    $aus = @{ orte = $orte; gruppen = $bilder; zoom = [int]$script:einst.zoom }
     if ($heim) { $aus.heim = @{ lat = & $f $heim.lat; lon = & $f $heim.lon } }
     $z = Get-KartenEintraege | Where-Object { $_.verfolgt -and $null -ne $_.x } | Select-Object -First 1
     $r = if ($heim -and $z) { Get-Route $heim $z.ort }

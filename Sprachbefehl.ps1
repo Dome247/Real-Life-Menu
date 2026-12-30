@@ -6,7 +6,7 @@ $script:befehlSchlange = New-Object System.Collections.Queue
 $script:letzterBefehl = ''
 $script:rueck = $null          # Stand vor dem letzten Befehl
 
-$script:BefehlSchema = '{"type":"object","properties":{"aktionen":{"type":"array","items":{"type":"object","properties":{"art":{"type":"string","enum":["quest_neu","quest_aendern","quest_fertig","quest_offen","quest_loeschen","glossar_neu","glossar_aendern","glossar_loeschen","kategorie","gegessen","nicht_gegessen","verfolgen","startort","zeige","design","rueckgaengig"]},"id":{"type":"string"},"titel":{"type":"string"},"datum":{"type":"string"},"zeit":{"type":"string"},"ort":{"type":"string"},"wer":{"type":"string"},"felder":{"type":"array","items":{"type":"object","properties":{"frage":{"type":"string"},"wert":{"type":"string"}},"required":["frage","wert"]}},"frage":{"type":"string"},"sterne":{"type":"integer"},"text":{"type":"string"},"text_dazu":{"type":"string"},"kategorie":{"type":"string"},"bonus":{"type":"boolean"},"termin":{"type":"boolean"},"symbol":{"type":"string","enum":["",SYMBOLE]},"verfolgen":{"type":"boolean"},"wiederholung":{"type":"string","enum":["taeglich","werktags","woechentlich","monatlich","jaehrlich","nachErledigung","-"]},"abstand":{"type":"integer"},"bis":{"type":"string"},"seite":{"type":"string","enum":["quests","kalender","karte","glossar","chronik","gourmet","optionen","leiste"]},"design":{"type":"string","enum":[DESIGNS]},"muster":{"type":"string","enum":[MUSTER]}},"required":["art"]}},"antwort":{"type":"string"}},"required":["aktionen","antwort"]}'
+$script:BefehlSchema = '{"type":"object","properties":{"aktionen":{"type":"array","items":{"type":"object","properties":{"art":{"type":"string","enum":["quest_neu","quest_aendern","quest_fertig","quest_offen","quest_loeschen","glossar_neu","glossar_aendern","glossar_loeschen","kategorie","gegessen","nicht_gegessen","verfolgen","startort","zeige","design","rueckgaengig"]},"id":{"type":"string"},"titel":{"type":"string"},"datum":{"type":"string"},"zeit":{"type":"string"},"ort":{"type":"string"},"wer":{"type":"string"},"felder":{"type":"array","items":{"type":"object","properties":{"frage":{"type":"string"},"wert":{"type":"string"}},"required":["frage","wert"]}},"frage":{"type":"string"},"sterne":{"type":"integer"},"text":{"type":"string"},"text_dazu":{"type":"string"},"kategorie":{"type":"string"},"ober":{"type":"string"},"bonus":{"type":"boolean"},"termin":{"type":"boolean"},"symbol":{"type":"string","enum":["",SYMBOLE]},"verfolgen":{"type":"boolean"},"wiederholung":{"type":"string","enum":["taeglich","werktags","woechentlich","monatlich","jaehrlich","nachErledigung","-"]},"abstand":{"type":"integer"},"bis":{"type":"string"},"seite":{"type":"string","enum":["quests","kalender","karte","glossar","chronik","gourmet","optionen","leiste"]},"design":{"type":"string","enum":[DESIGNS]},"muster":{"type":"string","enum":[MUSTER]}},"required":["art"]}},"antwort":{"type":"string"}},"required":["aktionen","antwort"]}'
 
 function Get-GourmetKontext {
     $saison = @(Get-Saison (Get-Kalender (Get-Region)) $script:heute.Month); $gegessen = @(Get-MonatGegessen @(Get-Gegessen) $script:heute)
@@ -37,7 +37,7 @@ function Get-BefehlsText([string]$befehl) {
     # Adressen besonderer Orte bleiben hier, die KI erfährt nur, dass es sie gibt.
     $glossar = @(foreach ($g in @(Get-Glossar)) { if ($g.quelle -in 'kontakt', 'google') { if (-not (& $kommt $g.titel)) { continue }; if ($g.quelle -eq 'kontakt') { $g.text = '' } }; [pscustomobject]@{ id = $g.id; titel = $g.titel; kategorie = $g.kategorie; adresse = $(if ($g.ort) { 'hinterlegt' } else { '' }); sterne = Get-Sterne $g; text = (& $kurz $g.text) } })
     $kl = @(Get-Kategorien)
-    $kategorien = @(foreach ($n in (Get-KategorieNamen $glossar $kl)) { [pscustomobject]@{ kategorie = $n; feld = Get-Frage $n $kl } })
+    $kategorien = @(foreach ($n in (Get-KategorieNamen $glossar $kl)) { [pscustomobject]@{ kategorie = $n; feld = Get-Frage $n $kl; ober = Get-Ober $n $kl } })
     @"
 JETZT: $($jetzt.ToString('dddd, yyyy-MM-dd HH:mm', $script:Kultur))
 TAGE: $($tage -join ', ')
@@ -184,6 +184,10 @@ function Invoke-Antwort($antwort, [string]$befehl) {
                     if ($a.art -eq 'kategorie') {
                         if (-not $a.kategorie) { throw (L 'Wie soll die Kategorie heißen?') }
                         $a.kategorie = Get-Kennung $a.kategorie
+                        if ($a.ober) {
+                            Set-Ober $ql $gl $kl $a.kategorie $(if ($a.ober -ne '-') { [string]$a.ober }); $o = Get-Ober $a.kategorie $kl
+                            $bericht.Add($(if ($o) { (L 'Kategorie {0} gehört jetzt zu {1}' (Get-Anzeige $a.kategorie) (Get-Anzeige $o)) } else { (L 'Kategorie {0} ist jetzt eigenständig' (Get-Anzeige $a.kategorie)) })); if ($o -or -not $a.frage) { continue }
+                        }
                         $frage = if ($a.frage -eq '-') { '' } elseif ($a.frage) { $a.frage } else { Get-Frage $a.kategorie $kl }
                         Set-Frage $ql $gl $kl $a.kategorie $frage; $frage = Get-Frage $a.kategorie $kl
                         $bericht.Add((L "Kategorie {0}" (Get-Anzeige (Get-Kennung $a.kategorie))) + $(if ($frage) { (L ": in Quests unter »{0}«" (Get-Anzeige $frage)) } else { (L ': kein Feld in Quests') }))
@@ -258,6 +262,14 @@ function Invoke-Antwort($antwort, [string]$befehl) {
                         else {
                             Show-Buch ((Get-Culture).TextInfo.ToTitleCase($a.seite))
                             if ($d) { $script:auswahl = $d; Set-Monat $d }
+                            if ($a.seite -eq 'karte' -and $a.kategorie) {
+                                $n = Get-Kennung $a.kategorie; if ($n -in 'Quests', 'Bonusquests') { $n = "*$n" }
+                                if ($n -eq '-') { Set-KarteAus @() } else {
+                                    $m = Get-Kartenmenue | Where-Object { $_.name -eq $n } | Select-Object -First 1
+                                    if (-not $m) { throw (L '»{0}« steht nicht auf der Karte.' (Get-Anzeige $a.kategorie)) }
+                                    Set-KarteAus (Get-Kartengruppennamen | Where-Object { $_ -notin $m.teil })
+                                }
+                            }
                         }
                     }
                     'rueckgaengig' { Undo-Befehl; $bericht.Add((L 'Letzte Änderung zurückgenommen.')) }

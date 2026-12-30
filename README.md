@@ -19,6 +19,7 @@ zum Abhaken, mit Spracheingabe. Läuft mit dem in Windows enthaltenen PowerShell
 - Quests mit Feldern für Wann, Wo und Wer, alles Weitere im freien Text. Jede eigene Glossar-Kategorie kann ein weiteres Feld werden,
   zum Beispiel „Werkzeug“ als „Womit“. Welche Felder zu sehen sind, lässt sich für jede Quest einzeln wählen.
 - Suche in Quests und Glossar. Im Glossar steht unter „Aktuell“, was bald in Quests vorkommt oder neu ist, dazu täglich wechselnde Einträge.
+- Kategorien im Glossar lassen sich verschachteln, zum Beispiel Restaurants unter Orte. Jede bekommt ein Bild, das für alle Einträge darin gilt, die kein eigenes haben.
 - Glossar für Personen, Orte und Dinge. Einträge mit Adresse wie „Zuhause“ erscheinen auf der Minimap und gelten in Quests als Ort.
   Quests und Einträge verlinken aufeinander.
 - Gourmet-Event: jeden Monat regionale Lebensmittel der Saison als Bildkarten zum Probieren und Abhaken, mit Punkten, Stufen,
@@ -31,7 +32,7 @@ zum Abhaken, mit Spracheingabe. Läuft mit dem in Windows enthaltenen PowerShell
 - Jede Quest bekommt von selbst ein passendes Symbol. Gefällt eins nicht, wählst du ein anderes, nimmst ein eigenes Bild oder lässt dir, wenn ChatGPT verbunden ist, neue Vorschläge zeichnen, auch mit eigenem Wunsch
 - Wetter am Startort: Temperatur, Luftfeuchte, Wind und passende Kleidung. Hinweise erscheinen, wenn sie zählen: Regen oder
   Temperatursturz am selben Tag, Sturm bis zu sechs Tage vorher, dazu amtliche Warnungen des Deutschen Wetterdienstes.
-- Große Karte im eigenen Spielstil aus Daten von OpenStreetMap: Aktive Quests, dazu Orte und Personen mit Adresse stehen als Symbole darauf. Die Suche findet auch geplante und erledigte Quests. Quests, Orte, Personen und andere Gruppen blendest du mit Schaltern ein und aus, auch jeden Eintrag einzeln. Symbole sind frei wählbar. Mit „Route hierhin“ führt der Weg vom Startort zu jedem Ort, jeder Person mit Adresse und jeder Quest, auf der Minimap und auf der großen Karte. Ein Klick auf die Minimap öffnet sie
+- Große Karte im eigenen Spielstil aus Daten von OpenStreetMap: Aktive Quests, dazu Orte und Personen mit Adresse stehen als Symbole darauf. Die Suche findet auch geplante und erledigte Quests. Quests, Orte, Personen und andere Gruppen blendest du im Menü „Anzeigen“ ein und aus, samt Unterkategorien, und jeden Eintrag auch einzeln. „Nur“ zeigt allein diese Gruppe, zum Beispiel nur Restaurants. Symbole sind frei wählbar. Mit „Route hierhin“ führt der Weg vom Startort zu jedem Ort, jeder Person mit Adresse und jeder Quest, auf der Minimap und auf der großen Karte. Ein Klick auf die Minimap öffnet sie
 - Eigene Rezensionen: Orte im Glossar mit Sternen und Text bewerten, am PC und am Handy. Deine Google-Rezensionen kommen über eine Datei von Google Takeout dazu, auch Entwürfe
 - Minimap mit Route zur verfolgten Quest: zum eingetragenen Ort oder, wenn keiner dasteht, zur Person mit hinterlegter Adresse. Gebiete werden als Fläche gezeigt, die Karte dreht sich in Richtung der Route, am Handy mit dem Kompass.
 - Acht Sprachen, umschaltbar in den Optionen: Deutsch, Englisch, Französisch, Chinesisch, Spanisch, Italienisch, Polnisch und Russisch.
@@ -93,7 +94,7 @@ Ohne KI trägt die Leiste nur einfache Sätze wie „morgen 14:30 Zahnarzt“ ei
 | `Questleiste.ps1` | Die Leiste |
 | `Questbuch.ps1` | Fenster mit Quests, Kalender, Glossar und Optionen |
 | `Wiederholung.ps1` | Fenster für eigene Abstände |
-| `Kategorien.ps1` | Fenster für Kategorien und ihre Felder in Quests |
+| `Kategorien.ps1` | Fenster für Kategorien: verschachteln, Bild je Kategorie, Felder in Quests |
 | `Gourmet.ps1`, `saison\` | Gourmet-Event, Saisonkalender, Bilder und die Regeln zum Erstellen neuer Kalender |
 | `Handy.ps1` | Verbindung zum Android-Handy per USB-Kabel, übernimmt Einträge aus dessen Kalender |
 | `Handyapp.ps1` | Abgleich mit der Handy-App und Übernahme der neueren Version |
