@@ -15,13 +15,13 @@ function Get-AdbPfad {
 
 # --- Gemerktes ---
 function Read-HandyStand {
-    $s = @{ kalender = @(); eintraege = @() }
+    $s = @{ kalender = @(); eintraege = @(); versuch = '' }
     if (Test-Path -LiteralPath $script:HandyDatei) {
-        try { $j = ConvertFrom-Json ([IO.File]::ReadAllText($script:HandyDatei, $script:Utf8)); $s.kalender = @($j.kalender | Where-Object { $_ }); $s.eintraege = @($j.eintraege | Where-Object { $_ }) } catch { }
+        try { $j = ConvertFrom-Json ([IO.File]::ReadAllText($script:HandyDatei, $script:Utf8)); $s.kalender = @($j.kalender | Where-Object { $_ }); $s.eintraege = @($j.eintraege | Where-Object { $_ }); $s.versuch = [string]$j.versuch } catch { }
     }
     $s
 }
-function Save-HandyStand($s) { [IO.File]::WriteAllText($script:HandyDatei, (ConvertTo-Json @{ kalender = @($s.kalender); eintraege = @($s.eintraege) } -Depth 4), $script:Utf8) }
+function Save-HandyStand($s) { [IO.File]::WriteAllText($script:HandyDatei, (ConvertTo-Json @{ kalender = @($s.kalender); eintraege = @($s.eintraege); versuch = [string]$s.versuch } -Depth 4), $script:Utf8) }
 
 # --- Umwandeln ---
 # "Row: 0 _id=5, title=Kino" -> @{ _id = '5'; title = 'Kino' }. Werte dürfen Kommas und Zeilenumbrüche enthalten, deshalb zählt die Reihenfolge der Spalten.
@@ -206,7 +206,16 @@ try {
     }
     if ($modus -eq 'installieren') {
         $st.status = 'installieren'; $st.meldung = Adb "-s $nummer install -r `"$daten`"" 120000
-        $st.ergebnis = if ($st.meldung -match '(?m)^Success') { 'fertig' } else { 'abgelehnt' }; return
+        $st.ergebnis = if ($st.meldung -match '(?m)^Success') { 'fertig' } else { 'abgelehnt' }
+        # Manche Handys installieren nichts per Kabel. Dann liegt die Datei zum Antippen bei den Downloads.
+        if ($st.meldung -match 'USER_RESTRICTED|canceled by user') { $st.abgelegt = (Adb "-s $nummer push `"$daten`" /sdcard/Download/Questleiste.apk" 60000) -match '1 file pushed' }
+        return
+    }
+    if ($modus -eq 'holen') {
+        $st.status = 'holen'; $wo = [regex]::Match((Adb "-s $nummer shell pm path org.questleiste.handy" 15000), '(?m)^package:(/\S+\.apk)\s*$').Groups[1].Value
+        if (-not $wo) { $st.ergebnis = 'abgelehnt'; return }
+        [void][IO.Directory]::CreateDirectory((Split-Path $daten)); [IO.File]::Delete($daten)
+        [void](Adb "-s $nummer pull $wo `"$daten`"" 120000); $st.ergebnis = if ([IO.File]::Exists($daten)) { 'fertig' } else { 'abgelehnt' }; return
     }
     if ($modus -eq 'schreiben') {
         $st.status = 'schreiben'; [void](Adb "-s $nummer shell -T `"content write --uri $quelle`"" 30000 $daten.json)
@@ -261,6 +270,7 @@ $handyuhr.Add_Tick({
         $l.zeigt = $st.status
         if ($st.status -eq 'erlauben') { Show-HandyErgebnis (L 'Tipp am Handy auf »Zulassen« und kreuz »Von diesem Computer immer zulassen« an.') 'Akzent' (-not $l.vonHand) }
         elseif ($st.status -eq 'installieren') { Set-HandyStatus (L 'App wird installiert. Bestätige es am Handy, falls es fragt …') 'Leise' }
+        elseif ($st.status -eq 'holen') { Set-HandyStatus (L 'Neue Version wird vom Handy geholt …') 'Leise' }
         elseif ($st.status -in 'lesen', 'schreiben') { Set-HandyStatus (L 'Handy wird abgeglichen …') 'Leise' }
     }
     if (-not $l.lauf.IsCompleted) { return }
@@ -280,9 +290,11 @@ function Complete-Handy($st, $lauf) {
         default { throw $(if ($st.fehler -and $st.fehler -ne 'zeit') { $st.fehler } else { (L 'Zeit abgelaufen') }) }
     }
     if ($lauf.modus -eq 'schreiben') { Complete-HandyApp $st $lauf.daten $vonHand; return }
-    if ($lauf.modus -eq 'installieren') { Complete-HandyInstallation $st; return }
+    if ($lauf.modus -eq 'installieren') { Complete-HandyInstallation $st $vonHand; return }
+    if ($lauf.modus -eq 'holen') { Complete-Version $st; return }
     $script:handyApp = [bool]$st.app
-    if ($st.app) { Sync-HandyApp $st.app $vonHand }
+    # Apps vor Version 1.2 nennen ihre Version noch nicht.
+    if ($st.app) { $j = ConvertFrom-Json $st.app; $script:handyVersion = [pscustomobject]@{ kennung = [string]$j.kennung; nr = [int]$j.app.nr; name = [string]$j.app.name }; Sync-HandyApp $st.app $vonHand } else { $script:handyVersion = $null }
     # Übernimmt die App den Kalender schon selbst, wird hier nicht doppelt gefragt.
     if ($st.app -and (ConvertFrom-Json $st.app).quellen.kalenderAn) { return }
     if (-not $st.kalender) { return }
@@ -416,11 +428,12 @@ function Expand-HandyProgramm([string]$zip) {
     foreach ($n in $dateien) { Move-Item -LiteralPath (Join-Path $script:HandyOrdner "neu_$n") (Join-Path $script:HandyOrdner $n) -Force }
 }
 
-function Complete-HandyInstallation($st) {
-    if ($st.ergebnis -eq 'fertig') { $script:handyApp = $true; Update-HandyOptionen; Set-HandyStatus (L 'Die App ist auf dem Handy.') 'Fertig'; Start-Handy; return }
-    Set-HandyStatus $(if ($st.meldung -match 'USER_RESTRICTED|canceled by user') { (L 'Das Handy hat die Installation abgelehnt. Bei Xiaomi zuerst in den Entwickleroptionen »Installieren über USB« erlauben.') }
+function Complete-HandyInstallation($st, [bool]$vonHand) {
+    if ($st.ergebnis -eq 'fertig') { $script:handyApp = $true; Update-HandyOptionen; Show-HandyErgebnis (L 'Version {0} der App ist auf dem Handy.' (Get-ProgrammVersion).name) 'Fertig' (-not $vonHand); Start-Handy; return }
+    Show-HandyErgebnis $(if ($st.abgelegt) { (L 'Dein Handy installiert nichts per Kabel. Version {0} der App liegt dort jetzt bei den Downloads: Tipp auf Questleiste.apk, um sie zu installieren.' (Get-ProgrammVersion).name) }
+        elseif ($st.meldung -match 'USER_RESTRICTED|canceled by user') { (L 'Das Handy hat die Installation abgelehnt. Bei Xiaomi zuerst in den Entwickleroptionen »Installieren über USB« erlauben.') }
         elseif ($st.meldung -match 'UPDATE_INCOMPATIBLE') { (L 'Auf dem Handy ist die App mit einer anderen Unterschrift. Gleich sie erst ab und lösch sie dann am Handy.') }
-        else { (L "App nicht installiert: {0}" ([regex]::Match($st.meldung, 'INSTALL_\w+|[^\r\n]+').Value)) }) 'Fehler'
+        else { (L "App nicht installiert: {0}" ([regex]::Match($st.meldung, 'INSTALL_\w+|[^\r\n]+').Value)) }) $(if ($st.abgelegt) { 'Akzent' } else { 'Fehler' }) (-not $vonHand)
 }
 
 # Beim Schließen: laufendes Lesen abbrechen, den Dienst von Google nicht zurücklassen
@@ -439,6 +452,7 @@ function Update-HandyOptionen {
     $bu.HandyKalenderInfo.Text = (L 'Kalender auf dem Handy: Termine mit Uhrzeit werden Termine, ganztägige werden Aufgaben. Beginnt der Titel mit »{0}« oder »{1}«, kommt er ins Glossar. Am Kalender selbst ändert sich nichts.' (L 'Person:') (L 'Ort:'))
     $bu.HandyAppFeld.Visibility = if ($da -and (Test-Path -LiteralPath $script:HandyApk)) { 'Visible' } else { 'Collapsed' }
     $bu.HandyApp.Content = if ($script:handyApp) { (L 'App auf dem Handy aktualisieren') } else { (L 'App aufs Handy bringen') }
+    $bu.HandyNeu.Visibility = if ($script:handyNeuer) { 'Visible' } else { 'Collapsed' }
     $bu.HandyFeld.Visibility = if ($an) { 'Visible' } else { 'Collapsed' }
     $bu.HandyLadenFeld.Visibility = if ($da) { 'Collapsed' } else { 'Visible' }; $bu.HandyLesen.Visibility = if ($da) { 'Visible' } else { 'Collapsed' }
     $bu.HandyStatus.Text = $script:handyText; Set-Farbe $bu.HandyStatus $script:handyFarbe
@@ -462,6 +476,7 @@ function Register-HandyKlicks {
     $bu.HandyLaden.Add_Click({ Start-HandyLaden })
     $bu.HandyBedingungen.Add_Click({ Start-Process 'https://developer.android.com/studio/releases/platform-tools' })
     $bu.HandyApp.Add_Click({ Start-HandyLauf 'installieren' $true $script:HandyApk })
+    $bu.HandyNeu.Add_Click({ Start-HandyLauf 'holen' $true (Join-Path $script:NeuOrdner 'Questleiste.apk') })
     $bu.HandyLesen.Add_Click({ Start-Handy -vonHand })
 }
 

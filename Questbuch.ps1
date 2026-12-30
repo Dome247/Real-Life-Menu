@@ -270,8 +270,9 @@ $script:BuchXaml = @'
                 </WrapPanel>
               </StackPanel>
               <StackPanel x:Name="HandyAppFeld" Margin="0,4,0,14">
-                <TextBlock Foreground="{DynamicResource Leise}" FontSize="12.5" TextWrapping="Wrap" Margin="0,0,0,8" Text="Handy-App: Quests, Kalender und Glossar für unterwegs. Beim Anschließen gehen Änderungen in beide Richtungen."/>
+                <TextBlock Foreground="{DynamicResource Leise}" FontSize="12.5" TextWrapping="Wrap" Margin="0,0,0,8" Text="Handy-App: Quests, Kalender, Glossar und Gourmet-Event für unterwegs. Beim Anschließen gehen Änderungen in beide Richtungen, und die ältere Seite bekommt die neuere Version."/>
                 <Button x:Name="HandyApp" Style="{StaticResource Flach}" HorizontalAlignment="Left"/>
+                <Button x:Name="HandyNeu" Style="{StaticResource Flach}" HorizontalAlignment="Left" Margin="0,8,0,0" Content="Neuere Version vom Handy übernehmen"/>
               </StackPanel>
               <StackPanel x:Name="HandyWahl">
                 <TextBlock x:Name="HandyKalenderInfo" Foreground="{DynamicResource Leise}" FontSize="12.5" TextWrapping="Wrap" Margin="0,0,0,8"/>

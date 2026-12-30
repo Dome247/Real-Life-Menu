@@ -67,6 +67,9 @@ public final class Fenster extends Activity {
         @JavascriptInterface public void erlauben(String art) {
             runOnUiThread(() -> { gefragt = System.currentTimeMillis(); requestPermissions(new String[] {"kontakte".equals(art) ? Manifest.permission.READ_CONTACTS : Manifest.permission.READ_CALENDAR}, 1); });
         }
+        @JavascriptInterface public String version() {
+            try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { return ""; }
+        }
         @JavascriptInterface public void holen() { Fenster.this.holen(); }
         @JavascriptInterface public void leiste(String farbe, boolean hell) {
             runOnUiThread(() -> {

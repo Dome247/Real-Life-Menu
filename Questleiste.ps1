@@ -506,5 +506,5 @@ if ($Optionen) { $fenster.Add_ContentRendered({ Show-Buch 'Optionen' }) }
 $uhrwerk.Stop()
 $signal.Dispose()
 if ($script:neustart) {
-    Start-Process "$env:SystemRoot\System32\conhost.exe" "--headless `"$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe`" -NoProfile -ExecutionPolicy Bypass -STA -File `"$PSCommandPath`" -Optionen" -WorkingDirectory $PSScriptRoot
+    Start-Process "$env:SystemRoot\System32\conhost.exe" "--headless `"$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe`" -NoProfile -ExecutionPolicy Bypass -STA -File `"$PSCommandPath`"$(if ([string]$script:neustart -ne 'Leiste') { ' -Optionen' })" -WorkingDirectory $PSScriptRoot
 }

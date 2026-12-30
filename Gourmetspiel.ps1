@@ -32,6 +32,12 @@ function Find-Bild([string]$name) {
         Sort-Object laenge -Descending | Select-Object -First 1
     [string]$treffer.bild
 }
+# Name des Bilds, das gezeigt wird: selbst gewählt, sonst nach Name, sonst nach Gruppe
+function Get-Bilddatei([string]$bild) { foreach ($o in $script:EigeneBilder, $script:BilderOrdner) { $d = Join-Path $o "$bild.jpg"; if (Test-Path -LiteralPath $d) { return $d } } }
+function Get-Bildname([string]$bild, [string]$name, [string]$gruppe) {
+    foreach ($b in { $bild }, { Find-Bild $name }, { ConvertTo-Bildname $gruppe }) { $n = & $b; if ($n -match '^[a-z0-9-]+$' -and (Get-Bilddatei $n)) { return $n } }
+    'weiteres'
+}
 function Get-Bild([string]$bild, [string]$name, [string]$gruppe) {
     foreach ($b in $bild, (Find-Bild $name), (ConvertTo-Bildname $gruppe), 'weiteres') {
         if ($b -notmatch '^[a-z0-9-]+$') { continue }

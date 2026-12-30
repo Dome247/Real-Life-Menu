@@ -9,7 +9,7 @@ function Get-HandyBasisDatei([string]$kennung) { if ($kennung -notmatch '^[0-9a-
 function Read-HandyBasis([string]$kennung) {
     $d = Get-HandyBasisDatei $kennung
     if (Test-Path -LiteralPath $d) { try { return ConvertFrom-Json ([IO.File]::ReadAllText($d, $script:Utf8)) } catch { } }
-    [pscustomobject]@{ quests = @(); glossar = @() }
+    [pscustomobject]@{ quests = @(); glossar = @(); gegessen = @() }
 }
 
 # --- Zusammenführen ---
@@ -95,6 +95,31 @@ function Merge-Handy($basis, $quests, $glossar, $app, $wahl) {
     $fragen = New-Object 'System.Collections.Generic.List[object]'
     @{ quests = Merge-Liste 'quests' $bq $quests $q $wahl $fragen; glossar = Merge-Liste 'glossar' $bg $glossar $g $wahl $fragen; fragen = $fragen }
 }
+# Gourmet-Event: Je Lebensmittel und Monat zählt ein Eintrag, zu fragen gibt es da nichts.
+function Get-EssSchluessel($e) { "$($e.name)|$(([string]$e.tag).PadRight(7).Substring(0, 7))".ToLower() }
+function Test-Essgleich($a, $b) { [string]$a.tag -eq [string]$b.tag -and [string]$a.punkte -eq [string]$b.punkte }
+function Merge-Gegessen($basis, $pc, $app) {
+    $pc = @($pc | Where-Object { $_ }); if (-not $app.PSObject.Properties['gegessen']) { return $pc }   # App vor 1.2
+    $h = @($app.gegessen | Where-Object { $_ }); $bi = @{}; $pi_ = @{}; $hi = @{}
+    foreach ($e in $pc) { $pi_[(Get-EssSchluessel $e)] = $e }; foreach ($e in $h) { $hi[(Get-EssSchluessel $e)] = $e }; foreach ($e in @($basis | Where-Object { $_ })) { $bi[(Get-EssSchluessel $e)] = $e }
+    foreach ($seite in $pi_, $hi) { $weg = @($bi.Keys | Where-Object { -not $seite[$_] }).Count; if ($weg -ge 3 -and ($weg -eq $bi.Count -or ($weg -ge 5 -and $weg * 2 -gt $bi.Count))) { $bi = @{}; break } }
+    foreach ($e in $pc) { $k = Get-EssSchluessel $e; $b = $bi[$k]; $x = $hi[$k]; if ($x) { if ($b -and (Test-Essgleich $b $e)) { $x } else { $e } } elseif (-not $b) { $e } }
+    foreach ($e in $h) { $k = Get-EssSchluessel $e; if (-not $pi_[$k] -and -not $bi[$k]) { $e } }
+}
+function Get-EssUnterschiede($neu, $alt) {
+    $i = @{}; foreach ($e in $alt) { if ($e) { $i[(Get-EssSchluessel $e)] = $e } }; $n = 0
+    foreach ($e in $neu) { if ($e) { $k = Get-EssSchluessel $e; if (-not $i[$k] -or -not (Test-Essgleich $i[$k] $e)) { $n++ }; $i.Remove($k) } }
+    $n + $i.Count
+}
+# Der Saisonkalender mit allen Anpassungen geht fertig ans Handy, eigene Bilder gleich mit.
+function Get-HandyGourmet {
+    $k = Get-Kalender (Get-Region); $bilder = @{}
+    $liste = @(foreach ($l in $k.lebensmittel) {
+        $b = Get-Bildname $l.bild $l.name $l.gruppe; if ($b -like 'eigen-*' -and -not $bilder[$b]) { $bilder[$b] = 'data:image/jpeg;base64,' + [Convert]::ToBase64String([IO.File]::ReadAllBytes((Get-Bilddatei $b))) }
+        @{ name = $l.name; gruppe = $l.gruppe; frisch = @($l.frisch); lager = @($l.lager); bild = $b }
+    })
+    @{ an = [bool]$script:einst.gourmet; region = Get-Anzeige $k.region; quelle = $k.quelle; ki = $k.ki; lebensmittel = $liste; bilder = $bilder }
+}
 function Get-Unterschiede($neu, $alt) {
     $i = @{}; foreach ($x in $alt) { if ($x) { $i[$x.id] = $x } }; $n = 0
     foreach ($x in $neu) { if (-not $i[$x.id] -or -not (Test-Gleich $x $i[$x.id])) { $n++ }; $i.Remove($x.id) }
@@ -130,10 +155,11 @@ function Merge-HandyApp([string]$text, [scriptblock]$fragen) {
     $app = ConvertFrom-Json $text; $basis = Read-HandyBasis $app.kennung; $wahl = @{}
     $m = Merge-Handy $basis @(Get-Quests) @(Get-Glossar) $app $wahl
     if ($m.fragen.Count) { $wahl = & $fragen $m.fragen.ToArray(); if (-not $wahl) { return } }
-    $vorher = Get-DatenText; $anzahl = 0
-    if ($m.fragen.Count -or $m.quests.zumPc.Count -or $m.glossar.zumPc.Count) {
+    $vorher = Get-DatenText; $anzahl = 0; $ess = @(Get-Gegessen)
+    if ((Get-EssUnterschiede @(Merge-Gegessen $basis.gegessen $ess $app) $ess) -or $m.fragen.Count -or $m.quests.zumPc.Count -or $m.glossar.zumPc.Count) {
         Edit-Quests {
-            param($ql, $gl, $kl)
+            param($ql, $gl, $kl, $el)
+            $neuesEssen = @(Merge-Gegessen $basis.gegessen $el.ToArray() $app); $el.Clear(); foreach ($e in $neuesEssen) { $el.Add($e) }
             $m = Merge-Handy $basis $ql.ToArray() $gl.ToArray() $app $wahl
             if ($m.fragen.Count) { throw (L 'Während des Abgleichs wurde etwas geändert. Bitte nochmal abgleichen.') }
             $alteTitel = @{}; foreach ($g in $gl) { $alteTitel[$g.id] = $g.titel }
@@ -143,21 +169,21 @@ function Merge-HandyApp([string]$text, [scriptblock]$fragen) {
         }
         $anzahl = (Merge-Zaehler $vorher)
     }
-    $quests = @(Get-Quests); $glossar = @(Get-Glossar); $p = Get-Palette
+    $quests = @(Get-Quests); $glossar = @(Get-Glossar); $gegessen = @(Get-Gegessen); $p = Get-Palette
     $bilder = @{}; $eigene = Get-QuestBilder; foreach ($q in $quests) { $b = $eigene[[string]$q.id]; if ($b -and $script:Symbole.Contains($b)) { $bilder[$q.id] = $b } }
     $neu = [pscustomobject]@{
-        kennung = $app.kennung; version = $app.version; quests = $quests; glossar = $glossar; kategorien = @(Get-Kategorien); abgeglichen = (Get-Date).ToString('s')
+        kennung = $app.kennung; version = $app.version; quests = $quests; glossar = $glossar; kategorien = @(Get-Kategorien); gegessen = $gegessen; gourmet = Get-HandyGourmet; abgeglichen = (Get-Date).ToString('s')
         aussehen = @{ sprache = $script:sprache; hinten = @($p.hinten); schrift = $p.schrift; akzent = $p.akzent; zier = [bool]$script:Designs[[string]$script:einst.design].zier; bilder = $bilder; verfolgt = [string]$script:einst.verfolgt; wetter = Get-HandyWetter; karte = Get-HandyKarte }
     }
     $json = ConvertTo-Json $neu -Depth 7 -Compress
     # Nur einfache Zeichen, dann kann auf dem Weg durch Windows und adb nichts verloren gehen.
     $json = [regex]::Replace($json, '[^\x20-\x7E]', { param($z) '\u{0:x4}' -f [int][char]$z.Value })
-    @{ kennung = $app.kennung; json = $json; abgeglichen = $neu.abgeglichen; vomHandy = $anzahl; zumHandy = (Get-Unterschiede $quests $app.quests) + (Get-Unterschiede $glossar $app.glossar); vorher = $vorher; nachher = Get-DatenText
-        basis = ConvertTo-Json @{ quests = $quests; glossar = $glossar } -Depth 6 -Compress }
+    @{ kennung = $app.kennung; json = $json; abgeglichen = $neu.abgeglichen; vomHandy = $anzahl; zumHandy = (Get-Unterschiede $quests $app.quests) + (Get-Unterschiede $glossar $app.glossar) + $(if ($app.PSObject.Properties['gegessen']) { Get-EssUnterschiede $gegessen $app.gegessen } else { 0 }); vorher = $vorher; nachher = Get-DatenText
+        basis = ConvertTo-Json @{ quests = $quests; glossar = $glossar; gegessen = $gegessen } -Depth 6 -Compress }
 }
 function Merge-Zaehler([string]$vorher) {
     $a = if ($vorher) { ConvertFrom-Json $vorher }
-    (Get-Unterschiede @(Get-Quests) @($a.quests)) + (Get-Unterschiede @(Get-Glossar) @($a.glossar))
+    (Get-Unterschiede @(Get-Quests) @($a.quests)) + (Get-Unterschiede @(Get-Glossar) @($a.glossar)) + (Get-EssUnterschiede @(Get-Gegessen) @($a.gegessen))
 }
 function Save-HandyBasis($a) {
     $d = Get-HandyBasisDatei $a.kennung; [void][IO.Directory]::CreateDirectory($script:HandyBasisOrdner)
@@ -237,4 +263,83 @@ function Complete-HandyApp($st, $a, [bool]$vonHand) {
     $viel = [bool]($a.vomHandy + $a.zumHandy)
     Show-HandyErgebnis (L "Mit dem Handy abgeglichen. Vom Handy: {0}, zum Handy: {1}" $a.vomHandy $a.zumHandy) 'Fertig' ($viel -and (-not $vonHand -or $a.vomHandy))
     if ($a.vomHandy) { $ui.Rueck.Visibility = 'Visible' }
+    Update-Version
+}
+
+# --- Neuere Version übernehmen ---
+# Beide Seiten tragen dieselbe Versionsnummer (versionCode im AndroidManifest). Ist das Handy älter, bekommt es die App von hier.
+# Ist es neuer, steckt in seiner App auch das Programm für den PC: assets/pc/liste.json nennt jede Datei der App mit Prüfsumme,
+# liste.sig ist die Unterschrift dazu. Übernommen wird nur, was zu handy\unterschrift.cer passt.
+$script:HandyPaket = 'org.questleiste.handy'
+$script:NeuOrdner = Join-Path (Split-Path $script:QuestDatei) 'neue-version'
+$script:VorigeVersion = Join-Path (Split-Path $script:QuestDatei) 'vorherige-version'
+function Get-ProgrammVersion([string]$ordner = $PSScriptRoot) {
+    try { $t = [IO.File]::ReadAllText((Join-Path $ordner 'handy\AndroidManifest.xml')) } catch { return [pscustomobject]@{ nr = 0; name = '' } }
+    [pscustomobject]@{ nr = [int][regex]::Match($t, 'versionCode="(\d+)"').Groups[1].Value; name = [regex]::Match($t, 'versionName="([^"]+)"').Groups[1].Value }
+}
+function Test-GitOrdner { Test-Path -LiteralPath (Join-Path $PSScriptRoot '.git') }
+# Nach jedem Abgleich: Welche Seite ist neuer? Eine abgelehnte Installation wird nicht bei jedem Anstecken wiederholt.
+function Update-Version {
+    $h = $script:handyVersion; $pc = Get-ProgrammVersion; $script:handyNeuer = $false
+    if (-not $h -or -not $pc.nr) { return }
+    if ($h.nr -lt $pc.nr -and (Test-Path -LiteralPath $script:HandyApk)) {
+        $versuch = "$($h.kennung):$($pc.nr)"; $m = Read-HandyStand
+        if ($m.versuch -eq $versuch) { return }
+        $m.versuch = $versuch; Save-HandyStand $m; Start-HandyLauf 'installieren' $false $script:HandyApk
+    } elseif ($h.nr -gt $pc.nr) {
+        # Mit Git verwaltete Ordner ändern sich nicht von allein, dort entscheidet der Nutzer.
+        if (Test-GitOrdner) { $script:handyNeuer = $true; Update-HandyOptionen; Show-HandyErgebnis (L 'Auf dem Handy ist die neuere Version {0}. Übernehmen kannst du sie in den Optionen unter »Handy«.' $h.name) 'Akzent' $true }
+        else { Start-HandyLauf 'holen' $false (Join-Path $script:NeuOrdner 'Questleiste.apk') }
+    }
+}
+function Get-Pruefsumme([byte[]]$b) { $h = [Security.Cryptography.SHA256]::Create(); try { [BitConverter]::ToString($h.ComputeHash($b)).Replace('-', '').ToLower() } finally { $h.Dispose() } }
+# Prüft die App vom Handy vollständig und legt das Programm daraus in den Ordner "programm" daneben.
+function Expand-Version([string]$apk, [string]$zertifikat = (Join-Path $PSScriptRoot 'handy\unterschrift.cer')) {
+    Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+    $falsch = (L 'Die neue Version vom Handy ist nicht richtig unterschrieben und wurde nicht übernommen.')
+    $ziel = Join-Path (Split-Path $apk) 'programm'; if (Test-Path -LiteralPath $ziel) { Remove-Item -LiteralPath $ziel -Recurse -Force }
+    $z = [IO.Compression.ZipFile]::OpenRead($apk)
+    try {
+        $inhalt = New-Object 'System.Collections.Generic.Dictionary[string,byte[]]' ([StringComparer]::Ordinal)
+        foreach ($e in $z.Entries) {
+            if ($inhalt.ContainsKey($e.FullName)) { throw $falsch }
+            $s = $e.Open(); $m = New-Object IO.MemoryStream; try { $s.CopyTo($m) } finally { $s.Dispose() }; $inhalt[$e.FullName] = $m.ToArray()
+        }
+    } finally { $z.Dispose() }
+    if (-not $inhalt.ContainsKey('assets/pc/liste.json') -or -not $inhalt.ContainsKey('assets/pc/liste.sig')) { throw $falsch }
+    $c = New-Object Security.Cryptography.X509Certificates.X509Certificate2 $zertifikat
+    $rsa = [Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPublicKey($c)
+    if (-not $rsa.VerifyData($inhalt['assets/pc/liste.json'], $inhalt['assets/pc/liste.sig'], [Security.Cryptography.HashAlgorithmName]::SHA256, [Security.Cryptography.RSASignaturePadding]::Pkcs1)) { throw $falsch }
+    $liste = ConvertFrom-Json ($script:Utf8.GetString($inhalt['assets/pc/liste.json'])); $summen = New-Object 'System.Collections.Generic.Dictionary[string,string]' ([StringComparer]::Ordinal)
+    foreach ($e in $liste.summen) { $summen[$e.name] = $e.summe }
+    foreach ($n in $inhalt.Keys) { if ($n -in 'assets/pc/liste.json', 'assets/pc/liste.sig') { continue }; if (-not $summen.ContainsKey($n) -or $summen[$n] -cne (Get-Pruefsumme $inhalt[$n])) { throw $falsch } }
+    foreach ($d in $liste.dateien) {
+        if ($d.ziel -notmatch '^[\w.][\w .-]*(/[\w][\w .-]*)*$' -or $d.ziel -match '\.\.|^\.git/' -or -not $inhalt.ContainsKey($d.quelle)) { throw $falsch }
+        $f = Join-Path $ziel $d.ziel.Replace('/', '\'); [void][IO.Directory]::CreateDirectory((Split-Path $f)); [IO.File]::WriteAllBytes($f, $inhalt[$d.quelle])
+    }
+    [IO.File]::Copy($apk, (Join-Path $ziel 'handy\Questleiste.apk'), $true)
+    [pscustomobject]@{ nr = [int]$liste.nr; name = [string]$liste.name; ordner = $ziel }
+}
+# Tauscht die Programmdateien aus. Die alten liegen danach in "vorherige-version", und klappt etwas nicht, kommen sie zurück.
+function Install-Version([string]$quelle, [string]$programm = $PSScriptRoot, [string]$sicherung = $script:VorigeVersion) {
+    if (Test-Path -LiteralPath $sicherung) { Remove-Item -LiteralPath $sicherung -Recurse -Force }
+    $namen = @(Get-ChildItem -LiteralPath $quelle -Recurse -File -Force | ForEach-Object { $_.FullName.Substring($quelle.TrimEnd('\').Length + 1) })
+    $kopiere = { param($von, $nach, $n) $f = Join-Path $nach $n; [void][IO.Directory]::CreateDirectory((Split-Path $f)); [IO.File]::Copy((Join-Path $von $n), $f, $true) }
+    foreach ($n in $namen) { if (Test-Path -LiteralPath (Join-Path $programm $n)) { & $kopiere $programm $sicherung $n } }
+    $neu = New-Object 'System.Collections.Generic.List[string]'
+    try { foreach ($n in $namen) { $neu.Add($n); & $kopiere $quelle $programm $n } }
+    catch {
+        foreach ($n in $neu) { if (Test-Path -LiteralPath (Join-Path $sicherung $n)) { & $kopiere $sicherung $programm $n } else { [IO.File]::Delete((Join-Path $programm $n)) } }
+        throw
+    }
+}
+function Complete-Version($st) {
+    if ($st.ergebnis -ne 'fertig') { throw (L 'Die neue Version ließ sich nicht vom Handy holen.') }
+    try {
+        $v = Expand-Version (Join-Path $script:NeuOrdner 'Questleiste.apk')
+        if ($v.nr -le (Get-ProgrammVersion).nr) { return }
+        Save-Eintrag; Install-Version $v.ordner
+    } finally { if (Test-Path -LiteralPath $script:NeuOrdner) { Remove-Item -LiteralPath $script:NeuOrdner -Recurse -Force } }
+    $script:neustart = 'Leiste'   # startet Questleiste.ps1 neu, sobald dieses Fenster zu ist
+    $fenster.Close()
 }

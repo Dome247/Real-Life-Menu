@@ -2,6 +2,9 @@ package org.questleiste.handy;
 
 import android.content.ContentProvider;
 import android.content.ContentValues;
+import android.content.Context;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Handler;
@@ -14,6 +17,8 @@ import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 /** Hierüber liest und schreibt der PC per Kabel: "content read" und "content write" in der Shell von adb. */
 public final class Abgleich extends ContentProvider {
@@ -28,7 +33,7 @@ public final class Abgleich extends ContentProvider {
             }
             // Neues aus Kalender und Kontakten geht gleich mit, auch wenn die App zu ist. Beim Prüfen kurz danach nicht nochmal.
             if (System.currentTimeMillis() - zuletzt > 60000) { if (Quellen.holen(getContext())) melden(); zuletzt = System.currentTimeMillis(); }
-            final byte[] daten = Speicher.lesen(getContext()).getBytes(StandardCharsets.UTF_8);
+            final byte[] daten = mitVersion(getContext(), Speicher.lesen(getContext())).getBytes(StandardCharsets.UTF_8);
             new Thread(() -> {
                 try (FileOutputStream s = new ParcelFileDescriptor.AutoCloseOutputStream(rohr[1])) { s.write(daten); } catch (IOException e) { Log.w("Questleiste", "Lesen abgebrochen"); }
             }).start();
@@ -44,6 +49,14 @@ public final class Abgleich extends ContentProvider {
             // Ein abgerissenes Kabel hinterlässt unvollständiges JSON, das lehnt der Speicher ab.
             if (Speicher.ersetzen(getContext(), new String(b.toByteArray(), StandardCharsets.UTF_8))) melden();
         } catch (Exception e) { Log.w("Questleiste", "Abgleich nicht übernommen: " + e.getClass().getSimpleName()); }
+    }
+
+    /** Der PC vergleicht die Version mit seiner eigenen, die ältere Seite wird aktualisiert. */
+    private static String mitVersion(Context c, String text) throws IOException {
+        try {
+            PackageInfo p = c.getPackageManager().getPackageInfo(c.getPackageName(), 0);
+            return new JSONObject(text).put("app", new JSONObject().put("nr", p.versionCode).put("name", p.versionName)).toString();
+        } catch (JSONException | PackageManager.NameNotFoundException e) { throw new IOException(e); }
     }
 
     private static void melden() { Runnable r = Speicher.beiNeuem; if (r != null) new Handler(Looper.getMainLooper()).post(r); }

@@ -77,3 +77,17 @@ textarea { min-height: 96px; resize: none; } select option { background: var(--v
 .bilder { display: flex; gap: 2px; height: 25px; } .bilder img { width: 50%; max-width: 25px; aspect-ratio: 1; border-radius: 3px; } .bilder img:only-child { width: 25px; } .bilder .ab { opacity: .4; }
 @media (prefers-reduced-motion: no-preference) { .balken i { transition: width .25s; } }
 .karte .wahl { margin-top: 12px; } .kopf > div:first-child { min-width: 0; } .leiste { overflow-x: hidden; } .leiste .symbol { width: 37px; }
+/* Gourmet-Event: Karten wie Plätze im Inventar, die Bilder haben denselben dunklen Grund */
+h2.titel { font: 600 19px/1.2 var(--zier); color: var(--akzent); margin-top: 28px; }
+.kacheln { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 6px; }
+.kachel { display: flex; flex-direction: column; padding: 6px; border: 1px solid var(--rand); border-radius: 6px; background: var(--feld); } .kachel.letzter { border-color: var(--akzent); } .kachel.hat { border-color: var(--fertig); } .kachel:disabled { opacity: .6; }
+.essbild { position: relative; display: block; border-radius: 5px; overflow: hidden; background: #180F0C; } .essbild img { display: block; width: 100%; aspect-ratio: 1; }
+.kachel b { flex: 1; display: grid; place-items: center; min-height: 38px; margin: 4px -5px 0; font-size: 12.5px; line-height: 1.25; font-weight: 400; text-align: center; hyphens: auto; overflow-wrap: anywhere; } .kachel.hat b { color: var(--fertig); }
+.essbild i { position: absolute; font: 600 12px/1.5 Roboto, sans-serif; border-radius: 3px; padding: 0 5px; } .schild { left: 3px; top: 3px; background: #3E7A2E; color: #fff; } .schild.gold { background: #E8B93C; color: #2A1C10; } .plus { right: 3px; bottom: 3px; background: #3A2A1C; color: #F4E6C8; }
+.essbild .haken { right: 4px; top: 4px; width: 28px; height: 28px; padding: 4px; border-radius: 50%; background: #5FA04A; color: #fff; }
+.medaillen { position: relative; margin: 22px 15px 18px 0; } .medaillen .balken { margin: 0; } .medaillen > i { position: absolute; top: 50%; width: 30px; height: 30px; margin: -15px; border-radius: 50%; border: 2px solid var(--f); background: var(--hinten); color: var(--leise); font: 600 12px/26px Roboto, sans-serif; text-align: center; } .medaillen .an { background: var(--f); color: #2A1C10; font-size: 15px; }
+.stufe { display: flex; align-items: center; gap: 14px; margin-top: 16px; } .stufe > b { flex: none; width: 46px; height: 46px; border-radius: 50%; border: 2px solid var(--akzent); color: var(--akzent); font: 600 20px/42px var(--zier); text-align: center; } .stufe > div { flex: 1; } .stufe strong { font-weight: 500; } .stufe .balken { margin: 5px 0; } .stufe small { font-size: 14px; color: var(--leise); }
+.sammlung { display: flex; align-items: center; gap: 12px; margin-top: 10px; } .sammlung img { flex: none; width: 40px; height: 40px; border-radius: 5px; } .sammlung > div { flex: 1; min-width: 0; font-size: 15px; } .sammlung .balken { margin: 4px 0 0; } .sammlung > b { color: var(--akzent); }
+.esszeile { display: block; width: 100%; } .esszeile .balken { margin: 6px 0 8px; } .esszeile small { display: block; font-size: 14px; color: var(--leise); margin-top: 6px; } .essreihe { display: flex; gap: 6px; } .essreihe img { width: 44px; height: 44px; border-radius: 5px; }
+@media (min-width: 560px) { .kacheln { grid-template-columns: repeat(auto-fill, minmax(116px, 1fr)); } }
+h2.titel.bonus { color: var(--bonus); }

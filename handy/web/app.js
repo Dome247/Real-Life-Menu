@@ -1,7 +1,7 @@
 // Oberfläche der Handy-App. Texte laufen wie am PC über L, der deutsche Text ist der Schlüssel.
 'use strict';
 const $ = id => document.getElementById(id);
-const speicher = window.Handy || { laden: () => window.TESTDATEN, speichern: t => { const d = JSON.parse(t); d.version++; window.TESTDATEN = JSON.stringify(d); return true; }, leiste: () => {}, darf: () => '', erlauben: () => {}, holen: () => {} };
+const speicher = window.Handy || { laden: () => window.TESTDATEN, speichern: t => { const d = JSON.parse(t); d.version++; window.TESTDATEN = JSON.stringify(d); return true; }, leiste: () => {}, darf: () => '', erlauben: () => {}, holen: () => {}, version: () => '' };
 let daten, sprache = 'de', seite = 'Leiste', tag = Logik.heute(), monat, auswahl, suche = '', questSuche = '', chronikSuche = '', zugeklappt = {}, heute = Logik.heute(), hinweisUhr;
 
 function L(text, ...werte) {
@@ -29,7 +29,7 @@ const neueId = () => [...crypto.getRandomValues(new Uint8Array(3))].map(b => b.t
 // --- Daten ---
 function laden() {
   const d = JSON.parse(speicher.laden());
-  for (const k of ['quests', 'glossar', 'kategorien']) d[k] = [].concat(d[k] || []).filter(Boolean);
+  for (const k of ['quests', 'glossar', 'kategorien', 'gegessen']) d[k] = [].concat(d[k] || []).filter(Boolean);
   return d;
 }
 // Immer auf dem neuesten Stand ändern: Währenddessen kann der PC etwas geschickt haben.
@@ -104,7 +104,7 @@ function zeigeHinweis(text, knopf, tun) {
 
 // --- Zeichen ---
 const PFADE = { zurueck: 'M15 5l-7 7 7 7', vor: 'M9 5l7 7-7 7', heute: 'M4 11l8-7 8 7M6 10v10h12V10', kalender: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M8 14h.01M12 14h.01M16 14h.01M8 17h.01M12 17h.01', buch: 'M6 4h12v16H7a2 2 0 0 1 0-4h11M5 18V6a2 2 0 0 1 2-2M9 8h6', zu: 'M6 6l12 12M18 6L6 18', plus: 'M12 5v14M5 12h14',
-  auf: 'M6 9l6 6 6-6', ziel: 'M12 13V4l5 2.5L12 9M7 12l-3 8h16l-3-8', info: 'M12 3a9 9 0 1 0 .01 0M12 11v5M12 8h.01', warnung: 'M12 4l9 16H3zM12 10v4M12 17h.01',
+  auf: 'M6 9l6 6 6-6', haken: 'M5 12.500l5 5 9-11', ziel: 'M12 13V4l5 2.5L12 9M7 12l-3 8h16l-3-8', info: 'M12 3a9 9 0 1 0 .01 0M12 11v5M12 8h.01', warnung: 'M12 4l9 16H3zM12 10v4M12 17h.01',
   '☀': 'M12 8a4 4 0 1 0 .01 0M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2', '☽': 'M19 15A8 8 0 1 1 9 5a7 7 0 0 0 10 10z', '⛅': 'M8 4v2M3 8l2 1M14 5l-1 2M6 11a3 3 0 0 1 5-3M7 19h10a4 4 0 0 0 0-8 5 5 0 0 0-9-.500A4 4 0 0 0 7 19z', '☁': 'M7 18h10a4 4 0 0 0 0-8 5 5 0 0 0-10 0 4 4 0 0 0 0 8z',
   '⚡': 'M13 2L5 14h6l-1 8 9-13h-6z', '❄': 'M12 2v20M3.500 7l17 10M20.500 7l-17 10M9 3l3 3 3-3M9 21l3-3 3 3', '☔': 'M12 7v13a2 2 0 0 1-4 0M3 14a9 8 0 0 1 18 0zM7 2v2M12 1v2M17 2v2' };
 function zeichen(name) {
@@ -154,7 +154,7 @@ function seiteLeiste() {
       el('div', { klasse: 'wahl' }, el('button', { klasse: 'knopf', text: L('Nein danke'), onclick: () => { aendern(d => { (d.quellen = d.quellen || {}).gefragt = true; }); zeichnen(); } }), el('button', { klasse: 'knopf voll', text: L('Auswählen'), onclick: () => gehe('Optionen') }))),
     ...wetterFeld(), ...karteFeld(),
     ...(jetzt.length ? gruppen(jetzt, tag, naechste && naechste.quest.id) : [el('p', { klasse: 'leise', text: L('Nichts geplant.') })]),
-    bald.length > 0 && el('h2', { text: L('Demnächst') }), ...bald.map(([t, x]) => el('button', { klasse: 'bald', onclick: () => questBlatt(x) }, el('span', { text: datum(t, KURZ) }), [x.zeit, x.titel].filter(Boolean).join(' ')))), neueZeile()];
+    bald.length > 0 && el('h2', { text: L('Demnächst') }), ...bald.map(([t, x]) => el('button', { klasse: 'bald', onclick: () => questBlatt(x) }, el('span', { text: datum(t, KURZ) }), [x.zeit, x.titel].filter(Boolean).join(' '))), ...(n === 0 ? essZeile() : [])), neueZeile()];
 }
 // Aufklappbare Rubrik wie im Questbuch
 function rubrik(name, titel, anzahl, inhalt, immerOffen) {
@@ -201,7 +201,67 @@ function seiteOptionen() {
     ...schalter('kontakte', q.kontakteAn, L('Kontakte'), L('Namen, Nummern und Adressen kommen ins Glossar, Geburtstage in den Kalender.')),
     el('p', { klasse: 'leise', text: L('Schaltest du etwas aus, bleibt das schon Übernommene stehen.') }),
     el('h2', { text: L('Abgleich mit dem PC') }), el('p', { klasse: 'leise', text: daten.abgeglichen ? L('Zuletzt mit dem PC abgeglichen: {0}', new Date(daten.abgeglichen).toLocaleString(kultur(), { ...KURZ, hour: '2-digit', minute: '2-digit' })) : L('Schließ das Handy per Kabel an den PC an, dann kommen deine Quests herüber. Eintragen kannst du schon jetzt.') }),
-    el('p', { klasse: 'leise', text: L('Farben, Sprache, Wetter und Minimap kommen beim Abgleich vom PC.') })];
+    el('p', { klasse: 'leise', text: L('Farben, Sprache, Wetter, Minimap und der Saisonkalender kommen beim Abgleich vom PC. Ist eine Seite älter, bekommt sie dabei die neuere Version.') }),
+    speicher.version() && el('p', { klasse: 'leise', text: L('Version {0}', speicher.version()) })];
+}
+// --- Gourmet-Event ---
+const essName = n => (LEBENSMITTEL[sprache] || {})[n] || (sprache !== 'de' && LEBENSMITTEL.en[n]) || n;
+const ESSGRUPPE = () => ({ Gemüse: L('Gemüse'), Salate: L('Salate'), Obst: L('Obst'), Kräuter: L('Kräuter'), Weiteres: L('Weiteres') });
+const STUFEN = () => [L('Krümelsucher'), L('Naschkatze'), L('Marktgänger'), L('Topfgucker'), L('Kräuterkenner'), L('Küchenheld'), L('Feinschmecker'), L('Gaumenmeister'), L('Saisonmeister'), L('Gourmet-Legende')];
+const MEDAILLE = () => [[L('Bronze'), '#C07F45'], [L('Silber'), '#BCC3CC'], [L('Gold'), '#E8B93C']];
+const stufeTitel = nr => STUFEN()[Math.min(nr, 10) - 1];
+const essen = () => [].concat((daten.gourmet && daten.gourmet.lebensmittel) || []).filter(Boolean);
+const essBild = l => { const b = (l && l.bild) || 'weiteres', eigene = (daten.gourmet && daten.gourmet.bilder) || {}; return el('img', { src: eigene[b] || `saison/${b}.jpg`, alt: '', loading: 'lazy' }); };
+const nachName = (a, b) => b.letzter - a.letzter || essName(a.name).localeCompare(essName(b.name), kultur());
+const balken = (wert, ziel) => el('div', { klasse: 'balken' }, el('i', { style: `width:${ziel ? Math.min(100, 100 * wert / ziel) : 0}%` }));
+const essStand = m => { const da = Logik.monatGegessen(daten.gegessen, m), frisch = Logik.saison(essen(), Number(m.slice(5))).filter(l => l.art === 'frisch'); return { anzahl: frisch.length, fertig: frisch.filter(l => da.includes(l.name)).length }; };
+let essMonat = '';
+function essKlick(l, an, m) {
+  // Nachgetragenes zählt für den gezeigten Monat, wie am PC.
+  const am = m === heute.slice(0, 7) ? heute : `${m}-${String(Logik.monatsTage(Number(m.slice(0, 4)), Number(m.slice(5)) - 1)).padStart(2, '0')}`;
+  const punkte = Logik.punktestand(daten.gegessen), alt = essStand(m);
+  if (!aendern(d => Logik.setzeGegessen(d.gegessen, l.name, an, am, Logik.essPunkte(l, d.gegessen)))) return;
+  zeichnen();
+  const neu = Logik.punktestand(daten.gegessen), s = essStand(m), teile = [L('+{0} Punkte', neu - punkte)]; if (neu <= punkte) { $('hinweis').hidden = true; return; }
+  const med = Logik.medaille(s.fertig, s.anzahl); if (med > Logik.medaille(alt.fertig, alt.anzahl)) teile.push(L('Medaille in {0}!', MEDAILLE()[med - 1][0]));
+  const st = Logik.stufe(neu).nr; if (st > Logik.stufe(punkte).nr) teile.push(L('Stufe {0} erreicht: {1}!', st, stufeTitel(st)));
+  zeigeHinweis(`${essName(l.name)}: ${teile.join(' · ')}`, L('Rückgängig'), () => { aendern(d => Logik.setzeGegessen(d.gegessen, l.name, false, am, 0)); zeichnen(); });
+}
+function kachel(l, hat, m) {
+  return el('button', { klasse: 'kachel' + (hat ? ' hat' : l.letzter ? ' letzter' : ''), role: 'checkbox', 'aria-checked': String(hat), 'aria-label': essName(l.name), disabled: m > heute.slice(0, 7), onclick: () => essKlick(l, !hat, m) },
+    el('span', { klasse: 'essbild' }, essBild(l), hat ? el('i', { klasse: 'haken' }, zeichen('haken')) : [l.letzter ? el('i', { klasse: 'schild gold', text: L('letzter Monat') }) : l.neu && el('i', { klasse: 'schild', text: L('neu') }), el('i', { klasse: 'plus', text: '+' + Logik.essPunkte(l, daten.gegessen) })]), el('b', { text: essName(l.name) }));
+}
+function seiteGourmet() {
+  const m = essMonat || heute.slice(0, 7), erster = m + '-01', nr = Number(m.slice(5)), alle = daten.gegessen, jahr = m.slice(0, 4), dieses = alle.filter(e => e.tag.startsWith(jahr + '-'));
+  const da = Logik.monatGegessen(alle, m), jetzt = Logik.saison(essen(), nr), { anzahl, fertig } = essStand(m), bonus = jetzt.filter(l => l.art === 'lager' && da.includes(l.name)).length, verschieden = new Set(dieses.map(e => e.name)).size;
+  const punkte = Logik.punktestand(alle), s = Logik.stufe(punkte), blaettern = n => { essMonat = Logik.plusMonate(erster, n).slice(0, 7); zeichnen(); }, g = daten.gourmet || {}, rest = da.filter(n => !jetzt.some(l => l.name === n));
+  const teil = (art, titel) => { const t = jetzt.filter(l => l.art === art); return t.length ? [el('h2', { klasse: 'titel' + (art === 'lager' ? ' bonus' : ''), text: titel }), ...Logik.ESSGRUPPEN.flatMap(gr => { const x = t.filter(l => l.gruppe === gr).sort(nachName); return x.length ? [el('h2', { text: ESSGRUPPE()[gr] }), el('div', { klasse: 'kacheln' }, x.map(l => kachel(l, da.includes(l.name), m)))] : []; })] : []; };
+  const kommt = Logik.saison(essen(), nr % 12 + 1).filter(l => l.neu).map(l => essName(l.name)).sort((a, b) => a.localeCompare(b, kultur())), letzte = [...alle].sort((a, b) => a.tag < b.tag ? -1 : a.tag > b.tag ? 1 : 0).slice(-6).reverse();
+  return [el('div', { klasse: 'kopf mitte' }, el('h1', { text: L('Gourmet-Event im {0}', datum(erster, jahr === heute.slice(0, 4) ? { month: 'long' } : { month: 'long', year: 'numeric' })) }),
+    el('div', { klasse: 'symbole' }, symbolKnopf('zurueck', L('Monat zurück'), () => blaettern(-1)), symbolKnopf('vor', L('Monat vor'), () => blaettern(1)))),
+    ...(essen().length ? [
+      anzahl > 0 && el('div', { klasse: 'medaillen' }, balken(fertig, anzahl), MEDAILLE().map(([name, farbe], i) => { const ziel = Logik.medaillenziel(i, anzahl), an = fertig >= ziel; return el('i', { klasse: an ? 'an' : null, role: 'img', style: `--f:${farbe};left:${[25, 60, 100][i]}%`, 'aria-label': L('Medaille {0}{1}', name, an ? L(', erreicht') : L(', ab {0}', ziel)), text: an ? '★' : ziel }); })),
+      el('p', { klasse: 'leise', text: (anzahl ? fertig === anzahl ? L('Geschafft! Alles Frische dieses Monats probiert') : L('{0} von {1} frischen Lebensmitteln gegessen', fertig, anzahl) : L('Hier ist noch nichts Frisches eingetragen')) + (bonus ? L(' · +{0} Bonus', bonus) : '') + (verschieden ? L(' · {0} verschiedene im Jahr {1}', verschieden, jahr) : '') }),
+      el('div', { klasse: 'stufe' }, el('b', { text: s.nr }), el('div', {}, el('strong', { text: stufeTitel(s.nr) }), balken(punkte - s.von, s.bis - s.von), el('small', { text: L('{0} Punkte · noch {1} bis Stufe {2}', punkte, s.bis - punkte, s.nr + 1) }))),
+      ...teil('frisch', L('Frisch geerntet')), ...teil('lager', L('Bonus: aus dem Lager')),
+      rest.length > 0 && el('p', { klasse: 'leise', text: L('Außerdem gegessen: {0}', rest.map(essName).join(', ')) }),
+      kommt.length > 0 && el('p', { klasse: 'leise', text: L('Frisch dazu im {0}: {1}', datum(Logik.plusMonate(erster, 1), { month: 'long' }), kommt.join(', ')) }),
+      el('h2', { klasse: 'titel', text: L('Sammlung {0}', jahr) }),
+      ...Logik.ESSGRUPPEN.map(gr => { const soll = essen().filter(l => l.gruppe === gr).map(l => l.name); if (!soll.length) return null; const hat = new Set(dieses.map(e => e.name).filter(n => soll.includes(n))).size;
+        return el('div', { klasse: 'sammlung' }, essBild({ bild: { Gemüse: 'gemuese', Kräuter: 'kraeuter' }[gr] || gr.toLowerCase() }), el('div', {}, L('{0}  {1} von {2}', ESSGRUPPE()[gr], hat, soll.length), balken(hat, soll.length))); }),
+      el('h2', { klasse: 'titel', text: L('Zuletzt gegessen') }),
+      ...(letzte.length ? letzte.map(e => el('div', { klasse: 'sammlung' }, essBild(essen().find(l => l.name === e.name)), el('div', { text: `${essName(e.name)}, ${datum(e.tag, { day: 'numeric', month: 'short' })}` }), el('b', { text: '+' + Logik.eintragspunkte(e) }))) : [el('p', { klasse: 'leise', text: L('Noch nichts. Tipp oben auf ein Bild, sobald du etwas davon gegessen hast.') })]),
+      el('p', { klasse: 'leise', text: (g.region || '') + (g.ki ? L(' · Kalender von einer KI erstellt, kann Fehler enthalten') : g.quelle ? L(' · Quelle: {0}', g.quelle) : '') })]
+    : [el('p', { klasse: 'leise', text: L('Hier steht, was in deiner Region gerade frisch ist. Der Kalender dazu kommt beim Abgleich vom PC.') })])];
+}
+// Kurzer Stand in der Leiste, wenn er am PC eingeschaltet ist
+function essZeile() {
+  if (!daten.gourmet || !daten.gourmet.an || !essen().length) return [];
+  const m = heute.slice(0, 7), da = Logik.monatGegessen(daten.gegessen, m), frisch = Logik.saison(essen(), Number(m.slice(5))).filter(l => l.art === 'frisch'), offen = frisch.filter(l => !da.includes(l.name)).sort((a, b) => b.letzter - a.letzter || b.neu - a.neu || essName(a.name).localeCompare(essName(b.name), kultur()));
+  if (!frisch.length) return [];
+  return [el('h2', { text: L('Gourmet-Event') }), el('button', { klasse: 'esszeile', 'aria-label': L('Gourmet-Event öffnen'), onclick: () => { essMonat = ''; gehe('Gourmet'); } },
+    L('{0}: {1} von {2} · Stufe {3}', datum(heute, { month: 'long' }), frisch.length - offen.length, frisch.length, Logik.stufe(Logik.punktestand(daten.gegessen)).nr), balken(frisch.length - offen.length, frisch.length), el('span', { klasse: 'essreihe' }, offen.slice(0, 6).map(essBild)),
+    el('small', { text: offen.length ? L('Jetzt frisch: ') + offen.slice(0, 3).map(l => essName(l.name)).join(', ') + (offen.length > 3 ? ' …' : '') : L('Alles Frische probiert') }))];
 }
 function seiteKalender() {
   monat = monat || heute.slice(0, 7); auswahl = auswahl || heute;
@@ -231,7 +291,7 @@ function glossarListe() {
   });
 }
 const seiteGlossar = () => [...suchSeite(L('Im Glossar suchen'), suche, w => { suche = w; }, glossarListe), el('button', { klasse: 'neu', text: L('Neuer Glossareintrag'), onclick: () => glossarBlatt(null) })];
-const SEITEN = { Leiste: seiteLeiste, Quests: seiteQuests, Kalender: seiteKalender, Glossar: seiteGlossar, Chronik: seiteChronik, Optionen: seiteOptionen };
+const SEITEN = { Leiste: seiteLeiste, Quests: seiteQuests, Kalender: seiteKalender, Glossar: seiteGlossar, Chronik: seiteChronik, Gourmet: seiteGourmet, Optionen: seiteOptionen };
 let gezeichnet = '';
 function gehe(n) { seite = n; zeichnen(); }
 function zeichnen() {
@@ -239,7 +299,7 @@ function zeichnen() {
   s.replaceChildren(...SEITEN[seite]().filter(Boolean)); s.scrollTop = oben; document.body.classList.toggle('istleiste', seite === 'Leiste');
   reiter.hidden = seite === 'Leiste';
   if (!reiter.hidden) {
-    const namen = { Quests: L('Quests'), Kalender: L('Kalender'), Glossar: L('Glossar'), Chronik: L('Chronik'), Optionen: L('Optionen') };
+    const namen = { Quests: L('Quests'), Kalender: L('Kalender'), Glossar: L('Glossar'), Chronik: L('Chronik'), Gourmet: L('Gourmet'), Optionen: L('Optionen') };
     reiter.replaceChildren(el('div', {}, Object.keys(namen).map(n => el('button', { text: namen[n], 'aria-current': n === seite ? 'page' : null, onclick: () => gehe(n) }))), symbolKnopf('zu', L('Schließen'), () => gehe('Leiste')));
     if (gezeichnet !== seite) reiter.querySelector('[aria-current]').scrollIntoView({ inline: 'center', block: 'nearest' });
   }

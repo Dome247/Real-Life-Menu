@@ -106,6 +106,30 @@ const Logik = (() => {
   const chronik = quests => quests.flatMap(q => [...new Set(tageVon(q).concat(q.erledigtAm || []))].map(tag => ({ tag, quest: q })))
     .sort((a, b) => a.tag < b.tag ? 1 : a.tag > b.tag ? -1 : (a.quest.zeit || '').localeCompare(b.quest.zeit || '') || a.quest.titel.localeCompare(b.quest.titel));
 
+  // --- Gourmet-Event, wie Gourmet.ps1 und Gourmetspiel.ps1 am PC ---
+  const ESSGRUPPEN = ['Gemüse', 'Salate', 'Obst', 'Kräuter', 'Weiteres'];
+  const liste = x => [].concat(x === null || x === undefined ? [] : x).map(Number);
+  function saison(essen, monat) {
+    const aus = [];
+    for (const l of essen) {
+      const f = liste(l.frisch), art = f.includes(monat) ? 'frisch' : liste(l.lager).includes(monat) ? 'lager' : ''; if (!art) continue;
+      aus.push({ ...l, art, neu: art === 'frisch' && !f.includes((monat + 10) % 12 + 1), letzter: art === 'frisch' && !f.includes(monat % 12 + 1) });
+    }
+    return aus;
+  }
+  const monatGegessen = (gegessen, monat) => [...new Set(gegessen.filter(e => e.tag.startsWith(monat + '-')).map(e => e.name))];
+  // Frisch 10, letzte Gelegenheit 15, aus dem Lager 5. Zum allerersten Mal gegessen gibt 5 dazu.
+  const essPunkte = (l, gegessen) => (l.art === 'lager' ? 5 : l.letzter ? 15 : 10) + (gegessen.some(e => e.name === l.name) ? 0 : 5);
+  const eintragspunkte = e => e.punkte === null || e.punkte === undefined ? 10 : Number(e.punkte);
+  const punktestand = gegessen => gegessen.reduce((s, e) => s + eintragspunkte(e), 0);
+  function stufe(punkte) { let n = 1; while (punkte >= 25 * (n + 1) * n) n++; return { nr: n, von: 25 * n * (n - 1), bis: 25 * (n + 1) * n }; }
+  const MEDAILLEN = [.25, .6, 1], medaillenziel = (i, anzahl) => Math.ceil(Number((MEDAILLEN[i] * anzahl).toFixed(6)));
+  const medaille = (fertig, anzahl) => anzahl ? MEDAILLEN.filter((m, i) => fertig >= medaillenziel(i, anzahl)).length : 0;
+  function setzeGegessen(gegessen, name, an, tag, punkte) {
+    const da = gegessen.filter(e => e.name === name && e.tag.startsWith(tag.slice(0, 8)));
+    if (an) { if (!da.length) gegessen.push({ name, tag, punkte }); } else for (const e of da) gegessen.splice(gegessen.indexOf(e), 1);
+  }
+
   // --- Felder und Kategorien ---
   const FRAGEN = { 'Besondere Orte': 'Wo', 'Besondere Personen': 'Wer', 'Orte': 'Wo', 'Personen': 'Wer', 'Allgemein': '' };
   const gleich = (a, b) => a.toLowerCase() === b.toLowerCase();
@@ -158,5 +182,6 @@ const Logik = (() => {
     return bester;
   }
   return { heute, plus, plusMonate, wochentag, monatsTage, abstandTage, istTermin, istTerminAuto, setzeTermin, istFest, serieAmTag, naechster, tagesQuests, setzeFertig, setzeWiederholung, tageVon, gruppe, chronik, GRUPPEN,
+    ESSGRUPPEN, saison, monatGegessen, essPunkte, eintragspunkte, punktestand, stufe, medaillenziel, medaille, setzeGegessen,
     kategorien, felder, feldwert, setzeFeld, questFelder, suchform, findeSymbol, BEREICHE };
 })();

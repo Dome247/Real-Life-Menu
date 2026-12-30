@@ -26,7 +26,7 @@ zum Abhaken, mit Spracheingabe. Läuft mit dem in Windows enthaltenen PowerShell
   oder wird im Fenster gewählt. Für Deutschland liegt ein Kalender bei, für andere Regionen stellt die KI auf Knopfdruck einen zusammen.
   Eigene Lebensmittel lassen sich ergänzen, ungeliebte ausblenden und Bilder austauschen.
 - Monatskalender mit Bildern und Uhrzeiten: Tag anklicken, Quests ansehen, abhaken und eintragen
-- Handy-App für Android, ganz ohne Internet: sieht aus wie die Leiste am PC, mit Questbuch, Kalender, Glossar und Chronik. Auf Wunsch übernimmt sie Termine und Kontakte vom Handy und liest dabei nur. Beim Anschließen per USB-Kabel gehen Änderungen in beide Richtungen. Wurde dasselbe an beiden Geräten geändert, fragt die Leiste nach
+- Handy-App für Android, ganz ohne Internet: sieht aus wie die Leiste am PC, mit Questbuch, Kalender, Glossar, Chronik und Gourmet-Event für den Einkauf. Auf Wunsch übernimmt sie Termine und Kontakte vom Handy und liest dabei nur. Beim Anschließen per USB-Kabel gehen Änderungen in beide Richtungen. Wurde dasselbe an beiden Geräten geändert, fragt die Leiste nach
 - Handy-Kalender: Unterwegs am Android-Handy eintragen, zu Hause per USB-Kabel anschließen und aus einer Liste bestätigen, was übernommen wird. Titel mit „Person:“ oder „Ort:“ am Anfang kommen ins Glossar. Einschalten in den Optionen
 - Jede Quest bekommt von selbst ein passendes Symbol. Eigene Bilder gehen auch, und wer ChatGPT verbunden hat, lässt sich eigene Logos zeichnen
 - Wetter am Startort: Temperatur, Luftfeuchte, Wind und passende Kleidung. Hinweise erscheinen, wenn sie zählen: Regen oder
@@ -93,7 +93,7 @@ Ohne KI trägt die Leiste nur einfache Sätze wie „morgen 14:30 Zahnarzt“ ei
 | `Kategorien.ps1` | Fenster für Kategorien und ihre Felder in Quests |
 | `Gourmet.ps1`, `saison\` | Gourmet-Event, Saisonkalender, Bilder und die Regeln zum Erstellen neuer Kalender |
 | `Handy.ps1` | Verbindung zum Android-Handy per USB-Kabel, übernimmt Einträge aus dessen Kalender |
-| `Handyapp.ps1` | Abgleich mit der Handy-App |
+| `Handyapp.ps1` | Abgleich mit der Handy-App und Übernahme der neueren Version |
 | `handy\` | Handy-App: `Questleiste.apk` ist die fertige App, `web\` die Oberfläche, `java\` die Hülle, `bauen.ps1` baut sie neu |
 | `Gourmetspiel.ps1` | Bilder, Punkte, Stufen und Medaillen im Gourmet-Event |
 | `Sprachbefehl.ps1`, `sprachbefehl.txt` | Befehle verstehen und ausführen |
@@ -116,7 +116,9 @@ eigenen Benutzerordner. Dieses Repo enthält nur das Programm. Neue Installation
 
 1. Am Handy in den Entwickleroptionen „USB-Debugging“ einschalten, bei Xiaomi auch „Installieren über USB“.
 2. In den Optionen der Leiste die Verbindung mit dem Handy einschalten und das Programm von Google laden.
-3. „App aufs Handy bringen“ anklicken und am Handy bestätigen.
+3. „App aufs Handy bringen“ anklicken und am Handy bestätigen. Lässt das Handy keine Installation per Kabel zu, liegt die Datei danach dort bei den Downloads.
+
+Beim Anschließen bringt die neuere Seite die ältere auf ihren Stand. Ein älteres Handy bekommt die App vom PC. Ein älterer PC holt sich sein Programm aus der App, prüft die Unterschrift mit `handy\unterschrift.cer` und startet neu. Die bisherigen Dateien liegen dann in `Questleiste-Daten\vorherige-version\`. Ist der Programmordner ein Git-Repo, passiert das erst nach einem Klick in den Optionen.
 
 Selbst bauen: `handy\bauen.ps1` braucht ein JDK 17 und vom Android SDK die Pakete `platforms;android-35` und `build-tools;35.0.0`. Der Schlüssel zum Unterschreiben entsteht beim ersten Mal in `Questleiste-Daten\handy-schluessel\` und gehört nie ins Repo. Geht er verloren, lässt sich die App am Handy nur noch neu installieren, nicht mehr aktualisieren.
 
