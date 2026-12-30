@@ -49,15 +49,15 @@ function Read-Bild([string]$datei, [int]$breite) {
     $i
 }
 # Schneidet ein eigenes Bild quadratisch zu, verkleinert es und gibt seinen Namen zurück.
-function Import-Bild([string]$datei) {
+function Import-Bild([string]$datei, [string]$ordner = $script:EigeneBilder) {
     try { $q = Read-Bild $datei 600 } catch { throw 'Diese Datei lässt sich nicht als Bild öffnen.' }
     $s = [Math]::Min($q.PixelWidth, $q.PixelHeight)
     $c = New-Object Windows.Media.Imaging.CroppedBitmap $q, (New-Object Windows.Int32Rect ([int](($q.PixelWidth - $s) / 2)), ([int](($q.PixelHeight - $s) / 2)), $s, $s)
     $k = New-Object Windows.Media.Imaging.TransformedBitmap $c, (New-Object Windows.Media.ScaleTransform (200 / $s), (200 / $s))
     $enc = New-Object Windows.Media.Imaging.JpegBitmapEncoder; $enc.QualityLevel = 90; $enc.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($k))
-    [void][IO.Directory]::CreateDirectory($script:EigeneBilder)
+    [void][IO.Directory]::CreateDirectory($ordner)
     $name = 'eigen-' + [guid]::NewGuid().ToString('N').Substring(0, 8)
-    $d = [IO.File]::Create((Join-Path $script:EigeneBilder "$name.jpg")); try { $enc.Save($d) } finally { $d.Close() }
+    $d = [IO.File]::Create((Join-Path $ordner "$name.jpg")); try { $enc.Save($d) } finally { $d.Close() }
     $name
 }
 # Bild mit runden Ecken auf dunklem Grund, wie ein Platz im Inventar. Die Bilder haben denselben Grund.

@@ -116,7 +116,10 @@ $script:BuchXaml = @'
           </DockPanel>
           <TextBlock x:Name="FeldLeer" Grid.Column="1" Foreground="{DynamicResource Leise}" TextWrapping="Wrap" MaxWidth="420" HorizontalAlignment="Left" Margin="0,24,0,0"/>
           <DockPanel x:Name="Feld" Grid.Column="1">
-            <TextBox x:Name="FTitel" DockPanel.Dock="Top" FontFamily="{DynamicResource Zier}" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource Akzent}" Background="Transparent" BorderThickness="0,0,0,1" Margin="0,0,0,10" AutomationProperties.Name="Titel"/>
+            <DockPanel DockPanel.Dock="Top">
+            <Button x:Name="FBild" DockPanel.Dock="Left" Style="{StaticResource Flach}" Padding="0" Margin="0,0,14,10" AutomationProperties.Name="Bild der Quest ändern"/>
+            <TextBox x:Name="FTitel" VerticalAlignment="Center" FontFamily="{DynamicResource Zier}" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource Akzent}" Background="Transparent" BorderThickness="0,0,0,1" Margin="0,0,0,10" AutomationProperties.Name="Titel"/>
+            </DockPanel>
             <WrapPanel x:Name="FQuest" DockPanel.Dock="Top" Margin="0,0,0,4">
               <TextBlock Text="Wann" Foreground="{DynamicResource Leise}" VerticalAlignment="Center" Margin="0,0,6,8"/>
               <TextBlock x:Name="FTag" VerticalAlignment="Center" Margin="0,0,18,8"/>
@@ -156,6 +159,7 @@ $script:BuchXaml = @'
                 <Button x:Name="KVerfolgen" Style="{StaticResource Flach}" Content="Verfolgen" Margin="0,0,8,6"/>
                 <Button x:Name="KPlanen" Style="{StaticResource Flach}" Content="Tag wählen" Margin="0,0,8,6"/>
                 <Button x:Name="KNotizbuch" Style="{StaticResource Flach}" Content="Ins Notizbuch" Margin="0,0,8,6"/>
+                <Button x:Name="KBild" Style="{StaticResource Flach}" Content="Bild ändern …" Margin="0,0,8,6"/>
               </WrapPanel>
             </DockPanel>
             <TextBlock x:Name="FStand" DockPanel.Dock="Bottom" Foreground="{DynamicResource Leise}" FontSize="12.5" Margin="0,6,0,0"/>
@@ -239,6 +243,9 @@ $script:BuchXaml = @'
             </StackPanel>
             <TextBlock x:Name="KiStatus" TextWrapping="Wrap" Margin="0,8,0,0" MinHeight="19"/>
             <TextBlock Foreground="{DynamicResource Leise}" FontSize="12.5" TextWrapping="Wrap" Margin="0,4,0,0" Text="Mit jedem Sprachbefehl gehen deine Quests und Glossareinträge an den gewählten Anbieter, hinterlegte Adressen aus dem Glossar nicht. Schlüssel liegen verschlüsselt auf diesem PC und sind nur mit deinem Windows-Konto lesbar."/>
+            <TextBlock Text="Quest-Logos" FontWeight="SemiBold" Margin="0,18,0,8"/>
+            <Button x:Name="LogoAuto" Style="{StaticResource Flach}" HorizontalAlignment="Left"/>
+            <TextBlock x:Name="LogoInfo" Foreground="{DynamicResource Leise}" FontSize="12.5" TextWrapping="Wrap" Margin="0,6,0,0"/>
             <TextBlock Text="Fertige Designs" FontWeight="SemiBold" Margin="0,18,0,8"/>
             <WrapPanel x:Name="DesignListe"/>
             <TextBlock Text="Hintergrundmuster" FontWeight="SemiBold" Margin="0,18,0,8"/>
@@ -353,28 +360,23 @@ function Update-Kalender($alle) {
     $bu.Planung.Visibility = if ($plan) { 'Visible' } else { 'Collapsed' }
     if ($plan) { $bu.PlanungText.Text = "Klick auf den Tag für »$($plan.titel)«" }
 
+    # Platz für Bilder je Tagesfeld: ohne Abstand, Rahmen und Tageszahl
+    $breite = [Math]::Max(60, $bu.Raster.ActualWidth / 7) - 17; $hoehe = [Math]::Max(70, $bu.Raster.ActualHeight / $wochen) - 29
     $bu.Raster.Children.Clear()
     foreach ($i in 0..($wochen * 7 - 1)) {
         $d = $erster.AddDays($i); $imMonat = $d.Month -eq $script:monat.Month
         $eintraege = @(Get-TagesQuests $alle $d $script:heute)
         $zelle = New-FlachKnopf '' $d { Select-Tag $this.Tag }
-        $zelle.Margin = '0,0,4,4'; $zelle.Padding = '7,4'; $zelle.HorizontalContentAlignment = 'Stretch'; $zelle.VerticalContentAlignment = 'Top'
+        $zelle.Margin = '0,0,4,4'; $zelle.Padding = '5,2'; $zelle.HorizontalContentAlignment = 'Stretch'; $zelle.VerticalContentAlignment = 'Top'
         if ($d -ne $script:auswahl) { $zelle.Background = [Windows.Media.Brushes]::Transparent }
         Set-Rahmen $zelle ($d -eq $script:heute)
         if (-not $imMonat) { $zelle.Opacity = 0.4 } elseif ($d -lt $script:heute) { $zelle.Opacity = 0.65 }
-        [Windows.Automation.AutomationProperties]::SetName($zelle, "$($d.ToString('d. MMMM', $script:De)), $($eintraege.Count) Quests")
+        [Windows.Automation.AutomationProperties]::SetName($zelle, "$($d.ToString('d. MMMM', $script:De)), $($eintraege.Count) Quests$(if ($eintraege) { ': ' + (($eintraege | ForEach-Object { "$($_.quest.zeit) $($_.quest.titel)".Trim() }) -join ', ') })")
 
         $s = New-Object Windows.Controls.StackPanel
         $nr = New-Text $(if (-not $imMonat) { $d.ToString('d. MMM', $script:De) } else { [string]$d.Day }) $(if ($d -eq $script:heute) { 'Akzent' } else { 'Schrift' }) 13
         $nr.FontWeight = 'SemiBold'; [void]$s.Children.Add($nr)
-        $platz = if ($eintraege.Count -gt 3) { 2 } else { 3 }
-        foreach ($e in ($eintraege | Select-Object -First $platz)) {
-            $t = New-Text "$($e.quest.zeit) $($e.quest.titel)".Trim() $(if ($e.quest.bonus) { 'Bonus' } else { 'Schrift' }) 12
-            $t.TextWrapping = 'NoWrap'; $t.TextTrimming = 'CharacterEllipsis'
-            if ($e.fertig) { $t.TextDecorations = [Windows.TextDecorations]::Strikethrough; $t.Opacity = 0.6 }
-            [void]$s.Children.Add($t)
-        }
-        if ($eintraege.Count -gt $platz) { [void]$s.Children.Add((New-Text "+$($eintraege.Count - $platz) weitere" 'Leise' 12)) }
+        [void]$s.Children.Add((New-Tagesbilder $eintraege $breite $hoehe))
         $zelle.Content = $s
         [void]$bu.Raster.Children.Add($zelle)
     }
@@ -479,6 +481,7 @@ function Update-Liste {
     $bu.FeldLeer.Visibility = if ($eintrag) { 'Collapsed' } else { 'Visible' }
     $bu.FeldLeer.Text = if ($istChronik) { $(if ($chronik.Count) { 'Hier steht alles, was du erledigt hast, nach Tagen sortiert.' } elseif ($script:chronikSuche) { 'Dazu gibt es nichts in der Chronik.' } else { 'Noch leer. Sobald du eine Quest abhakst, steht sie hier.' }) } elseif ($quests) { 'Wähle links eine Quest. Ins Notizbuch kommen Quests ohne Tag, die gerade ruhen.' } else { 'Im Glossar hältst du fest, was du über Personen, Orte und Dinge wissen willst. Schreib links einen Namen und drück Enter, oder sag zum Beispiel: »Schreib ins Glossar unter Lisa, dass sie keine Erdnüsse verträgt.« Mit einer Adresse wird ein Eintrag zum besonderen Ort, zum Beispiel Zuhause.' }
     if (-not $eintrag) { return }
+    Update-QuestBildfeld $(if ($quests) { $eintrag })
     $bu.FQuest.Visibility = if ($quests) { 'Visible' } else { 'Collapsed' }
     $bu.FGlossar.Visibility = if ($quests) { 'Collapsed' } else { 'Visible' }
     $offeneQuest = $quests -and -not $eintrag.erledigtAm -and -not $eintrag.beendet
@@ -753,7 +756,7 @@ function Update-DesignSeite {
     $bu.KarteAn.Content = if ($script:einst.karte) { 'Minimap ausblenden' } else { 'Minimap anzeigen' }
     $bu.WetterAn.Content = if ($script:einst.wetter) { 'Wetter ausblenden' } else { 'Wetter anzeigen' }
     if (-not $bu.Startort.IsKeyboardFocused) { $bu.Startort.Text = $script:einst.startort }
-    Update-KiFeld
+    Update-KiFeld; Update-LogoOptionen
     $bu.DesignListe.Children.Clear()
     foreach ($name in $script:Designs.Keys) {
         $d = $script:Designs[$name]
@@ -825,6 +828,7 @@ function Register-BuchKlicks {
     $bu.RGourmet.Add_Click({ Set-Seite 'Gourmet' })
     Register-GourmetKlicks
     Register-KiKlicks
+    Register-BildKlicks
     $bu.ROptionen.Add_Click({ Set-Seite 'Optionen' })
     $bu.BuchMikro.Add_Click({ Switch-Mikro })
 

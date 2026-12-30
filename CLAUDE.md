@@ -37,6 +37,8 @@ Persönliche Daten liegen in `~\Questleiste-Daten`, nie im Repo. Keine echten Qu
 
 ## Verhalten
 
+Quest-Symbole: `symbole\<name>.jpg`, 160 x 160, gleicher Grund, Stichworte in `symbole\stichworte.json`. Logos über ChatGPT laufen über `Start-Zeichnung` in `Questbild.ps1`.
+
 Bilder fürs Gourmet-Event: `saison\bilder\<name>.jpg`, 200 x 200, Grund `#180F0C`. Der Dateiname ist der Name in Kleinbuchstaben ohne Umlaute.
 
 Die App soll veröffentlicht werden: Nichts auf einen Nutzer, Ort oder ein Land festlegen. Was sich unterscheiden kann, wird im Fenster eingestellt.

@@ -22,7 +22,8 @@ zum Abhaken, mit Spracheingabe. Läuft mit dem in Windows enthaltenen PowerShell
   Medaillen und einer Sammlung für das ganze Jahr. Die Region richtet sich nach dem Startort
   oder wird im Fenster gewählt. Für Deutschland liegt ein Kalender bei, für andere Regionen stellt die KI auf Knopfdruck einen zusammen.
   Eigene Lebensmittel lassen sich ergänzen, ungeliebte ausblenden und Bilder austauschen.
-- Monatskalender: Tag anklicken, Quests ansehen, abhaken und eintragen
+- Monatskalender mit Bildern und Uhrzeiten: Tag anklicken, Quests ansehen, abhaken und eintragen
+- Jede Quest bekommt von selbst ein passendes Symbol. Eigene Bilder gehen auch, und wer ChatGPT verbunden hat, lässt sich eigene Logos zeichnen
 - Wetter am Startort: Temperatur, Luftfeuchte, Wind und passende Kleidung. Hinweise erscheinen, wenn sie zählen: Regen oder
   Temperatursturz am selben Tag, Sturm bis zu sechs Tage vorher, dazu amtliche Warnungen des Deutschen Wetterdienstes.
 - Minimap mit Route zur verfolgten Quest: zum eingetragenen Ort oder, wenn keiner dasteht, zur Person mit hinterlegter Adresse. Gebiete werden als Fläche gezeigt, die Karte dreht sich in Richtung der Route.
@@ -58,6 +59,7 @@ Ohne KI trägt die Leiste nur einfache Sätze wie „morgen 14:30 Zahnarzt“ ei
 - API-Schlüssel liegen verschlüsselt (Windows-Datenschutz-API) in `Questleiste-Daten\schluessel.json`. Nur dasselbe Windows-Konto kann sie lesen.
 - Startort, Orte der Quests und Adressen aus dem Glossar gehen für Karte, Ortssuche und Routen an Dienste von OpenStreetMap, aber nie Titel oder Notizen.
   Ohne Startort bleiben Minimap und Wetter aus und fragen nichts ab.
+- Für ein gezeichnetes Logo geht nur der Titel der Quest an ChatGPT, auf Knopfdruck oder automatisch, wenn das in den Optionen eingeschaltet ist.
 - Für einen neuen Saisonkalender geht nur der Name der Region an den KI-Anbieter, und nur nach Klick auf „Kalender erstellen“.
 - Fürs Wetter geht der auf etwa einen Kilometer gerundete Startort an Open-Meteo und Bright Sky. Bei Sprachbefehlen bekommt die KI
   auch die Wetterwerte, aber nicht den Startort.
@@ -65,7 +67,7 @@ Ohne KI trägt die Leiste nur einfache Sätze wie „morgen 14:30 Zahnarzt“ ei
 Wetterdaten von [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0, kostenlos für nicht kommerzielle Nutzung), Warnungen vom
 Deutschen Wetterdienst über [Bright Sky](https://brightsky.dev/). Karten © OpenStreetMap-Mitwirkende.
 Monate im Saisonkalender für Deutschland nach dem [Saisonkalender der Verbraucherzentrale](https://www.verbraucherzentrale.de/saisonkalender) (2022).
-Die Bilder der Lebensmittel wurden mit ChatGPT erstellt.
+Die Bilder der Lebensmittel und die Quest-Symbole wurden mit ChatGPT erstellt.
 
 ## Befehle
 
@@ -87,6 +89,7 @@ Die Bilder der Lebensmittel wurden mit ChatGPT erstellt.
 | `Gourmetspiel.ps1` | Bilder, Punkte, Stufen und Medaillen im Gourmet-Event |
 | `Sprachbefehl.ps1`, `sprachbefehl.txt` | Befehle verstehen und ausführen |
 | `Ki.ps1` | Anbieterwahl, Schlüssel und alle Anfragen an die KI |
+| `Questbild.ps1`, `symbole\` | Symbole der Quests, Bilder im Kalender und Logos über ChatGPT |
 | `Karte.ps1` | Minimap, Ortssuche und Routen |
 | `Wetter.ps1` | Wetterwerte, Kleidung und Hinweise |
 | `Design.ps1` | Farben, Designs, Muster und Einstellungen |

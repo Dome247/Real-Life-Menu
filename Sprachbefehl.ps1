@@ -6,7 +6,7 @@ $script:befehlSchlange = New-Object System.Collections.Queue
 $script:letzterBefehl = ''
 $script:rueck = $null          # Stand vor dem letzten Befehl
 
-$script:BefehlSchema = '{"type":"object","properties":{"aktionen":{"type":"array","items":{"type":"object","properties":{"art":{"type":"string","enum":["quest_neu","quest_aendern","quest_fertig","quest_offen","quest_loeschen","glossar_neu","glossar_aendern","glossar_loeschen","kategorie","gegessen","nicht_gegessen","verfolgen","startort","zeige","design","rueckgaengig"]},"id":{"type":"string"},"titel":{"type":"string"},"datum":{"type":"string"},"zeit":{"type":"string"},"ort":{"type":"string"},"wer":{"type":"string"},"felder":{"type":"array","items":{"type":"object","properties":{"frage":{"type":"string"},"wert":{"type":"string"}},"required":["frage","wert"]}},"frage":{"type":"string"},"text":{"type":"string"},"text_dazu":{"type":"string"},"kategorie":{"type":"string"},"bonus":{"type":"boolean"},"termin":{"type":"boolean"},"verfolgen":{"type":"boolean"},"wiederholung":{"type":"string","enum":["taeglich","werktags","woechentlich","monatlich","jaehrlich","nachErledigung","-"]},"abstand":{"type":"integer"},"bis":{"type":"string"},"seite":{"type":"string","enum":["quests","kalender","glossar","chronik","gourmet","optionen","leiste"]},"design":{"type":"string","enum":[DESIGNS]},"muster":{"type":"string","enum":[MUSTER]}},"required":["art"]}},"antwort":{"type":"string"}},"required":["aktionen","antwort"]}'
+$script:BefehlSchema = '{"type":"object","properties":{"aktionen":{"type":"array","items":{"type":"object","properties":{"art":{"type":"string","enum":["quest_neu","quest_aendern","quest_fertig","quest_offen","quest_loeschen","glossar_neu","glossar_aendern","glossar_loeschen","kategorie","gegessen","nicht_gegessen","verfolgen","startort","zeige","design","rueckgaengig"]},"id":{"type":"string"},"titel":{"type":"string"},"datum":{"type":"string"},"zeit":{"type":"string"},"ort":{"type":"string"},"wer":{"type":"string"},"felder":{"type":"array","items":{"type":"object","properties":{"frage":{"type":"string"},"wert":{"type":"string"}},"required":["frage","wert"]}},"frage":{"type":"string"},"text":{"type":"string"},"text_dazu":{"type":"string"},"kategorie":{"type":"string"},"bonus":{"type":"boolean"},"termin":{"type":"boolean"},"symbol":{"type":"string","enum":["",SYMBOLE]},"verfolgen":{"type":"boolean"},"wiederholung":{"type":"string","enum":["taeglich","werktags","woechentlich","monatlich","jaehrlich","nachErledigung","-"]},"abstand":{"type":"integer"},"bis":{"type":"string"},"seite":{"type":"string","enum":["quests","kalender","glossar","chronik","gourmet","optionen","leiste"]},"design":{"type":"string","enum":[DESIGNS]},"muster":{"type":"string","enum":[MUSTER]}},"required":["art"]}},"antwort":{"type":"string"}},"required":["aktionen","antwort"]}'
 
 function Get-GourmetKontext {
     $saison = @(Get-Saison (Get-Kalender (Get-Region)) $script:heute.Month); $gegessen = @(Get-MonatGegessen @(Get-Gegessen) $script:heute)
@@ -53,7 +53,7 @@ function Start-Befehl([string]$befehl) {
     if ($script:befehlLauf) { $script:befehlSchlange.Enqueue($befehl); return }
     try {
         $liste = { param($werte) ($werte | ForEach-Object { "`"$_`"" }) -join ',' }
-        $schema = $script:BefehlSchema.Replace('DESIGNS', (& $liste $script:Designs.Keys)).Replace('MUSTER', (& $liste $script:Muster))
+        $schema = $script:BefehlSchema.Replace('DESIGNS', (& $liste $script:Designs.Keys)).Replace('MUSTER', (& $liste $script:Muster)).Replace('SYMBOLE', (& $liste $script:Symbole.Keys))
         $script:befehlLauf = (Start-KiLauf (Join-Path $PSScriptRoot 'sprachbefehl.txt') $schema (Get-BefehlsText $befehl)) + @{ befehl = $befehl; ende = (Get-Date).AddSeconds(60) }
         Show-Meldung "Ich überlege: »$(Get-ErsteZeile $befehl)«" 'Leise'
         $befehlsuhr.Start()
@@ -133,6 +133,7 @@ function Set-QuestFelder($q, $a, $gl, $kl) {
     }
     if ($a.text_dazu) { $q.notiz = "$($q.notiz)`r`n$($a.text_dazu)".Trim() }
     if ($null -ne $a.bonus) { $q | Add-Member bonus ([bool]$a.bonus) -Force }
+    if ($a.symbol -and $script:Symbole.Contains([string]$a.symbol)) { $q | Add-Member symbol ([string]$a.symbol) -Force; if ((Get-QuestBilder)[[string]$q.id]) { Set-QuestBild $q.id '' } }
     if ($null -ne $a.termin) { Set-Termin $q ([bool]$a.termin) }
     if (-not $q.datum) { $q.zeit = '' }
 }

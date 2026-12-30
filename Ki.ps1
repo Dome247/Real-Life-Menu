@@ -100,9 +100,10 @@ function Read-Netzfrage($lauf) {
     if ($status -eq 401) { throw 'Der Schlüssel wird nicht angenommen. Bitte in den Optionen prüfen.' }
     if ($status -eq 402 -or $j.error.type -eq 'insufficient_quota' -or [string]$j.error.code -match 'quota|credit|spend_limit|usage_limit') { throw $guthaben }
     if ($status -eq 403) { throw 'Der Schlüssel hat dafür keine Berechtigung.' }
-    if ($status -eq 404) { throw "Das Modell »$(Get-KiModell $lauf.name)« gibt es dort nicht. Bitte in den Optionen prüfen." }
+    if ($status -eq 404) { throw "Das Modell »$(if ($lauf.modell) { $lauf.modell } else { Get-KiModell $lauf.name })« gibt es dort nicht. Bitte in den Optionen prüfen." }
     if ($status -eq 429) { throw 'Zu viele Anfragen, bitte gleich nochmal versuchen.' }
     if ($status -ge 500) { throw 'Der Dienst ist gerade überlastet oder gestört.' }
+    if ([string]$j.error.code -match 'moderation|content_policy') { throw "$($lauf.name) hat die Anfrage abgelehnt." }
     $text = [string]$j.error.message; if ($text.Length -gt 160) { $text = $text.Substring(0, 160) + ' …' }
     throw "Fehler $status. $text".Trim()
 }

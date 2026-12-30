@@ -12,6 +12,7 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
 . (Join-Path $PSScriptRoot 'Gourmet.ps1')
 . (Join-Path $PSScriptRoot 'Gourmetspiel.ps1')
 . (Join-Path $PSScriptRoot 'Ki.ps1')
+. (Join-Path $PSScriptRoot 'Questbild.ps1')
 . (Join-Path $PSScriptRoot 'Sprachbefehl.ps1')
 
 # Nur eine Leiste gleichzeitig: ein zweiter Start holt die laufende nach vorn.
@@ -354,6 +355,7 @@ function Update-Leiste {
     $script:stempel = [IO.File]::GetLastWriteTimeUtc($script:QuestDatei)
     try { $alle = @(Get-Quests) } catch { Show-Meldung "Aufgaben nicht lesbar: $($_.Exception.Message)"; return }
     if ($jetzt -gt $script:meldungBis) { Show-Meldung '' }
+    Update-NeueLogos $alle
 
     $abstand = ($script:tag - $script:heute).Days
     $ui.TagName.Text = switch ($abstand) { 0 { 'Heute' } 1 { 'Morgen' } -1 { 'Gestern' } default { $script:tag.ToString('dddd', $script:De) } }
@@ -469,7 +471,7 @@ Set-Pin ([bool]$s.vorn)
 
 $fenster.Add_Closing({
     if ($script:buch) { $script:buch.Close() }
-    Stop-Befehl; Stop-Pruefung; Stop-Kalender; $kartenuhr.Stop()
+    Stop-Befehl; Stop-Pruefung; Stop-Kalender; Stop-Zeichnung; $kartenuhr.Stop()
     $script:einst.links = $fenster.Left; $script:einst.oben = $fenster.Top
     Save-Einstellungen
 })
