@@ -14,6 +14,7 @@ param(
     [ValidateSet('', 'taeglich', 'werktags', 'woechentlich', 'monatlich', 'jaehrlich', 'nachErledigung')][string]$Wiederholung,
     [int]$Abstand,    # nachErledigung: Tage bis zum nächsten Mal. Sonst: jede wievielte Woche, jeder wievielte Monat, ...
     [switch]$Bonus,   # bei aendern auch -Bonus:$false
+    [switch]$Termin,  # gilt nur an diesem Tag, auch ohne Uhrzeit. Bei aendern auch -Termin:$false
     [string]$Bis      # letzter Tag einer Serie, yyyy-MM-dd
 )
 $ErrorActionPreference = 'Stop'
@@ -25,13 +26,14 @@ if ($Zeit -and $Zeit -notmatch '^([01]\d|2[0-3]):[0-5]\d$') { throw "Zeit bitte 
 switch ($Befehl) {
     'liste' {
         Get-Quests | Where-Object { -not $_.erledigtAm -and -not $_.beendet } | Sort-Object datum, zeit |
-            Format-Table id, datum, zeit, titel, ort, wer, @{ n = 'weitere'; e = { @(Get-AngabenTexte $_ | Select-Object -Skip 2) -join '; ' } }, notiz, wiederholung, abstand, bis, bonus -AutoSize | Out-String -Width 250
+            Format-Table id, datum, zeit, titel, ort, wer, @{ n = 'weitere'; e = { @(Get-AngabenTexte $_ | Select-Object -Skip 2) -join '; ' } }, notiz, wiederholung, abstand, bis, bonus, termin -AutoSize | Out-String -Width 250
     }
     'neu' {
         if (-not $Titel) { throw 'Titel fehlt.' }
         if ($Wiederholung -and -not $Datum) { throw 'Eine Wiederholung braucht ein Startdatum.' }
         if ($Wiederholung -eq 'nachErledigung' -and $Abstand -lt 1) { throw 'nachErledigung braucht -Abstand in Tagen.' }
         $q = New-Quest -Titel $Titel -Datum $Datum -Zeit $Zeit -Ort $Ort -Notiz $Notiz -Wiederholung $Wiederholung -Bis $Bis -Bonus $Bonus -Abstand $Abstand -Wer $Wer
+        if ($Termin) { Set-Termin $q $true }
         Edit-Quests { param($liste, $gl, $kl) if ($Feld) { Set-Feldwert $q (Find-Feld $Feld $gl $kl).schluessel $Wert }; $liste.Add($q); [void]@(Add-FeldEintraege $gl $kl $q) }
         "Eingetragen: $($q.id)  $Datum $Zeit $Titel"
     }
@@ -48,6 +50,7 @@ switch ($Befehl) {
                 if ($neu.ContainsKey($f)) { $q.($f.ToLower()) = $neu[$f] }
             }
             if ($neu.ContainsKey('Wiederholung') -or $neu.ContainsKey('Abstand')) { Set-Wiederholung $q $(if ($neu.ContainsKey('Wiederholung')) { $Wiederholung } else { $q.wiederholung }) $Abstand $Datum }
+            if ($neu.ContainsKey('Termin')) { Set-Termin $q ([bool]$neu['Termin']) }
             if ($neu.ContainsKey('Bonus')) { $q | Add-Member bonus ([bool]$neu['Bonus']) -Force }
             if ($q.wiederholung -and -not $q.datum) { throw 'Eine Wiederholung braucht ein Startdatum.' }
         }

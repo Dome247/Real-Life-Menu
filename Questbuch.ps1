@@ -7,7 +7,7 @@ $script:monat = $null          # erster Tag des gezeigten Monats
 $script:auswahl = $null        # gewählter Tag im Kalender
 $script:planId = ''            # Quest, für die gerade ein Tag gesucht wird
 $script:offen = @{ Quests = ''; Glossar = ''; Chronik = '' }   # geöffneter Eintrag je Seite
-$script:eingeklappt = @{}
+$script:eingeklappt = @{ 'Vergangene Termine' = $true }
 $script:chronikSuche = ''
 $script:felder = [ordered]@{}      # Eingabefelder der geöffneten Quest: Schlüssel -> Textfeld
 $script:felderStand = ''; $script:felderId = ''
@@ -123,6 +123,7 @@ $script:BuchXaml = @'
               <StackPanel x:Name="FZeitFeld" Orientation="Horizontal" Margin="0,0,18,8">
                 <TextBlock Text="Uhrzeit" Foreground="{DynamicResource Leise}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                 <TextBox x:Name="FZeit" Width="64" AutomationProperties.Name="Uhrzeit"/>
+                <Button x:Name="FArt" Style="{StaticResource Flach}" Margin="8,0,0,0" ToolTip="Aufgaben bleiben stehen, Termine gelten nur an ihrem Tag. Klick wechselt."/>
               </StackPanel>
               <StackPanel x:Name="FWiederFeld" Orientation="Horizontal" Margin="0,0,18,8">
                 <TextBlock Text="Wiederholung" Foreground="{DynamicResource Leise}" VerticalAlignment="Center" Margin="0,0,6,0"/>
@@ -403,6 +404,7 @@ function Get-Gruppe($q) {
     if ($q.erledigtAm -or $q.beendet) { return 'Erledigt' }   # steht in der Chronik
     if (-not $q.datum) { return 'Notizbuch' }
     if ($q.wiederholung) { return 'Wiederkehrend' }
+    if ((Test-Termin $q) -and [string]::CompareOrdinal($q.datum, (ConvertTo-Tag $script:heute)) -lt 0) { return 'Vergangene Termine' }
     if ($q.bonus) { return 'Bonusquests' }
     if ([string]::CompareOrdinal($q.datum, (ConvertTo-Tag $script:heute)) -le 0) { return 'Aktive Quests' }
     'Geplant'
@@ -424,7 +426,7 @@ function Update-Liste {
         $mehr = [Math]::Max(0, $chronik.Count - 200); $chronik = @($chronik | Select-Object -First 200)
     }
     $gruppen = if ($istChronik) { @($chronik | ForEach-Object tag | Select-Object -Unique) }
-    elseif ($quests) { 'Aktive Quests', 'Bonusquests', 'Geplant', 'Wiederkehrend', 'Notizbuch' }
+    elseif ($quests) { 'Aktive Quests', 'Bonusquests', 'Geplant', 'Wiederkehrend', 'Notizbuch', 'Vergangene Termine' }
     else { @(@($alle | ForEach-Object { [string]$_.kategorie }) + @(Get-Kategorien | Where-Object { -not $script:Standardfragen.Contains($_.name) } | ForEach-Object name) | Sort-Object -Unique) }
     $bu.Eintraege.Children.Clear()
     foreach ($gruppe in $gruppen) {
@@ -484,12 +486,13 @@ function Update-Liste {
     $legbar = $offeneQuest -and -not (Test-FesteSerie $eintrag)
     $heuteText = ConvertTo-Tag $script:heute
     foreach ($paar in @('KFertig', ($quests -and -not $eintrag.beendet -and ($einmalig -or $eintrag.erledigtAm -or ($legbar -and [string]::CompareOrdinal($eintrag.datum, $heuteText) -le 0)))), @('KHeute', ($legbar -and $eintrag.datum -ne $heuteText)), @('FWiederFeld', $offeneQuest), @('KVerfolgen', $offeneQuest),
-        @('KStartort', (-not $quests -and $eintrag.ort -and $eintrag.ort -ne $script:einst.startort)), @('KPlanen', $legbar), @('KNotizbuch', ($einmalig -and $eintrag.datum)), @('FZeitFeld', ($quests -and $eintrag.datum))) {
+        @('KStartort', (-not $quests -and $eintrag.ort -and $eintrag.ort -ne $script:einst.startort)), @('KPlanen', $legbar), @('KNotizbuch', ($einmalig -and $eintrag.datum)), @('FZeitFeld', ($quests -and $eintrag.datum)), @('FArt', ($einmalig -and $eintrag.datum -and -not $eintrag.zeit))) {
         $bu[$paar[0]].Visibility = if ($paar[1]) { 'Visible' } else { 'Collapsed' }
     }
     if ($quests) {
         $bu.KFertig.Content = if ($eintrag.erledigtAm) { 'Wieder öffnen' } else { 'Erledigt' }
         $bu.KVerfolgen.Content = if ($eintrag.id -eq $script:einst.verfolgt) { 'Nicht mehr verfolgen' } else { 'Auf der Minimap verfolgen' }
+        $bu.FArt.Content = if ($eintrag.termin) { 'Termin: nur an diesem Tag' } else { 'Aufgabe: bleibt bis zum Abhaken' }
         $bu.FWieder.Content = (Get-WiederholText $eintrag) + ' …'
         $am = if ($eintrag.datum) { (ConvertFrom-Tag $eintrag.datum).ToString('ddd, d. MMM yyyy', $script:De) }
         if ((Test-FesteSerie $eintrag)) {
@@ -805,6 +808,11 @@ function Register-BuchKlicks {
     $bu.RKalender.Add_Click({ Set-Seite 'Kalender' })
     $bu.RQuests.Add_Click({ Set-Seite 'Quests' })
     $bu.RChronik.Add_Click({ Set-Seite 'Chronik' })
+    $bu.FArt.Add_Click({
+        Save-Eintrag
+        $q = Get-Quests | Where-Object { $_.id -eq $script:offen[$script:seite] }
+        if ($q) { Switch-Termin $q.id (-not $q.termin) }
+    })
     $bu.FWieder.Add_Click({
         Save-Eintrag
         $q = Get-Quests | Where-Object { $_.id -eq $script:offen[$script:seite] }

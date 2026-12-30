@@ -6,7 +6,7 @@ zum Abhaken, mit Spracheingabe. Läuft mit dem in Windows enthaltenen PowerShell
 ## Funktionen
 
 - Heutige Termine nach Uhrzeit, Aufgaben, Bonusquests und ein Ausblick auf die nächsten Tage
-- Nicht Erledigtes wandert automatisch auf den nächsten Tag
+- Aufgaben bleiben stehen, bis sie abgehakt sind. Termine gelten nur an ihrem Tag
 - Sprachsteuerung: Mikrofon anklicken und frei sprechen. Eine KI (Claude, ChatGPT oder DeepSeek) versteht den Befehl und die Leiste führt ihn aus:
   „Trag am 18. Januar um 15 Uhr Friseur ein“, „Schreib ins Glossar unter Lisa, dass sie Tee mag“, „Lösch die Quest mit dem Keller“,
   „Führ mich zum Zahnarzt“, „Was steht morgen an?“. Jede Änderung lässt sich zurücknehmen.

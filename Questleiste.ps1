@@ -212,6 +212,7 @@ function New-Menuepunkt($menue, [string]$text, $daten, [scriptblock]$klick) {
     [void]$menue.Items.Add($p)
 }
 
+function Switch-Termin([string]$id, [bool]$an) { Invoke-Aktion { Edit-Quests { param($l) Set-Termin ($l | Where-Object { $_.id -eq $id }) $an } } }
 function Set-QuestDatum([string]$id, [string]$datum) {
     Edit-Quests {
         param($l)
@@ -276,7 +277,7 @@ function New-Zeile($e, [bool]$naechster, [datetime]$zeilenTag) {
     $unten = @()
     if ($naechster) { $unten += Get-Dauertext ((Get-Date).Date + [timespan]$q.zeit - (Get-Date)) }
     if ($q.wiederholung -eq 'nachErledigung' -and $e.fertig -and [string]::CompareOrdinal($q.datum, (ConvertTo-Tag $script:heute)) -gt 0) { $unten += 'wieder am ' + (ConvertFrom-Tag $q.datum).ToString('ddd, d. MMM', $script:De) }
-    if (-not $e.fertig -and -not $q.wiederholung -and $q.datum -and [string]::CompareOrdinal($q.datum, (ConvertTo-Tag $script:heute)) -lt 0) { $unten += 'von ' + (ConvertFrom-Tag $q.datum).ToString('ddd, d. MMM', $script:De) }
+    if (-not $e.fertig -and -not $q.wiederholung -and $q.datum -and [string]::CompareOrdinal($q.datum, (ConvertTo-Tag $script:heute)) -lt 0 -and -not (Test-Termin $q)) { $unten += 'seit ' + (ConvertFrom-Tag $q.datum).ToString('ddd, d. MMM', $script:De) }
     $unten += @(Get-AngabenTexte $q | Where-Object { $_ })
     if ($q.notiz) { $unten += Get-ErsteZeile $q.notiz }
     if ($unten) { [void]$inhalt.Children.Add((New-Text ($unten -join ' · ') 'Leise' 12.5)) }
@@ -306,6 +307,9 @@ function New-Zeile($e, [bool]$naechster, [datetime]$zeilenTag) {
         $folgt = $q.id -eq $script:einst.verfolgt
         New-Menuepunkt $menue $(if ($folgt) { 'Nicht mehr verfolgen' } else { 'Auf der Minimap verfolgen' }) $(if ($folgt) { '' } else { $q.id }) { Set-Verfolgt $this.Tag; Update-Leiste }
         New-Menuepunkt $menue 'Tag im Kalender wählen' $q.id { Start-Planung $this.Tag }
+        if (-not $q.wiederholung -and -not $q.zeit) {
+            New-Menuepunkt $menue $(if ($q.termin) { 'Zur Aufgabe machen, bleibt bis zum Abhaken' } else { 'Zum Termin machen, nur an diesem Tag' }) @($q.id, (-not $q.termin)) { Switch-Termin $this.Tag[0] $this.Tag[1] }
+        }
         if (-not $q.wiederholung) { New-Menuepunkt $menue 'Ins Notizbuch legen' $q.id { $id = $this.Tag; Invoke-Aktion { Set-QuestDatum $id '' } } }
     }
     $wieder = New-Object Windows.Controls.MenuItem; $wieder.Header = 'Wiederholen'
@@ -356,7 +360,7 @@ function Update-Leiste {
     $ui.TagDatum.Text = $script:tag.ToString($(if ([Math]::Abs($abstand) -le 1) { 'dddd, d. MMMM' } else { 'd. MMMM yyyy' }), $script:De)
     $ui.Heute.Visibility = if ($abstand -eq 0) { 'Collapsed' } else { 'Visible' }
 
-    $eintraege = @(Get-TagesQuests $alle $script:tag $script:heute)
+    $eintraege = @(Get-TagesQuests $alle $script:tag $script:heute -MitOffenen)
     $uhr = $jetzt.ToString('HH:mm', $script:Inv)
     $naechster = if ($abstand -eq 0) { $eintraege | Where-Object { $_.bereich -eq 'Termine' -and -not $_.fertig -and $_.quest.zeit -gt $uhr } | Select-Object -First 1 }
     Add-TagesListe $ui.Liste $eintraege $script:tag $naechster.quest.id

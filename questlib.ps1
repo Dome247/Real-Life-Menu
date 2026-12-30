@@ -303,6 +303,7 @@ function Set-Wiederholung($q, [string]$art, [int]$abstand, [string]$ab) {
     if (-not $art) { $q.bis = '' }
 }
 # Löschen. Wurde eine Quest schon öfter erledigt, verschwindet sie überall, bleibt aber in der Chronik. Nochmal löschen entfernt sie auch dort.
+function Set-Termin($q, [bool]$an) { $q | Add-Member termin $an -Force }
 function Remove-Quest($liste, $q) {
     if (-not $q.beendet -and @($q.erledigtTage | Where-Object { $_ }).Count) { $q | Add-Member beendet $true -Force } else { [void]$liste.Remove($q) }
 }
@@ -329,48 +330,57 @@ function Test-SerieAmTag($q, [datetime]$tag) {
     return $false
 }
 
-# Was steht an einem Tag in der Leiste? Offenes von früher wandert automatisch auf heute.
-function Get-TagesQuests($quests, [datetime]$tag, [datetime]$heute) {
+# Termine gehören zu ihrem Tag: alles mit Uhrzeit und was als Termin markiert ist. Aufgaben bleiben stehen, bis sie abgehakt sind.
+function Test-Termin($q) { [bool]($q.zeit -or $q.termin) }
+# Was steht an einem Tag in der Leiste? Offene Aufgaben von früher stehen heute, mit -MitOffenen auch an allen Tagen danach.
+function Get-TagesQuests($quests, [datetime]$tag, [datetime]$heute, [switch]$MitOffenen) {
     $t = ConvertTo-Tag $tag; $h = ConvertTo-Tag $heute
     $nr = 0
     $treffer = foreach ($q in $quests) {
         $nr++
         if ($q.beendet) { continue }
-        $fertig = $false; $bereich = $null
-        $offenHeute = $t -eq $h -and [string]::CompareOrdinal($q.datum, $h) -le 0
+        $fertig = $false; $bereich = $null; $art = if (Test-Termin $q) { 'Termine' } else { 'Aufgaben' }
+        $offenHeute = ($t -eq $h -or ($MitOffenen -and $art -eq 'Aufgaben' -and [string]::CompareOrdinal($t, $h) -gt 0)) -and [string]::CompareOrdinal($q.datum, $h) -le 0
         if ($q.wiederholung -eq 'nachErledigung') {
-            if ($offenHeute -or ($q.datum -eq $t -and [string]::CompareOrdinal($t, $h) -gt 0)) { $bereich = if ($q.zeit) { 'Termine' } else { 'Aufgaben' } }
-            elseif (@($q.erledigtTage) -contains $t) { $fertig = $true; $bereich = if ($q.zeit) { 'Termine' } else { 'Aufgaben' } }
+            if ($offenHeute -or ($q.datum -eq $t -and [string]::CompareOrdinal($t, $h) -gt 0)) { $bereich = $art }
+            elseif (@($q.erledigtTage) -contains $t) { $fertig = $true; $bereich = $art }
         } elseif ($q.wiederholung) {
             $fertig = @($q.erledigtTage) -contains $t   # Erledigtes bleibt stehen, auch wenn der Rhythmus später geändert wurde
             if ($fertig -or (Test-SerieAmTag $q $tag)) {
-                $bereich = if ($q.zeit) { 'Termine' } else { 'Aufgaben' }
+                $bereich = $art
             }
         } elseif ($q.erledigtAm) {
             $zeigen = if ([string]::CompareOrdinal($q.datum, $q.erledigtAm) -gt 0) { $q.datum } else { $q.erledigtAm }
-            if ($zeigen -eq $t) { $fertig = $true; $bereich = if ($q.zeit) { 'Termine' } else { 'Aufgaben' } }
+            if ($zeigen -eq $t) { $fertig = $true; $bereich = $art }
         } elseif (-not $q.datum) {
             continue   # ohne Tag: steht im Notizbuch
-        } elseif ($q.datum -eq $t -and [string]::CompareOrdinal($t, $h) -ge 0) {
-            $bereich = if ($q.zeit) { 'Termine' } else { 'Aufgaben' }
-        } elseif ($t -eq $h -and [string]::CompareOrdinal($q.datum, $h) -lt 0) {
-            $bereich = 'Noch offen'
+        } elseif ($art -eq 'Termine') {
+            if ($q.datum -eq $t) { $bereich = $art }   # auch vergangene bleiben an ihrem Tag sichtbar
+        } elseif ($offenHeute -or ($q.datum -eq $t -and [string]::CompareOrdinal($t, $h) -gt 0) -or
+            ($MitOffenen -and [string]::CompareOrdinal($t, $h) -gt 0 -and [string]::CompareOrdinal($q.datum, $t) -lt 0)) {
+            $bereich = $art
         }
         if ($q.bonus -and $bereich) { $bereich = 'Bonusquests' }
         if ($bereich) { [pscustomobject]@{ quest = $q; bereich = $bereich; fertig = $fertig; nr = $nr } }
     }
-    $treffer | Sort-Object @{ e = { [array]::IndexOf(@('Noch offen', 'Termine', 'Aufgaben', 'Bonusquests'), $_.bereich) } },
-        @{ e = { if ($_.bereich -eq 'Noch offen') { $_.quest.datum } else { '' } } }, @{ e = { $_.quest.zeit } }, @{ e = { $_.fertig } }, nr
+    $treffer | Sort-Object @{ e = { [array]::IndexOf(@('Termine', 'Aufgaben', 'Bonusquests'), $_.bereich) } }, @{ e = { $_.quest.zeit } }, @{ e = { $_.fertig } }, nr
 }
 
 function Set-FertigFeld($q, [bool]$Fertig, [datetime]$Tag) {
+    $heute = (Get-Date).Date
     if ($q.wiederholung) {
+        # Eine längst fällige Aufgabe steht auch unter morgen, abgehakt wird sie trotzdem heute.
+        if ($Fertig -and $q.wiederholung -eq 'nachErledigung' -and $Tag -gt $heute -and [string]::CompareOrdinal($q.datum, (ConvertTo-Tag $heute)) -le 0) { $Tag = $heute }
         $t = ConvertTo-Tag $Tag
         $tage = @(@($q.erledigtTage) | Where-Object { $_ -and $_ -ne $t })
         if ($Fertig) { $tage += $t }
         $q.erledigtTage = $tage
         if ($q.wiederholung -eq 'nachErledigung') { $q.datum = ConvertTo-Tag $(if ($Fertig) { $Tag.AddDays([Math]::Max(1, $q.abstand)) } else { $Tag }) }
-    } else { $q.erledigtAm = if ($Fertig) { ConvertTo-Tag (Get-Date) } else { '' } }
+    } else {
+        # Ein vergangener Termin war an seinem Tag, eine Aufgabe ist heute erledigt.
+        $t = ConvertTo-Tag $heute
+        $q.erledigtAm = if (-not $Fertig) { '' } elseif ($q.datum -and (Test-Termin $q) -and [string]::CompareOrdinal($q.datum, $t) -lt 0) { $q.datum } else { $t }
+    }
 }
 function Set-QuestFertig([string]$Id, [bool]$Fertig, [datetime]$Tag) {
     Edit-Quests {
