@@ -38,7 +38,7 @@ $script:farben = [Windows.Markup.XamlReader]::Parse(@"
 </ResourceDictionary>
 "@)
 
-$script:einst = @{ links = $null; oben = $null; vorn = $false; design = 'Nacht'; muster = 'Keins'; hinten = ''; schrift = ''; akzent = ''; deckkraft = 94; karte = $true; wetter = $true; startort = ''; zoom = 14; verfolgt = ''; gourmet = $true; gourmetRegion = ''; kiAnbieter = 'Claude'; modellClaude = ''; modellChatGPT = ''; modellDeepSeek = ''; logoAuto = $false }
+$script:einst = @{ links = $null; oben = $null; vorn = $false; design = 'Nacht'; muster = 'Keins'; hinten = ''; schrift = ''; akzent = ''; deckkraft = 94; karte = $true; wetter = $true; startort = ''; zoom = 14; verfolgt = ''; gourmet = $true; gourmetRegion = ''; kiAnbieter = 'Claude'; modellClaude = ''; modellChatGPT = ''; modellDeepSeek = ''; logoAuto = $false; sprache = '' }
 $script:EinstDatei = Join-Path (Split-Path $script:QuestDatei) 'einstellungen.json'
 
 function Read-Einstellungen {

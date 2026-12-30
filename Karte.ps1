@@ -44,7 +44,7 @@ function Save-Orte {
 # Das eigene Land zuerst: "Freiburg" soll in Deutschland liegen und nicht in der Schweiz.
 $script:Land = [Globalization.RegionInfo]::CurrentRegion.TwoLetterISORegionName.ToLower()
 function Get-OrtSchluessel([string]$text, $nahe) {
-    $k = "$($script:Land)|$($text.Trim().ToLower())"
+    $k = $(if ($script:sprache -ne 'de') { "$($script:sprache)|" }) + "$($script:Land)|$($text.Trim().ToLower())"
     if ($nahe) { $k += [string]::Format($script:Inv, '|{0:0.0},{1:0.0}', $nahe.lat, $nahe.lon) }
     $k
 }
@@ -66,7 +66,7 @@ function Get-Ort([string]$text, $nahe, [switch]$genau) {
     return $null
 }
 function Start-Ortsuche($o) {
-    $url = 'https://nominatim.openstreetmap.org/search?format=json&limit=1&accept-language=de&polygon_geojson=1&polygon_threshold=0.0003&q=' + [Uri]::EscapeDataString($o.text)
+    $url = 'https://nominatim.openstreetmap.org/search?format=json&limit=1&polygon_geojson=1&polygon_threshold=0.0003&accept-language=' + $script:sprache + '&q=' + [Uri]::EscapeDataString($o.text)
     if ($o.stufe -eq 'land') { $url += "&countrycodes=$($script:Land)" }
     if ($o.stufe -eq 'nahe') {
         # Erst in der Umgebung suchen, damit "Rewe" nicht am anderen Ende der Welt landet.
@@ -91,8 +91,9 @@ function Complete-Ortsuche($o, [string]$json) {
         $schritt = [Math]::Max(1, [Math]::Ceiling($punkte.Count / 300))
         $ring = @(for ($i = 0; $i -lt $punkte.Count; $i += $schritt) { [string]::Format($script:Inv, '{0:0.00000},{1:0.00000}', $punkte[$i][0], $punkte[$i][1]) }) -join ' '
     }
+    # Manche Sprachen liefern mehrere Schreibweisen: "德国;德國"
     $script:orte[$o.schluessel] = [pscustomobject]@{
-        schluessel = $o.schluessel; name = [string]$treffer.display_name; lat = $lat; lon = $lon; flaeche = $ring
+        schluessel = $o.schluessel; name = ([string]$treffer.display_name -replace ';[^,]*', ''); lat = $lat; lon = $lon; flaeche = $ring
         radius = $(if ($groesse -gt 250 -and $treffer.class -ne 'highway' -and -not $ring) { [int]($groesse / 2) } else { 0 })
     }
     Save-Orte
@@ -108,7 +109,7 @@ function Get-Weltpunkt([double]$lat, [double]$lon, [int]$z) {
     $n = 256 * [Math]::Pow(2, $z); $s = [Math]::Sin($lat * [Math]::PI / 180)
     New-Object Windows.Point (($lon + 180) / 360 * $n), ((0.5 - [Math]::Log((1 + $s) / (1 - $s)) / (4 * [Math]::PI)) * $n)
 }
-function Format-Strecke([double]$m) { if ($m -lt 950) { "$([Math]::Round($m / 10) * 10) m" } else { ($m / 1000).ToString($(if ($m -lt 20000) { '0.0' } else { '0' }), $script:De) + ' km' } }
+function Format-Strecke([double]$m) { if ($m -lt 950) { (L "{0} m" $([Math]::Round($m / 10) * 10)) } else { ($m / 1000).ToString($(if ($m -lt 20000) { '0.0' } else { '0' }), $script:Kultur) + (L ' km') } }
 
 # --- Route ------------------------------------------------------------------------------------------
 function Get-Route($von, $nach) {
@@ -123,7 +124,7 @@ function Get-Route($von, $nach) {
 }
 function Complete-Route($d, [string]$json) {
     $r = (ConvertFrom-Json $json).routes | Select-Object -First 1
-    if (-not $r) { throw 'Keine Route' }
+    if (-not $r) { throw (L 'Keine Route') }
     $p = $r.geometry.coordinates
     $schritt = [Math]::Max(1, [Math]::Ceiling($p.Count / 1500))
     # Der Anfang bleibt genau, denn nur er liegt sicher auf der Karte.
@@ -157,7 +158,7 @@ $kartenuhr.Add_Tick({
         if (-not $a.aufgabe.IsCompleted) { continue }
         $script:abrufe.Remove($k); $neu = $true
         try {
-            if ($a.aufgabe.IsFaulted -or $a.aufgabe.IsCanceled) { throw 'Download fehlgeschlagen' }
+            if ($a.aufgabe.IsFaulted -or $a.aufgabe.IsCanceled) { throw (L 'Download fehlgeschlagen') }
             switch ($a.art) {
                 'kachel' {
                     $bytes = [byte[]]$a.aufgabe.Result
@@ -200,8 +201,8 @@ function Update-Karte {
     $ui.KarteFeld.Visibility = 'Collapsed'; $ui.KarteEinrichten.Visibility = 'Collapsed'; $ui.KarteInfo.Visibility = 'Visible'
     if (-not $script:einst.startort) { $ui.KarteEinrichten.Visibility = 'Visible'; $ui.KarteInfo.Visibility = 'Collapsed'; return }
     $heim = Get-Ort $script:einst.startort $null
-    if (-not $heim) { $ui.KarteInfo.Text = $(if ($script:sperre["ort:$(Get-OrtSchluessel $script:einst.startort $null)"]) { 'Karte gerade nicht erreichbar' } else { 'Karte wird geladen …' }); return }
-    if ($heim.fehlt) { $ui.KarteInfo.Text = "Startort »$($script:einst.startort)« nicht gefunden"; $ui.KarteEinrichten.Visibility = 'Visible'; return }
+    if (-not $heim) { $ui.KarteInfo.Text = $(if ($script:sperre["ort:$(Get-OrtSchluessel $script:einst.startort $null)"]) { (L 'Karte gerade nicht erreichbar') } else { (L 'Karte wird geladen …') }); return }
+    if ($heim.fehlt) { $ui.KarteInfo.Text = (L "Startort »{0}« nicht gefunden" $($script:einst.startort)); $ui.KarteEinrichten.Visibility = 'Visible'; return }
     $ui.KarteFeld.Visibility = 'Visible'
 
     $z = [int]$script:einst.zoom; $r = $script:KR
@@ -211,7 +212,7 @@ function Update-Karte {
     # Verfolgte Quest zuerst, dann die Quests des gezeigten Tages
     $ziele = @(foreach ($q in $script:kartenQuests) {
         $wohin = Get-Zielort $q; $b = Find-BesondererOrt $wohin
-        if (-not $b -and ($wohin -match '(?i)^\s*(online|telefon)\s*$' -or (Get-Ortskennung $wohin) -eq 'zuhause')) { continue }
+        if (-not $b -and ($wohin -match '(?i)^\s*(online|telefon|phone|t[eé]l[eé]phone|en ligne|tel[eé]fono|онлайн|телефон|电话|在线|线上)\s*$' -or (Get-Ortskennung $wohin) -eq 'zuhause')) { continue }
         $o = if ($b) { Get-Ort $b.ort $heim -genau } else { Get-Ort $wohin $heim }
         if ($o -and -not $o.fehlt) { @{ quest = $q; ort = $o; verfolgt = $q.id -eq $script:einst.verfolgt } }
         elseif ($q.id -eq $script:einst.verfolgt) { @{ quest = $q; ort = $null; verfolgt = $true; fehlt = [bool]$o.fehlt } }
@@ -314,20 +315,20 @@ function Update-Karte {
     $n = $dreher.Transform((New-Object Windows.Point $r, 1))
     [Windows.Controls.Canvas]::SetLeft($ui.KarteNord, $n.X); [Windows.Controls.Canvas]::SetTop($ui.KarteNord, $n.Y)
 
-    $ui.KarteInfo.Text = if ($route) { "$($aktiv.quest.titel): $(Format-Strecke $route.meter), $(if ($route.minuten -ge 60) { "$([Math]::Floor($route.minuten / 60)) Std. $($route.minuten % 60) Min." } else { "$($route.minuten) Min." }) $(if ($route.art -eq 'foot') { 'zu Fuß' } else { 'mit dem Auto' })" }
-    elseif ($aktiv.ort -and (Get-Entfernung $heim.lat $heim.lon $aktiv.ort.lat $aktiv.ort.lon) -lt 40) { "$($aktiv.quest.titel): direkt am Startort" }
-    elseif ($aktiv.ort) { "$($aktiv.quest.titel): $(Format-Strecke (Get-Entfernung $heim.lat $heim.lon $aktiv.ort.lat $aktiv.ort.lon)) Luftlinie" }
-    elseif ($aktiv.fehlt) { "Ort »$(Get-Zielort $aktiv.quest)« nicht gefunden" }
-    elseif ($aktiv) { 'Ort wird gesucht …' }
+    $ui.KarteInfo.Text = if ($route) { "$($aktiv.quest.titel): $(Format-Strecke $route.meter), $(if ($route.minuten -ge 60) { (L "{0} Std. {1} Min." $([Math]::Floor($route.minuten / 60)) $($route.minuten % 60)) } else { (L "{0} Min." $($route.minuten)) }) $(if ($route.art -eq 'foot') { (L 'zu Fuß') } else { (L 'mit dem Auto') })" }
+    elseif ($aktiv.ort -and (Get-Entfernung $heim.lat $heim.lon $aktiv.ort.lat $aktiv.ort.lon) -lt 40) { (L "{0}: direkt am Startort" $($aktiv.quest.titel)) }
+    elseif ($aktiv.ort) { (L "{0}: {1} Luftlinie" $($aktiv.quest.titel) $(Format-Strecke (Get-Entfernung $heim.lat $heim.lon $aktiv.ort.lat $aktiv.ort.lon))) }
+    elseif ($aktiv.fehlt) { (L "Ort »{0}« nicht gefunden" $(Get-Zielort $aktiv.quest)) }
+    elseif ($aktiv) { (L 'Ort wird gesucht …') }
     else { Get-KurzName $heim.name $script:einst.startort }
     $ui.KarteInfo.Visibility = if ($ui.KarteInfo.Text) { 'Visible' } else { 'Collapsed' }
 }
 
-# "Göttingen, Landkreis Göttingen, Niedersachsen, Deutschland" -> "Göttingen, Niedersachsen, Deutschland"
+# "Lüneburg, Landkreis Lüneburg, Niedersachsen, Deutschland" -> "Lüneburg, Niedersachsen, Deutschland"
 # $gesucht: der eingegebene Text. Ein Lokal im selben Haus wird nur genannt, wenn danach gesucht wurde.
 function Get-KurzName([string]$name, [string]$gesucht) {
-    $t = @($name -split '\s*,\s*' | Where-Object { $_ -and $_ -notmatch '^\d{4,5}$|^(Landkreis|Kreis|Regierungsbezirk)\b' })
-    # Adresse: "5, Hauptstraße, Altstadt, Göttingen, ..." -> "Hauptstraße 5, Göttingen"
+    $t = @($name -split '\s*,\s*' | Where-Object { $_ -and $_ -notmatch '^\d{4,6}$|^\d\d-\d{3}$|^(Landkreis|Kreis|Regierungsbezirk)\b' })
+    # Adresse: "5, Hauptstraße, Altstadt, Lüneburg, ..." -> "Hauptstraße 5, Lüneburg"
     $stadt = if ($t.Count -ge 5) { if ($t[-2] -in 'Berlin', 'Hamburg') { $t[-2] } else { $t[-3] } }
     if ($stadt -and $t[0] -match '^\d+\s*[a-zA-Z]?$') { return "$($t[1]) $($t[0]), $stadt" }
     if ($stadt -and $t.Count -ge 6 -and $t[1] -match '^\d+\s*[a-zA-Z]?$') {

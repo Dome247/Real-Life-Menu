@@ -60,7 +60,7 @@ $script:letzteEingabe = Get-Date
 function Set-Mikro([bool]$an) {
     $script:hoert = $an; $script:letzteEingabe = Get-Date; $script:diktatWar = $false; $script:diktatEnde = $null
     Set-Farbe $ui.Mikro $(if ($an) { 'Fehler' } else { 'Akzent' })
-    $ui.Hinweis.Text = if ($an) { 'Ich höre zu …' } else { 'Sag oder schreib, was ich tun soll' }
+    $ui.Hinweis.Text = if ($an) { (L 'Ich höre zu …') } else { (L 'Sag oder schreib, was ich tun soll') }
     if ($an) { $sprechuhr.Start() } elseif (-not $ui.Eingabe.IsKeyboardFocused) { $sprechuhr.Stop() }
 }
 function Send-WinH {
@@ -90,7 +90,7 @@ $sprechuhr.Add_Tick({
 })
 function Switch-Mikro {
     [void]$fenster.Activate(); [void]$ui.Eingabe.Focus()
-    try { Send-WinH; if ($script:hoert) { $script:diktatEnde = Get-Date } else { Set-Mikro $true } } catch { Show-Meldung "Diktat ließ sich nicht öffnen: $($_.Exception.Message)" }
+    try { Send-WinH; if ($script:hoert) { $script:diktatEnde = Get-Date } else { Set-Mikro $true } } catch { Show-Meldung (L "Diktat ließ sich nicht öffnen: {0}" $($_.Exception.Message)) }
 }
 function Register-Diktat {
     $ui.Mikro.Add_Click({ Switch-Mikro })

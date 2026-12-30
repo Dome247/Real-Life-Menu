@@ -26,7 +26,7 @@ function Save-WetterSpeicher {
 function Start-Wetterabruf($heim) {
     $ort = Get-WetterOrt $heim
     if (-not $script:wetter -or $script:wetter.ort -ne $ort) {
-        $script:wetter = @{ ort = $ort; zeit = [datetime]::MinValue; warnzeit = [datetime]::MinValue; daten = $null; warnungen = @(); vorhersage = ''; warntext = ''; deutsch = $heim.name -match 'Deutschland\s*$|^-?\d+\.\d+, ' }
+        $script:wetter = @{ ort = $ort; zeit = [datetime]::MinValue; warnzeit = [datetime]::MinValue; daten = $null; warnungen = @(); vorhersage = ''; warntext = ''; deutsch = $heim.name -match '(Deutschland|Germany|Allemagne|德国|Alemania|Germania|Niemcy|Германия)\s*$|^-?\d+\.\d+, ' }
         Read-WetterSpeicher $ort
     }
     $lat, $lon = $ort.Split(','); $alt = (Get-Date).AddMinutes(-15)
@@ -49,7 +49,7 @@ function Complete-Wetter([string]$ort, [string]$art, [string]$json) {
 # --- Lesen ------------------------------------------------------------------------------------------
 function ConvertFrom-Vorhersage([string]$json) {
     $r = ConvertFrom-Json $json
-    if (-not $r.current -or -not $r.hourly) { throw 'Unklare Wetterdaten' }
+    if (-not $r.current -or -not $r.hourly) { throw (L 'Unklare Wetterdaten') }
     $zeit = { param($u) [DateTimeOffset]::FromUnixTimeSeconds([long]$u).LocalDateTime }
     $c = $r.current; $h = $r.hourly; $d = $r.daily
     @{
@@ -69,12 +69,15 @@ function ConvertFrom-Vorhersage([string]$json) {
 }
 function ConvertFrom-Warnungen([string]$json) {
     $r = ConvertFrom-Json $json
-    if ($null -eq $r.PSObject.Properties['alerts']) { throw 'Unklare Warndaten' }
+    if ($null -eq $r.PSObject.Properties['alerts']) { throw (L 'Unklare Warndaten') }
+    $ereignis, $beschreibung, $anweisung = 'event', 'description', 'instruction' | ForEach-Object { "${_}_$(if ($script:sprache -eq 'de') { 'de' } else { 'en' })" }
     foreach ($a in $r.alerts) {
         if ($a.status -ne 'actual' -or $a.response_type -eq 'allclear') { continue }
         $ab = [DateTimeOffset]::Parse($(if ($a.onset) { $a.onset } else { $a.effective }), $script:Inv).LocalDateTime
         [pscustomobject]@{
-            name = $script:De.TextInfo.ToTitleCase(([string]$a.event_de).ToLower($script:De)); text = "$($a.description_de)`n`n$($a.instruction_de)".Trim()
+            # Den Deutschen Wetterdienst gibt es auf Deutsch und Englisch, andere Sprachen bekommen Englisch.
+            ereignis = [string]$a.event_de
+            name = $script:Kultur.TextInfo.ToTitleCase(([string]$a.$ereignis).ToLower($script:Kultur)); text = "$($a.$beschreibung)`n`n$($a.$anweisung)".Trim()
             ab = $ab; bis = $(if ($a.expires) { [DateTimeOffset]::Parse($a.expires, $script:Inv).LocalDateTime } else { $ab.AddHours(24) })
             stufe = $(switch ($a.severity) { 'minor' { 1 } 'moderate' { 2 } default { 3 } })
             ueber = $(if ($a.description_de -match 'oberhalb (?:von )?(\d+) m') { [int]$Matches[1] } else { 0 })
@@ -87,11 +90,11 @@ $script:EisCodes = 56, 57, 66, 67
 $script:SchneeCodes = 71, 73, 75, 77, 85, 86
 function Get-WetterName([int]$code, [bool]$hell = $true) {
     switch ($code) {
-        0 { if ($hell) { 'Sonnig' } else { 'Klar' } } 1 { if ($hell) { 'Meist sonnig' } else { 'Meist klar' } } 2 { 'Teils bewölkt' } 3 { 'Bedeckt' }
-        { $_ -in 45, 48 } { 'Nebel' } { $_ -in 51, 53, 55 } { 'Nieselregen' } { $_ -in $script:EisCodes } { 'Gefrierender Regen' }
-        61 { 'Leichter Regen' } 63 { 'Regen' } 65 { 'Starker Regen' } 71 { 'Leichter Schneefall' } { $_ -in 73, 77 } { 'Schneefall' } 75 { 'Starker Schneefall' }
-        { $_ -in 80, 81 } { 'Regenschauer' } 82 { 'Starke Regenschauer' } { $_ -in 85, 86 } { 'Schneeschauer' } 95 { 'Gewitter' } { $_ -in 96, 99 } { 'Gewitter mit Hagel' }
-        default { 'Wetter' }
+        0 { if ($hell) { (L 'Sonnig') } else { (L 'Klar') } } 1 { if ($hell) { (L 'Meist sonnig') } else { (L 'Meist klar') } } 2 { (L 'Teils bewölkt') } 3 { (L 'Bedeckt') }
+        { $_ -in 45, 48 } { (L 'Nebel') } { $_ -in 51, 53, 55 } { (L 'Nieselregen') } { $_ -in $script:EisCodes } { (L 'Gefrierender Regen') }
+        61 { (L 'Leichter Regen') } 63 { (L 'Regen') } 65 { (L 'Starker Regen') } 71 { (L 'Leichter Schneefall') } { $_ -in 73, 77 } { (L 'Schneefall') } 75 { (L 'Starker Schneefall') }
+        { $_ -in 80, 81 } { (L 'Regenschauer') } 82 { (L 'Starke Regenschauer') } { $_ -in 85, 86 } { (L 'Schneeschauer') } 95 { (L 'Gewitter') } { $_ -in 96, 99 } { (L 'Gewitter mit Hagel') }
+        default { (L 'Wetter') }
     }
 }
 function Get-WetterZeichen([int]$code, [bool]$hell = $true) {
@@ -100,7 +103,7 @@ function Get-WetterZeichen([int]$code, [bool]$hell = $true) {
         elseif ($code -ge 95) { 0x26A1 } elseif ($code -in $script:SchneeCodes) { 0x2744 } else { 0x2614 }))
 }
 # Windstufen wie beim Deutschen Wetterdienst
-function Get-BoeenName([double]$b) { if ($b -ge 118) { 'Orkanböen' } elseif ($b -ge 103) { 'Orkanartige Böen' } elseif ($b -ge 89) { 'Schwere Sturmböen' } elseif ($b -ge 65) { 'Sturmböen' } else { 'Windböen' } }
+function Get-BoeenName([double]$b) { if ($b -ge 118) { (L 'Orkanböen') } elseif ($b -ge 103) { (L 'Orkanartige Böen') } elseif ($b -ge 89) { (L 'Schwere Sturmböen') } elseif ($b -ge 65) { (L 'Sturmböen') } else { (L 'Windböen') } }
 function Get-BoeenStufe([double]$b) { if ($b -ge 89) { 3 } elseif ($b -ge 65) { 2 } else { 1 } }
 function Format-Grad([double]$t) { "$([int][Math]::Round($t))°" }
 function Test-Nass($s) { $s.regen -ge 0.5 -or ($s.regen -ge 0.2 -and $s.wahrsch -ge 40) }
@@ -111,12 +114,12 @@ function Get-TagesHinweise($stunden, [string]$vor, $jetzt) {
     $stunden = @($stunden)
     if (-not $stunden.Count) { return }
     $ende = $stunden[-1].zeit.AddHours(1)
-    $ab = { param($s) if ($jetzt -and $s -eq $stunden[0]) { 'in der nächsten Stunde' } else { "ab etwa $($s.zeit.Hour) Uhr" } }
+    $ab = { param($s) if ($jetzt -and $s -eq $stunden[0]) { (L 'in der nächsten Stunde') } else { (L "ab etwa {0} Uhr" $($s.zeit.Hour)) } }
 
     $eis = $stunden | Where-Object { $_.code -in $script:EisCodes -and $_.regen -gt 0 } | Select-Object -First 1
-    if ($eis) { New-Hinweis 3 'eis' "${vor}Gefrierender Regen $(& $ab $eis), Glatteisgefahr" $eis.zeit }
+    if ($eis) { New-Hinweis 3 'eis' (L "{0}Gefrierender Regen {1}, Glatteisgefahr" ${vor} $(& $ab $eis)) $eis.zeit }
     $blitz = $stunden | Where-Object { $_.code -ge 95 } | Select-Object -First 1
-    if ($blitz) { New-Hinweis 2 'gewitter' "${vor}Gewitter möglich $(& $ab $blitz)" $blitz.zeit }
+    if ($blitz) { New-Hinweis 2 'gewitter' (L "{0}Gewitter möglich {1}" ${vor} $(& $ab $blitz)) $blitz.zeit }
 
     # Regen: läuft er schon, zählt das Ende, sonst der Anfang des nächsten Regens. Kurze Pausen gehören dazu.
     $nass = $jetzt -and ($jetzt.regen -gt 0 -or $jetzt.code -ge 51) -and $stunden[0].regen -ge 0.1
@@ -126,11 +129,11 @@ function Get-TagesHinweise($stunden, [string]$vor, $jetzt) {
         for ($i = $start; $i -lt $stunden.Count -and $i -le $letzte + 2; $i++) { if ($stunden[$i].regen -ge 0.1) { $letzte = $i } }
         $teil = $stunden[$start..$letzte]; $staerke = ($teil | Measure-Object regen -Maximum).Maximum
         $schnee = @($teil | Where-Object { $_.code -in $script:SchneeCodes }).Count * 2 -gt $teil.Count
-        $was = if ($schnee) { 'Schnee' } elseif ($staerke -ge 4) { 'Kräftiger Regen' } elseif ($staerke -lt 0.5) { 'Leichter Regen' } else { 'Regen' }
+        $was = if ($schnee) { (L 'Schnee') } elseif ($staerke -ge 4) { (L 'Kräftiger Regen') } elseif ($staerke -lt 0.5) { (L 'Leichter Regen') } else { (L 'Regen') }
         $bis = $stunden[$letzte].zeit.AddHours(1); $offen = $bis -ge $ende
-        $wann = if ($nass) { if ($offen) { 'hält heute an' } else { "noch bis etwa $($bis.Hour) Uhr" } }
-        elseif ($offen -or ($jetzt -and $start -eq 0)) { & $ab $stunden[$start] } else { "etwa $($stunden[$start].zeit.Hour) bis $($bis.Hour) Uhr" }
-        if (-not $offen -and ($stunden | Where-Object { $_.zeit -ge $bis -and (Test-Nass $_) })) { $wann += ', später wieder' }
+        $wann = if ($nass) { if ($offen) { (L 'hält heute an') } else { (L "noch bis etwa {0} Uhr" $($bis.Hour)) } }
+        elseif ($offen -or ($jetzt -and $start -eq 0)) { & $ab $stunden[$start] } else { (L "etwa {0} bis {1} Uhr" $($stunden[$start].zeit.Hour) $($bis.Hour)) }
+        if (-not $offen -and ($stunden | Where-Object { $_.zeit -ge $bis -and (Test-Nass $_) })) { $wann += (L ', später wieder') }
         New-Hinweis $(if ($staerke -ge 4 -or $schnee) { 2 } else { 1 }) $(if ($schnee) { 'schnee' } else { 'regen' }) "$vor$was $wann" $stunden[$start].zeit
     }
 
@@ -138,26 +141,26 @@ function Get-TagesHinweise($stunden, [string]$vor, $jetzt) {
     if ($spitze.boeen -ge 50 -and (-not $jetzt -or $spitze.boeen -ge 65 -or $spitze.boeen -ge $jetzt.boeen + 12)) {
         $grenze = [Math]::Max(50, $spitze.boeen * 0.85)
         $erste = $stunden | Where-Object { $_.boeen -ge $grenze } | Select-Object -First 1
-        New-Hinweis (Get-BoeenStufe $spitze.boeen) 'wind' "$vor$(Get-BoeenName $spitze.boeen) bis $([int]$spitze.boeen) km/h $(& $ab $erste)" $erste.zeit
+        New-Hinweis (Get-BoeenStufe $spitze.boeen) 'wind' (L "{0}{1} bis {2} km/h {3}" $vor $(Get-BoeenName $spitze.boeen) $([int]$spitze.boeen) $(& $ab $erste)) $erste.zeit
     }
 
     $glatt = $null
     for ($i = 0; $i -lt $stunden.Count -and -not $glatt; $i++) {
         if ($stunden[$i].temp -le 0 -and ($stunden[[Math]::Max(0, $i - 4)..$i] | Measure-Object regen -Sum).Sum -ge 0.5) { $glatt = $stunden[$i] }
     }
-    if ($glatt -and -not $eis) { New-Hinweis 2 'eis' "${vor}Glätte möglich $(& $ab $glatt)" $glatt.zeit }
+    if ($glatt -and -not $eis) { New-Hinweis 2 'eis' (L "{0}Glätte möglich {1}" ${vor} $(& $ab $glatt)) $glatt.zeit }
 
     if ($jetzt) {
         $kalt = $stunden | Sort-Object temp, zeit | Select-Object -First 1; $warm = $stunden | Sort-Object @{ e = 'temp'; Descending = $true }, zeit | Select-Object -First 1
         $frost = $stunden | Where-Object { $_.temp -lt 0 } | Select-Object -First 1
-        if ($jetzt.temp - $kalt.temp -ge 8) { New-Hinweis $(if ($jetzt.temp - $kalt.temp -ge 13) { 2 } else { 1 }) 'temperatur' "Kühlt bis $($kalt.zeit.Hour) Uhr auf $(Format-Grad $kalt.temp) ab" $kalt.zeit }
-        elseif ($frost -and $jetzt.temp -gt 1) { New-Hinweis 1 'temperatur' "Frost $(& $ab $frost), bis $(Format-Grad $kalt.temp)" $frost.zeit }
-        if ($warm.temp - $jetzt.temp -ge 8) { New-Hinweis 1 'waerme' "Wird bis $($warm.zeit.Hour) Uhr $(Format-Grad $warm.temp) warm" $warm.zeit }
+        if ($jetzt.temp - $kalt.temp -ge 8) { New-Hinweis $(if ($jetzt.temp - $kalt.temp -ge 13) { 2 } else { 1 }) 'temperatur' (L "Kühlt bis {0} Uhr auf {1} ab" $($kalt.zeit.Hour) $(Format-Grad $kalt.temp)) $kalt.zeit }
+        elseif ($frost -and $jetzt.temp -gt 1) { New-Hinweis 1 'temperatur' (L "Frost {0}, bis {1}" $(& $ab $frost) $(Format-Grad $kalt.temp)) $frost.zeit }
+        if ($warm.temp - $jetzt.temp -ge 8) { New-Hinweis 1 'waerme' (L "Wird bis {0} Uhr {1} warm" $($warm.zeit.Hour) $(Format-Grad $warm.temp)) $warm.zeit }
     }
     $heiss = $stunden | Sort-Object gefuehlt -Descending | Select-Object -First 1
-    if ($heiss.gefuehlt -ge 32) { New-Hinweis 2 'hitze' "${vor}Hitze, gefühlt bis $(Format-Grad $heiss.gefuehlt)" $heiss.zeit }
+    if ($heiss.gefuehlt -ge 32) { New-Hinweis 2 'hitze' (L "{0}Hitze, gefühlt bis {1}" ${vor} $(Format-Grad $heiss.gefuehlt)) $heiss.zeit }
     $sonne = $stunden | Sort-Object uv -Descending | Select-Object -First 1
-    if ($sonne.uv -ge 6) { New-Hinweis 1 'uv' "${vor}Starke Sonne, UV-Index $([int][Math]::Round($sonne.uv))" $sonne.zeit }
+    if ($sonne.uv -ge 6) { New-Hinweis 1 'uv' (L "{0}Starke Sonne, UV-Index {1}" ${vor} $([int][Math]::Round($sonne.uv))) $sonne.zeit }
 }
 
 # Die nächsten Tage: nur, worauf man sich früh einstellen will. Je heftiger, desto früher.
@@ -165,7 +168,7 @@ function Get-AusblickHinweise($tage, [datetime]$heute) {
     $basis = $tage | Where-Object { $_.tag -eq $heute } | Select-Object -First 1
     $kommend = @($tage | Where-Object { $_.tag -gt $heute })
     $fern = { param($t) ($t.tag - $heute).Days }
-    $namen = { param($treffer) (@($treffer | ForEach-Object { if ((& $fern $_) -eq 1) { 'Morgen' } else { $_.tag.ToString('dddd', $script:De) } }) -join ', ') + $(if ((& $fern @($treffer)[0]) -ge 4) { ' (noch unsicher)' }) }
+    $namen = { param($treffer) (@($treffer | ForEach-Object { if ((& $fern $_) -eq 1) { (L 'Morgen') } else { $_.tag.ToString('dddd', $script:Kultur) } }) -join ', ') + $(if ((& $fern @($treffer)[0]) -ge 4) { (L ' (noch unsicher)') }) }
     $melde = { param($treffer, $art, $feld, $stufe, $text)
         $treffer = @($treffer | Where-Object { $_ }); if (-not $treffer.Count) { return }
         $wert = ($treffer | Measure-Object $feld -Maximum).Maximum
@@ -173,24 +176,24 @@ function Get-AusblickHinweise($tage, [datetime]$heute) {
     }
     # Je Windstärke ein eigener Hinweis, damit ein Sturm morgen nicht wie der Orkan am Sonntag klingt.
     foreach ($g in ($kommend | Where-Object { $_.boeen -ge $(if ((& $fern $_) -le 3) { 70 } else { 89 }) } | Group-Object { Get-BoeenName $_.boeen })) {
-        & $melde $g.Group 'wind' 'boeen' { param($x) Get-BoeenStufe $x } { param($x) "$(Get-BoeenName $x) bis $([int]$x) km/h" }
+        & $melde $g.Group 'wind' 'boeen' { param($x) Get-BoeenStufe $x } { param($x) (L "{0} bis {1} km/h" $(Get-BoeenName $x) $([int]$x)) }
     }
     $nah = @($kommend | Where-Object { (& $fern $_) -le 3 })
-    & $melde ($nah | Where-Object { $_.regen -ge 25 -and $_.schnee -lt 5 }) 'regen' 'regen' { 2 } { param($x) "Sehr viel Regen, bis $([int]$x) l/m²" }
-    & $melde ($nah | Where-Object { $_.schnee -ge 5 }) 'schnee' 'schnee' { 2 } { param($x) "Viel Neuschnee, etwa $([int]$x) cm" }
-    & $melde ($nah | Where-Object { $_.code -in $script:EisCodes }) 'eis' 'code' { 2 } { 'Gefrierender Regen möglich, Glatteisgefahr' }
-    & $melde ($nah | Where-Object { $_.max -ge 33 }) 'hitze' 'max' { 2 } { param($x) "Hitze bis $(Format-Grad $x)" }
+    & $melde ($nah | Where-Object { $_.regen -ge 25 -and $_.schnee -lt 5 }) 'regen' 'regen' { 2 } { param($x) (L "Sehr viel Regen, bis {0} l/m²" $([int]$x)) }
+    & $melde ($nah | Where-Object { $_.schnee -ge 5 }) 'schnee' 'schnee' { 2 } { param($x) (L "Viel Neuschnee, etwa {0} cm" $([int]$x)) }
+    & $melde ($nah | Where-Object { $_.code -in $script:EisCodes }) 'eis' 'code' { 2 } { (L 'Gefrierender Regen möglich, Glatteisgefahr') }
+    & $melde ($nah | Where-Object { $_.max -ge 33 }) 'hitze' 'max' { 2 } { param($x) (L "Hitze bis {0}" $(Format-Grad $x)) }
     $frostig = @($nah | Where-Object { $_.min -le -10 })
-    if ($frostig) { New-Hinweis 2 'temperatur' "$(& $namen $frostig): Strenger Frost bis $(Format-Grad ($frostig | Measure-Object min -Minimum).Minimum)" $frostig[0].tag '' $frostig.Count }
+    if ($frostig) { New-Hinweis 2 'temperatur' (L "{0}: Strenger Frost bis {1}" $(& $namen $frostig) $(Format-Grad ($frostig | Measure-Object min -Minimum).Minimum)) $frostig[0].tag '' $frostig.Count }
     elseif ($basis) {
         $wechsel = $kommend | Where-Object { (& $fern $_) -le 2 -and [Math]::Abs($_.max - $basis.max) -ge 8 } | Select-Object -First 1
-        if ($wechsel) { New-Hinweis 1 'temperatur' "$(& $namen $wechsel): $([int][Math]::Abs([Math]::Round($wechsel.max - $basis.max)))° $(if ($wechsel.max -lt $basis.max) { 'kälter' } else { 'wärmer' }) als heute, höchstens $(Format-Grad $wechsel.max)" $wechsel.tag }
+        if ($wechsel) { New-Hinweis 1 'temperatur' (L "{0}: {1}° {2} als heute, höchstens {3}" $(& $namen $wechsel) $([int][Math]::Abs([Math]::Round($wechsel.max - $basis.max))) $(if ($wechsel.max -lt $basis.max) { (L 'kälter') } else { (L 'wärmer') }) $(Format-Grad $wechsel.max)) $wechsel.tag }
     }
 }
 
 function Format-Zeitpunkt([datetime]$z, [datetime]$heute) {
-    $tag = switch (($z.Date - $heute).Days) { 0 { 'heute' } 1 { 'morgen' } default { $z.ToString('dddd', $script:De) } }
-    "$tag $($z.Hour) Uhr"
+    $tag = switch (($z.Date - $heute).Days) { 0 { (L 'heute') } 1 { (L 'morgen') } default { $z.ToString('dddd', $script:Kultur) } }
+    (L "{0} {1} Uhr" $tag $($z.Hour))
 }
 
 # Alles zusammen, das Wichtigste zuerst.
@@ -198,14 +201,14 @@ function Get-WetterHinweise($daten, $warnungen, [datetime]$jetzt) {
     $heute = $jetzt.Date
     $amtlich = @(foreach ($w in $warnungen) {
         if ($w.bis -le $jetzt -or ($w.ueber -and $daten.hoehe -lt $w.ueber)) { continue }
-        $art = switch -Regex ($w.name) { 'Gewitter' { 'gewitter'; break } 'Böen|Sturm|Orkan' { 'wind'; break } 'Schnee' { 'schnee'; break } 'Glätte|Glatteis' { 'eis'; break } 'Regen' { 'regen'; break } 'Hitze' { 'hitze'; break } 'Frost' { 'temperatur'; break } default { 'sonst' } }
-        $wann = $(if ($w.ab -gt $jetzt) { "$(Format-Zeitpunkt $w.ab $heute) " }) + "bis $(if ($w.bis.Date -eq $(if ($w.ab -gt $jetzt) { $w.ab.Date } else { $heute })) { "$($w.bis.Hour) Uhr" } else { Format-Zeitpunkt $w.bis $heute })"
-        New-Hinweis $w.stufe $art "Amtliche Warnung: $($w.name), $wann" $w.ab $w.text | Add-Member bis $w.bis -PassThru
+        $art = switch -Regex ($(if ($w.ereignis) { $w.ereignis } else { $w.name })) { 'Gewitter' { 'gewitter'; break } 'Böen|Sturm|Orkan' { 'wind'; break } 'Schnee' { 'schnee'; break } 'Glätte|Glatteis' { 'eis'; break } 'Regen' { 'regen'; break } 'Hitze' { 'hitze'; break } 'Frost' { 'temperatur'; break } default { 'sonst' } }
+        $wann = $(if ($w.ab -gt $jetzt) { "$(Format-Zeitpunkt $w.ab $heute) " }) + (L "bis {0}" $(if ($w.bis.Date -eq $(if ($w.ab -gt $jetzt) { $w.ab.Date } else { $heute })) { (L "{0} Uhr" $($w.bis.Hour)) } else { Format-Zeitpunkt $w.bis $heute }))
+        New-Hinweis $w.stufe $art (L "Amtliche Warnung: {0}, {1}" $($w.name) $wann) $w.ab $w.text | Add-Member bis $w.bis -PassThru
     }) | Sort-Object text -Unique
     $rest = @($daten.stunden | Where-Object { $_.zeit -gt $jetzt.AddHours(-1) -and $_.zeit -lt $heute.AddDays(1) })
     $eigene = @(Get-TagesHinweise $rest '' $daten.jetzt)
     # Abends zählt schon der nächste Tag.
-    if ($jetzt.Hour -ge 18) { $eigene += @(Get-TagesHinweise @($daten.stunden | Where-Object { $_.zeit -ge $heute.AddHours(30) -and $_.zeit -lt $heute.AddHours(46) }) 'Morgen: ' $null) }
+    if ($jetzt.Hour -ge 18) { $eigene += @(Get-TagesHinweise @($daten.stunden | Where-Object { $_.zeit -ge $heute.AddHours(30) -and $_.zeit -lt $heute.AddHours(46) }) (L 'Morgen: ') $null) }
     $eigene += @(Get-AusblickHinweise $daten.tage $heute)
     $gesehen = @{}
     $eigene = @($eigene | Sort-Object @{ e = 'stufe'; Descending = $true }, @{ e = 'tage'; Descending = $true } | Where-Object {
@@ -221,17 +224,17 @@ function Get-WetterHinweise($daten, $warnungen, [datetime]$jetzt) {
 # Kleidung für die nächsten acht Stunden, nach gefühlter Temperatur
 function Get-Kleidung($daten, [datetime]$jetzt) {
     $bald = @($daten.stunden | Where-Object { $_.zeit -gt $jetzt.AddHours(-1) -and $_.zeit -lt $jetzt.AddHours(8) })
-    $klassen = 'T-Shirt', 'dünner Pullover', 'leichte Jacke', 'warme Jacke', 'Winterjacke', 'Winterjacke, Mütze und Handschuhe'
+    $klassen = (L 'T-Shirt'), (L 'dünner Pullover'), (L 'leichte Jacke'), (L 'warme Jacke'), (L 'Winterjacke'), (L 'Winterjacke, Mütze und Handschuhe')
     $klasse = { param($g) if ($g -ge 22) { 0 } elseif ($g -ge 17) { 1 } elseif ($g -ge 11) { 2 } elseif ($g -ge 5) { 3 } elseif ($g -ge -3) { 4 } else { 5 } }
     $nun = & $klasse $daten.jetzt.gefuehlt
     $kalt = & $klasse ([Math]::Min($daten.jetzt.gefuehlt, [double]($bald | Measure-Object gefuehlt -Minimum).Minimum))
-    $teile = @(if ($kalt - $nun -ge 2) { "$($klassen[$nun]), für später $($klassen[$kalt])" } else { $klassen[$kalt] })
+    $teile = @(if ($kalt - $nun -ge 2) { (L "{0}, für später {1}" $($klassen[$nun]) $($klassen[$kalt])) } else { $klassen[$kalt] })
     $nass = @($bald | Where-Object { Test-Nass $_ })
     if ($nass -or $daten.jetzt.regen -gt 0) {
         $schnee = $nass -and @($nass | Where-Object { $_.code -in $script:SchneeCodes }).Count * 2 -gt $nass.Count
-        $teile += if ($schnee) { 'feste Schuhe' } elseif (($bald | Measure-Object boeen -Maximum).Maximum -ge 40) { $(if ($kalt -ge 3) { 'wasserdicht statt Schirm' } else { 'Regenjacke statt Schirm' }) } elseif ($kalt -ge 3) { 'wasserdicht oder mit Schirm' } else { 'Regenjacke oder Schirm' }
+        $teile += if ($schnee) { (L 'feste Schuhe') } elseif (($bald | Measure-Object boeen -Maximum).Maximum -ge 40) { $(if ($kalt -ge 3) { (L 'wasserdicht statt Schirm') } else { (L 'Regenjacke statt Schirm') }) } elseif ($kalt -ge 3) { (L 'wasserdicht oder mit Schirm') } else { (L 'Regenjacke oder Schirm') }
     }
-    if (($bald | Measure-Object uv -Maximum).Maximum -ge 6) { $teile += 'Sonnencreme' }
+    if (($bald | Measure-Object uv -Maximum).Maximum -ge 6) { $teile += (L 'Sonnencreme') }
     $t = $teile -join ', '; $t.Substring(0, 1).ToUpper() + $t.Substring(1)
 }
 
@@ -244,8 +247,8 @@ function Get-WetterKontext {
         jetzt = "$(Get-WetterName $j.code $j.hell), $($j.temp) °C, gefühlt $($j.gefuehlt) °C, Luftfeuchtigkeit $($j.feuchte) %, Wind $($j.wind) km/h, Böen $($j.boeen) km/h"
         anziehen = Get-Kleidung $w.daten $jetzt
         hinweise = @(Get-WetterHinweise $w.daten $w.warnungen $jetzt | ForEach-Object text)
-        stunden = @($w.daten.stunden | Where-Object { $_.zeit -gt $jetzt.AddHours(-1) -and $_.zeit -lt $jetzt.AddHours(24) } | ForEach-Object { "$($_.zeit.ToString('ddd HH', $script:De)) Uhr: $([int][Math]::Round($_.temp)) °C, $($_.regen) mm, Böen $([int]$_.boeen)" })
-        tage = @($w.daten.tage | ForEach-Object { "$($_.tag.ToString('dddd yyyy-MM-dd', $script:De)): $(Get-WetterName $_.code), $([int][Math]::Round($_.min)) bis $([int][Math]::Round($_.max)) °C, $($_.regen) mm, Böen bis $([int]$_.boeen) km/h" })
+        stunden = @($w.daten.stunden | Where-Object { $_.zeit -gt $jetzt.AddHours(-1) -and $_.zeit -lt $jetzt.AddHours(24) } | ForEach-Object { "$($_.zeit.ToString('ddd HH', $script:Kultur)) Uhr: $([int][Math]::Round($_.temp)) °C, $($_.regen) mm, Böen $([int]$_.boeen)" })
+        tage = @($w.daten.tage | ForEach-Object { "$($_.tag.ToString('dddd yyyy-MM-dd', $script:Kultur)): $(Get-WetterName $_.code), $([int][Math]::Round($_.min)) bis $([int][Math]::Round($_.max)) °C, $($_.regen) mm, Böen bis $([int]$_.boeen) km/h" })
     })
 }
 
@@ -262,14 +265,14 @@ function Update-Wetter {
     $ui.WetterKopf.Visibility = 'Collapsed'; $ui.WetterAnziehen.Visibility = 'Collapsed'
     if (-not $w.daten -or ($jetzt - $w.zeit).TotalHours -gt 6) {
         $ui.Wetter.Visibility = 'Visible'
-        [void]$ui.WetterHinweise.Children.Add((New-Text $(if ($script:sperre["wetter:$($w.ort)"]) { 'Wetter gerade nicht erreichbar' } else { 'Wetter wird geladen …' }) 'Leise' 12.5))
+        [void]$ui.WetterHinweise.Children.Add((New-Text $(if ($script:sperre["wetter:$($w.ort)"]) { (L 'Wetter gerade nicht erreichbar') } else { (L 'Wetter wird geladen …') }) 'Leise' 12.5))
         return
     }
     if ($tag -eq $jetzt.Date) {
         $j = $w.daten.jetzt
         $ui.WetterBild.Text = Get-WetterZeichen $j.code $j.hell; $ui.WetterGrad.Text = Format-Grad $j.temp
-        $ui.WetterText.Text = "$(Get-WetterName $j.code $j.hell), gefühlt $(Format-Grad $j.gefuehlt)"
-        $ui.WetterWerte.Text = "Luftfeuchte $($j.feuchte) % · Wind $([int]$j.wind) km/h" + $(if ($j.boeen -ge $j.wind + 10) { ", Böen $([int]$j.boeen)" })
+        $ui.WetterText.Text = (L "{0}, gefühlt {1}" $(Get-WetterName $j.code $j.hell) $(Format-Grad $j.gefuehlt))
+        $ui.WetterWerte.Text = (L "Luftfeuchte {0} % · Wind {1} km/h" $($j.feuchte) $([int]$j.wind)) + $(if ($j.boeen -ge $j.wind + 10) { (L ", Böen {0}" $([int]$j.boeen)) })
         $ui.WetterAnziehen.Text = Get-Kleidung $w.daten $jetzt; $ui.WetterAnziehen.Visibility = 'Visible'
         foreach ($h in @(Get-WetterHinweise $w.daten $w.warnungen $jetzt | Select-Object -First 5)) {
             $zeile = New-Object Windows.Controls.DockPanel; $zeile.Margin = '0,4,0,0'
@@ -280,15 +283,15 @@ function Update-Wetter {
             [void]$ui.WetterHinweise.Children.Add($zeile)
         }
         # Fehlende Warnungen nicht verschweigen, sonst wirkt es wie Entwarnung.
-        if ($w.deutsch -and ($jetzt - $w.warnzeit).TotalHours -gt 1 -and $script:sperre["warnung:$($w.ort)"]) { $t = New-Text 'Amtliche Warnungen gerade nicht erreichbar' 'Leise' 12.5; $t.Margin = '0,4,0,0'; [void]$ui.WetterHinweise.Children.Add($t) }
+        if ($w.deutsch -and ($jetzt - $w.warnzeit).TotalHours -gt 1 -and $script:sperre["warnung:$($w.ort)"]) { $t = New-Text (L 'Amtliche Warnungen gerade nicht erreichbar') 'Leise' 12.5; $t.Margin = '0,4,0,0'; [void]$ui.WetterHinweise.Children.Add($t) }
     } else {
         $d = $w.daten.tage | Where-Object { $_.tag -eq $tag } | Select-Object -First 1
         if (-not $d) { return }
         $ui.WetterBild.Text = Get-WetterZeichen $d.code; $ui.WetterGrad.Text = Format-Grad $d.max
-        $ui.WetterText.Text = "$(Get-WetterName $d.code), nachts $(Format-Grad $d.min)"
-        $ui.WetterWerte.Text = "Böen bis $([int]$d.boeen) km/h" + $(if ($d.regen -ge 0.1) { " · $($d.regen.ToString('0.#', $script:De)) l/m² Niederschlag" })
+        $ui.WetterText.Text = (L "{0}, nachts {1}" $(Get-WetterName $d.code) $(Format-Grad $d.min))
+        $ui.WetterWerte.Text = (L "Böen bis {0} km/h" $([int]$d.boeen)) + $(if ($d.regen -ge 0.1) { (L " · {0} l/m² Niederschlag" $($d.regen.ToString('0.#', $script:Kultur))) })
     }
-    $ui.WetterKopf.ToolTip = "Stand $($w.zeit.ToString('HH:mm')) Uhr`nWetterdaten: Open-Meteo.com" + $(if ($w.deutsch) { "`nWarnungen: Deutscher Wetterdienst über Bright Sky" })
-    if (($jetzt - $w.zeit).TotalHours -gt 1) { $ui.WetterWerte.Text += " · Stand $($w.zeit.ToString('HH:mm'))" }
+    $ui.WetterKopf.ToolTip = (L "Stand {0} Uhr`nWetterdaten: Open-Meteo.com" $($w.zeit.ToString('HH:mm'))) + $(if ($w.deutsch) { (L "`nWarnungen: Deutscher Wetterdienst über Bright Sky") })
+    if (($jetzt - $w.zeit).TotalHours -gt 1) { $ui.WetterWerte.Text += (L " · Stand {0}" $($w.zeit.ToString('HH:mm'))) }
     $ui.WetterKopf.Visibility = 'Visible'; $ui.Wetter.Visibility = 'Visible'
 }

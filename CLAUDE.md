@@ -26,7 +26,7 @@ Persönliche Daten liegen in `~\Questleiste-Daten`, nie im Repo. Keine echten Qu
 - Ohne `-Datum` landet die Aufgabe im Notizbuch (langfristig, nicht aktiv). Längere Notizen kommen in `-Notiz`.
 - `glossar` mit Titel legt einen Eintrag an oder ergänzt ihn, ohne Titel zeigt es alle. Wissen gehört ins Glossar, Aufgaben sind Quests.
 - `-Ort` füllt die Minimap: nur echte Orte, Adressen, Gebiete oder der Name eines besonderen Orts aus dem Glossar.
-- Besonderer Ort: `glossar -Titel 'Zuhause' -Kategorie 'Besondere Orte' -Ort 'Lindenstraße 5, Göttingen'`.
+- Besonderer Ort: `glossar -Titel 'Zuhause' -Kategorie 'Besondere Orte' -Ort 'Lindenstraße 5, Lüneburg'`.
 - `-Wer 'Lisa, Jonas'` nennt beteiligte Personen; neue kommen von selbst ins Glossar unter „Besondere Personen“.
 - Eigene Kategorie als Feld: `glossar -Kategorie 'Werkzeug' -Frage 'Womit'`, danach bei Quests `-Feld Womit -Wert 'Bohrer, Leiter'`.
 - Gourmet-Event: `gegessen -Titel 'Grünkohl'` hakt ein Lebensmittel für diesen Monat ab, ohne Titel zeigt es alles.
@@ -47,6 +47,9 @@ Texte im Fenster nennen den gewählten Anbieter (`Get-KiName`). Schlüssel nie a
 
 Gesprochene Befehle deutet die gewählte KI ohne Werkzeuge nach `sprachbefehl.txt`; ausgeführt werden sie in `Sprachbefehl.ps1`.
 Neue Aktionen müssen in beiden Dateien und im JSON-Schema stehen.
+
+Jeder Text im Fenster läuft über `L 'deutscher Text' werte` (Platzhalter `{0}`) und muss in alle Dateien in `sprachen\`. Danach `sprachen\pruefen.ps1` ausführen.
+Gespeichert werden immer die deutschen Kennungen (Kategorien, Lebensmittel, Gruppen), übersetzt wird nur die Anzeige mit `Get-Anzeige`, zurück mit `Get-Kennung`. Datumsformate laufen auch über `L`, die Kultur ist `$script:Kultur`.
 
 Wetterregeln stehen in `Wetter.ps1`: Schwellen für heute in `Get-TagesHinweise`, für die nächsten Tage in `Get-AusblickHinweise`.
 

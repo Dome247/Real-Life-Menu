@@ -59,19 +59,19 @@ $script:WahlStil = @'
 
 function ConvertFrom-DatumText([string]$text) {
     $d = [datetime]::MinValue; $t = $text.Trim()
-    foreach ($f in 'd.M.yyyy', 'd.M.yy', 'd.M.', 'd.M') {
-        if ([datetime]::TryParseExact($t, $f, $script:De, 'None', [ref]$d)) {
+    foreach ($f in (L 'd.M.yyyy'), 'yyyy-M-d', 'd.M.yyyy', 'd.M.yy', 'd.M.', 'd.M') {
+        if ([datetime]::TryParseExact($t, $f, $script:Kultur, 'None', [ref]$d)) {
             if ($f -in 'd.M.', 'd.M' -and $d -lt $script:heute) { $d = $d.AddYears(1) }
             return $d
         }
     }
-    throw 'Das Datum bitte so schreiben: 18.1.2027'
+    throw (L 'Das Datum bitte so schreiben: 18.1.2027')
 }
 
 # Liest die Felder und liefert Art, Abstand und ersten Tag. Unklares wird zur Fehlermeldung.
 function Get-WiederWahl {
     $n = 0
-    if (-not [int]::TryParse($wd.Zahl.Text.Trim(), [ref]$n) -or $n -lt 1) { throw 'Bitte eine Zahl ab 1 eintragen.' }
+    if (-not [int]::TryParse($wd.Zahl.Text.Trim(), [ref]$n) -or $n -lt 1) { throw (L 'Bitte eine Zahl ab 1 eintragen.') }
     $start = ConvertFrom-DatumText $wd.Start.Text
     if ($wd.Nach.IsChecked) { return [pscustomobject]@{ wiederholung = 'nachErledigung'; abstand = $(if ($wd.Wochen.IsChecked) { 7 * $n } else { $n }); datum = ConvertTo-Tag $start; bis = '' } }
     $art = if ($wd.Tage.IsChecked) { 'taeglich' } elseif ($wd.Wochen.IsChecked) { 'woechentlich' } elseif ($wd.Monate.IsChecked) { 'monatlich' } else { 'jaehrlich' }
@@ -85,10 +85,10 @@ function Update-WiederVorschau {
     try {
         $w = Get-WiederWahl
         $tag = ConvertFrom-Tag $w.datum
-        $wd.Vorschau.Text = if ($w.wiederholung -eq 'nachErledigung') { "Ab $($tag.ToString('ddd, d. MMM yyyy', $script:De)), dann $(Get-WiederholText $w)." }
+        $wd.Vorschau.Text = if ($w.wiederholung -eq 'nachErledigung') { (L "Ab {0}, dann {1}." $($tag.ToString((L 'ddd, d. MMM yyyy'), $script:Kultur)) $(Get-WiederholText $w)) }
         else {
-            $termine = foreach ($i in 1..3) { $tag = Get-NaechsterTermin $w $tag; $tag.ToString('ddd, d. MMM yyyy', $script:De); $tag = $tag.AddDays(1) }
-            "Termine: $($termine -join '  ·  ')"
+            $termine = foreach ($i in 1..3) { $tag = Get-NaechsterTermin $w $tag; $tag.ToString((L 'ddd, d. MMM yyyy'), $script:Kultur); $tag = $tag.AddDays(1) }
+            (L "Termine: {0}" $($termine -join '  ·  '))
         }
         Set-Farbe $wd.Vorschau 'Schrift'; $wd.Speichern.IsEnabled = $true
     } catch { $wd.Vorschau.Text = $_.Exception.Message; Set-Farbe $wd.Vorschau 'Fehler'; $wd.Speichern.IsEnabled = $false }
@@ -99,7 +99,7 @@ function Show-Wiederholung([string]$id) {
     if (-not $q) { return }
     # Knöpfe und Felder sehen aus wie im Questbuch
     $stile = [regex]::Match($script:BuchXaml, '(?s)<Window\.Resources>.*?(?=</Window\.Resources>)').Value + $script:WahlStil
-    $dialog = [Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader ([xml]$script:WiederXaml.Replace('RESSOURCEN', $stile))))
+    $dialog = [Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader ([xml](Convert-Xaml $script:WiederXaml).Replace('RESSOURCEN', $stile))))
     $dialog.Resources.MergedDictionaries.Add($script:farben)
     $script:wd = @{ fenster = $dialog; id = $id }
     foreach ($m in [regex]::Matches($script:WiederXaml, 'x:Name="(\w+)"')) { $n = $m.Groups[1].Value; $script:wd[$n] = $dialog.FindName($n) }
@@ -112,7 +112,7 @@ function Show-Wiederholung([string]$id) {
     }
     $start = if (Test-FesteSerie $q) { Get-NaechsterTermin $q $script:heute } elseif ($q.datum) { ConvertFrom-Tag $q.datum }
     if (-not $start -or $start -lt $script:heute) { $start = $script:heute }
-    $wd.Titel.Text = $q.titel; $wd.Zahl.Text = "$abstand"; $wd.Start.Text = $start.ToString('d.M.yyyy', $script:De)
+    $wd.Titel.Text = $q.titel; $wd.Zahl.Text = "$abstand"; $wd.Start.Text = $start.ToString((L 'd.M.yyyy'), $script:Kultur)
     $wd[$einheit].IsChecked = $true
     $wd[$(if ($q.wiederholung -eq 'nachErledigung') { 'Nach' } else { 'Fest' })].IsChecked = $true
     Update-WiederVorschau

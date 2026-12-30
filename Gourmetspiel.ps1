@@ -24,7 +24,7 @@ $script:AndereNamen = [ordered]@{
 }
 # Das passende mitgelieferte Bild zum Namen, sonst leer.
 function Find-Bild([string]$name) {
-    $n = ConvertTo-Bildname $name
+    $n = ConvertTo-Bildname (Get-LebensmittelKennung $name)
     if ($n -in $script:Motive) { return $n }
     # Längster Treffer zuerst: "schwarze Johannisbeeren" vor "Johannisbeeren"
     $treffer = @(foreach ($b in $script:Motive) { $stamm = $b -replace '(en|n|e|s)$', ''; if ($stamm.Length -ge 4 -and $n.Contains($stamm)) { [pscustomobject]@{ bild = $b; laenge = $stamm.Length } } }
@@ -50,7 +50,7 @@ function Read-Bild([string]$datei, [int]$breite) {
 }
 # Schneidet ein eigenes Bild quadratisch zu, verkleinert es und gibt seinen Namen zurück.
 function Import-Bild([string]$datei, [string]$ordner = $script:EigeneBilder) {
-    try { $q = Read-Bild $datei 600 } catch { throw 'Diese Datei lässt sich nicht als Bild öffnen.' }
+    try { $q = Read-Bild $datei 600 } catch { throw (L 'Diese Datei lässt sich nicht als Bild öffnen.') }
     $s = [Math]::Min($q.PixelWidth, $q.PixelHeight)
     $c = New-Object Windows.Media.Imaging.CroppedBitmap $q, (New-Object Windows.Int32Rect ([int](($q.PixelWidth - $s) / 2)), ([int](($q.PixelHeight - $s) / 2)), $s, $s)
     $k = New-Object Windows.Media.Imaging.TransformedBitmap $c, (New-Object Windows.Media.ScaleTransform (200 / $s), (200 / $s))
@@ -70,7 +70,7 @@ function New-Bildfeld($bild, [int]$groesse, [int]$ecke = 5) {
 
 # --- Punkte und Stufen ------------------------------------------------------------------------------
 # Frisch 10, letzte Gelegenheit 15, aus dem Lager 5. Zum allerersten Mal gegessen gibt 5 dazu.
-$script:Stufentitel = 'Krümelsucher', 'Naschkatze', 'Marktgänger', 'Topfgucker', 'Kräuterkenner', 'Küchenheld', 'Feinschmecker', 'Gaumenmeister', 'Saisonmeister', 'Gourmet-Legende'
+$script:Stufentitel = (L 'Krümelsucher'), (L 'Naschkatze'), (L 'Marktgänger'), (L 'Topfgucker'), (L 'Kräuterkenner'), (L 'Küchenheld'), (L 'Feinschmecker'), (L 'Gaumenmeister'), (L 'Saisonmeister'), (L 'Gourmet-Legende')
 function Get-Punkte($l, $gegessen) {
     $p = if ($l.art -eq 'lager') { 5 } elseif ($l.letzter) { 15 } else { 10 }
     if (-not @($gegessen | Where-Object { $_.name -eq $l.name }).Count) { $p += 5 }
@@ -85,7 +85,7 @@ function Get-Stufe([int]$punkte) {
     [pscustomobject]@{ nr = $n; titel = $script:Stufentitel[[Math]::Min($n, $script:Stufentitel.Count) - 1]; von = 25 * $n * ($n - 1); bis = 25 * ($n + 1) * $n }
 }
 # Medaillen des Monats: ab so vielen frischen Lebensmitteln
-$script:Medaillen = @(@{ name = 'Bronze'; anteil = 0.25; farbe = '#C07F45' }, @{ name = 'Silber'; anteil = 0.6; farbe = '#BCC3CC' }, @{ name = 'Gold'; anteil = 1.0; farbe = '#E8B93C' })
+$script:Medaillen = @(@{ name = (L 'Bronze'); anteil = 0.25; farbe = '#C07F45' }, @{ name = (L 'Silber'); anteil = 0.6; farbe = '#BCC3CC' }, @{ name = (L 'Gold'); anteil = 1.0; farbe = '#E8B93C' })
 function Get-Medaillenziel($medaille, [int]$anzahl) { [int][Math]::Ceiling([Math]::Round($medaille.anteil * $anzahl, 6)) }
 function Get-Medaille([int]$fertig, [int]$anzahl) {
     $beste = ''
@@ -100,11 +100,11 @@ function Get-MonatStand([datetime]$monat) {
 function Get-Belohnungstext($vorher, $nachher, $altMonat, $neuMonat) {
     $plus = (Get-Punktestand $nachher) - (Get-Punktestand $vorher)
     if ($plus -le 0) { return '' }
-    $teile = @("+$plus Punkte")
+    $teile = @((L "+{0} Punkte" $plus))
     $m = Get-Medaille $neuMonat.fertig $neuMonat.anzahl
-    if ($m -and $m -ne (Get-Medaille $altMonat.fertig $altMonat.anzahl)) { $teile += "Medaille in $m!" }
+    if ($m -and $m -ne (Get-Medaille $altMonat.fertig $altMonat.anzahl)) { $teile += (L "Medaille in {0}!" $m) }
     $s = Get-Stufe (Get-Punktestand $nachher)
-    if ($s.nr -gt (Get-Stufe (Get-Punktestand $vorher)).nr) { $teile += "Stufe $($s.nr) erreicht: $($s.titel)!" }
+    if ($s.nr -gt (Get-Stufe (Get-Punktestand $vorher)).nr) { $teile += (L "Stufe {0} erreicht: {1}!" $($s.nr) $($s.titel)) }
     $teile -join ' · '
 }
 
@@ -129,7 +129,7 @@ function New-Medaillenbild($medaille, [bool]$an, [int]$ziel) {
     $t = New-Text $(if ($an) { [string][char]0xE735 } else { [string]$ziel }) 'Leise' $(if ($an) { 14 } else { 12 })
     if ($an) { $t.FontFamily = 'Segoe MDL2 Assets'; $t.Foreground = New-Pinsel (ConvertTo-Farbe '#2A1C10') }
     $t.HorizontalAlignment = 'Center'; $t.VerticalAlignment = 'Center'; [void]$g.Children.Add($t)
-    [Windows.Automation.AutomationProperties]::SetName($t, "Medaille $($medaille.name)$(if ($an) { ', erreicht' } else { ", ab $ziel" })")
+    [Windows.Automation.AutomationProperties]::SetName($t, (L "Medaille {0}{1}" $($medaille.name) $(if ($an) { (L ', erreicht') } else { (L ", ab {0}" $ziel) })))
     $g
 }
 function Update-Spielstand($frisch, [int]$fertig, $alle, [string]$monat) {
@@ -142,8 +142,8 @@ function Update-Spielstand($frisch, [int]$fertig, $alle, [string]$monat) {
     $bu.GFortschritt.Visibility = if ($frisch.Count) { 'Visible' } else { 'Collapsed' }
     $punkte = Get-Punktestand $alle; $s = Get-Stufe $punkte
     $bu.GStufe.Text = [string]$s.nr; $bu.GStufeTitel.Text = $s.titel
-    $bu.GPunkte.Text = "$punkte Punkte · noch $($s.bis - $punkte) bis Stufe $($s.nr + 1)"
-    Set-Balken $bu.GStufeBalken ($s.bis - $s.von) ($punkte - $s.von) "Stufe $($s.nr)"
+    $bu.GPunkte.Text = (L "{0} Punkte · noch {1} bis Stufe {2}" $punkte $($s.bis - $punkte) $($s.nr + 1))
+    Set-Balken $bu.GStufeBalken ($s.bis - $s.von) ($punkte - $s.von) (L "Stufe {0}" $($s.nr))
 }
 
 # Karte mit Bild. Offenes ist abgedunkelt, Gegessenes leuchtet und trägt einen Haken.
@@ -160,11 +160,11 @@ function New-Karte($l, [bool]$gegessen, [int]$punkte) {
         $k.Background = New-Pinsel (ConvertTo-Farbe '#5FA04A'); $t = New-Text ([string][char]0xE73E) 'Schrift' 14; $t.FontFamily = 'Segoe MDL2 Assets'; $t.Foreground = [Windows.Media.Brushes]::White
         $t.HorizontalAlignment = 'Center'; $t.VerticalAlignment = 'Center'; $k.Child = $t; [void]$g.Children.Add($k)
     } else {
-        if ($l.letzter) { & $schild 'letzter Monat' '#2A1C10' '#E8B93C' 'Left' 'Top' } elseif ($l.neu) { & $schild 'neu' '#FFFFFF' '#3E7A2E' 'Left' 'Top' }
+        if ($l.letzter) { & $schild (L 'letzter Monat') '#2A1C10' '#E8B93C' 'Left' 'Top' } elseif ($l.neu) { & $schild (L 'neu') '#FFFFFF' '#3E7A2E' 'Left' 'Top' }
         & $schild "+$punkte" '#F4E6C8' '#3A2A1C' 'Right' 'Bottom'
     }
     [void]$s.Children.Add($g)
-    $t = New-Text $l.name $(if ($gegessen) { 'Fertig' } else { 'Schrift' }) 12.5; $t.TextWrapping = 'Wrap'; $t.TextAlignment = 'Center'; $t.Height = 36; $t.Margin = '3,5,3,2'; $t.TextTrimming = 'CharacterEllipsis'
+    $t = New-Text (Get-LebensmittelName $l.name) $(if ($gegessen) { 'Fertig' } else { 'Schrift' }) 12.5; $t.TextWrapping = 'Wrap'; $t.TextAlignment = 'Center'; $t.Height = 36; $t.Margin = '3,5,3,2'; $t.TextTrimming = 'CharacterEllipsis'
     [void]$s.Children.Add($t)
     $s
 }
@@ -175,7 +175,7 @@ function New-Sammlung($kalender, $alle, [int]$jahr) {
     $r = New-Object Windows.Controls.Grid; $r.Margin = '0,14,0,6'
     foreach ($breite in '3*', '2*') { $c = New-Object Windows.Controls.ColumnDefinition; $c.Width = [Windows.GridLength](New-Object Windows.GridLengthConverter).ConvertFromString($breite); $r.ColumnDefinitions.Add($c) }
     $ueber = { param($text) $u = New-Text $text 'Akzent' 17; $u.FontWeight = 'SemiBold'; $u.Margin = '0,0,0,8'; $u.SetResourceReference([Windows.Documents.TextElement]::FontFamilyProperty, 'Zier'); $u }
-    $links = New-Object Windows.Controls.StackPanel; $links.Margin = '0,0,28,0'; [void]$links.Children.Add((& $ueber "Sammlung $jahr"))
+    $links = New-Object Windows.Controls.StackPanel; $links.Margin = '0,0,28,0'; [void]$links.Children.Add((& $ueber (L "Sammlung {0}" $jahr)))
     foreach ($gr in $script:Gruppen) {
         $soll = @($kalender.lebensmittel | Where-Object gruppe -eq $gr | ForEach-Object name)
         if (-not $soll.Count) { continue }
@@ -183,20 +183,20 @@ function New-Sammlung($kalender, $alle, [int]$jahr) {
         $z = New-Object Windows.Controls.DockPanel; $z.Margin = '0,0,0,8'
         $b = New-Bildfeld (Get-Bild '' '' $gr) 38; [Windows.Controls.DockPanel]::SetDock($b, 'Left'); [void]$z.Children.Add($b)
         $s = New-Object Windows.Controls.StackPanel; $s.Margin = '10,0,0,0'; $s.VerticalAlignment = 'Center'
-        [void]$s.Children.Add((New-Text "$gr  $hat von $($soll.Count)" 'Schrift' 13))
+        [void]$s.Children.Add((New-Text (L "{0}  {1} von {2}" (L $gr) $hat $($soll.Count)) 'Schrift' 13))
         $p = New-Object Windows.Controls.ProgressBar; $p.SetResourceReference([Windows.FrameworkElement]::StyleProperty, 'Balken'); $p.Height = 6; $p.Margin = '0,4,0,0'; $p.Maximum = $soll.Count; $p.Value = $hat
-        [Windows.Automation.AutomationProperties]::SetName($p, "Sammlung $gr"); [void]$s.Children.Add($p)
+        [Windows.Automation.AutomationProperties]::SetName($p, (L "Sammlung {0}" (L $gr))); [void]$s.Children.Add($p)
         [void]$z.Children.Add($s); [void]$links.Children.Add($z)
     }
-    $rechts = New-Object Windows.Controls.StackPanel; [Windows.Controls.Grid]::SetColumn($rechts, 1); [void]$rechts.Children.Add((& $ueber 'Zuletzt gegessen'))
+    $rechts = New-Object Windows.Controls.StackPanel; [Windows.Controls.Grid]::SetColumn($rechts, 1); [void]$rechts.Children.Add((& $ueber (L 'Zuletzt gegessen')))
     $letzte = @($alle | Sort-Object tag | Select-Object -Last 6); [array]::Reverse($letzte)
-    if (-not $letzte.Count) { [void]$rechts.Children.Add((New-Text 'Noch nichts. Klick oben auf ein Bild, sobald du etwas davon gegessen hast.' 'Leise' 13)) }
+    if (-not $letzte.Count) { [void]$rechts.Children.Add((New-Text (L 'Noch nichts. Klick oben auf ein Bild, sobald du etwas davon gegessen hast.') 'Leise' 13)) }
     foreach ($e in $letzte) {
         $z = New-Object Windows.Controls.DockPanel; $z.Margin = '0,0,0,7'
         $l = $kalender.lebensmittel | Where-Object name -eq $e.name | Select-Object -First 1
         $b = New-Bildfeld (Get-Bild $l.bild $e.name $l.gruppe) 30 4; [Windows.Controls.DockPanel]::SetDock($b, 'Left'); [void]$z.Children.Add($b)
         $p = New-Text "+$(Get-Eintragspunkte $e)" 'Akzent' 13; $p.FontWeight = 'SemiBold'; $p.VerticalAlignment = 'Center'; [Windows.Controls.DockPanel]::SetDock($p, 'Right'); [void]$z.Children.Add($p)
-        $t = New-Text "$($e.name), $((ConvertFrom-Tag $e.tag).ToString('d. MMM', $script:De))" 'Schrift' 13; $t.VerticalAlignment = 'Center'; $t.Margin = '10,0,8,0'; $t.TextWrapping = 'NoWrap'; $t.TextTrimming = 'CharacterEllipsis'; [void]$z.Children.Add($t)
+        $t = New-Text "$(Get-LebensmittelName $e.name), $((ConvertFrom-Tag $e.tag).ToString((L 'd. MMM'), $script:Kultur))" 'Schrift' 13; $t.VerticalAlignment = 'Center'; $t.Margin = '10,0,8,0'; $t.TextWrapping = 'NoWrap'; $t.TextTrimming = 'CharacterEllipsis'; [void]$z.Children.Add($t)
         [void]$rechts.Children.Add($z)
     }
     [void]$r.Children.Add($links); [void]$r.Children.Add($rechts)

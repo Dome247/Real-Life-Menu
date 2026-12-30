@@ -5,18 +5,20 @@
 $script:Anbieter = [ordered]@{
     'Claude'   = @{ url = 'https://api.anthropic.com/v1'; frage = '/messages'; liste = '/models?limit=1000'; seite = 'https://platform.claude.com/settings/keys'
         modelle = 'claude-sonnet-5-6', 'claude-haiku-5-5', 'claude-opus-5-6'
-        info = 'Ohne Schlüssel läuft Claude über das installierte Claude Code und dessen Konto. Mit eigenem Schlüssel geht es auch ohne Claude Code, dann rechnet Anthropic nach Verbrauch ab.' }
+        info = (L 'Ohne Schlüssel läuft Claude über das installierte Claude Code und dessen Konto. Mit eigenem Schlüssel geht es auch ohne Claude Code, dann rechnet Anthropic nach Verbrauch ab.') }
     'ChatGPT'  = @{ url = 'https://api.openai.com/v1'; frage = '/chat/completions'; liste = '/models'; seite = 'https://platform.openai.com/settings/organization/api-keys'
         modelle = 'gpt-6.1-terra', 'gpt-6-luna', 'gpt-6.2-sol'
-        info = 'Braucht einen eigenen Schlüssel von OpenAI mit Guthaben und wird nach Verbrauch abgerechnet. Ein ChatGPT-Abo reicht dafür nicht.' }
+        info = (L 'Braucht einen eigenen Schlüssel von OpenAI mit Guthaben und wird nach Verbrauch abgerechnet. Ein ChatGPT-Abo reicht dafür nicht.') }
     'DeepSeek' = @{ url = 'https://api.deepseek.com'; frage = '/chat/completions'; liste = '/models'; seite = 'https://platform.deepseek.com/api_keys'
         modelle = 'deepseek-flash', 'deepseek-v4-pro'
-        info = 'Braucht einen eigenen Schlüssel von DeepSeek mit Guthaben und wird nach Verbrauch abgerechnet. Laut Datenschutzerklärung speichert DeepSeek Daten in China.' }
+        info = (L 'Braucht einen eigenen Schlüssel von DeepSeek mit Guthaben und wird nach Verbrauch abgerechnet. Laut Datenschutzerklärung speichert DeepSeek Daten in China.') }
 }
 $script:SchluesselDatei = Join-Path (Split-Path $script:QuestDatei) 'schluessel.json'
 $script:pruefLauf = $null
 $script:kiStatus = @{ text = ''; farbe = 'Leise' }
 
+# Deutscher Name der eingestellten Sprache, für die Regeln an die KI
+function Get-SprachName { if ($script:sprachDaten) { [string]$script:sprachDaten['deutsch'] } else { 'Deutsch' } }
 function Get-KiName { if ($script:Anbieter.Contains([string]$script:einst.kiAnbieter)) { [string]$script:einst.kiAnbieter } else { 'Claude' } }
 function Get-KiModell([string]$name) { $m = [string]$script:einst["modell$name"]; if ($m -match '^[\w.:/-]+$') { $m } else { $script:Anbieter[$name].modelle[0] } }
 
@@ -38,7 +40,7 @@ function Get-Schluessel([string]$name) {
 function Set-Schluessel([string]$name, [string]$schluessel) {
     $alle = Read-SchluesselDatei; $schluessel = $schluessel.Trim()
     if ($schluessel) {
-        if ($schluessel -notmatch '^[\x21-\x7E]{10,500}$') { throw 'Das sieht nicht wie ein Schlüssel aus. Kopier ihn bitte vollständig und ohne Leerzeichen.' }
+        if ($schluessel -notmatch '^[\x21-\x7E]{10,500}$') { throw (L 'Das sieht nicht wie ein Schlüssel aus. Kopier ihn bitte vollständig und ohne Leerzeichen.') }
         $alle[$name] = [Convert]::ToBase64String([Security.Cryptography.ProtectedData]::Protect($script:Utf8.GetBytes($schluessel), $null, 'CurrentUser'))
     } else { $alle.Remove($name) }
     if ($alle.Count) { [IO.File]::WriteAllText($script:SchluesselDatei, (ConvertTo-Json $alle)) }
@@ -92,20 +94,20 @@ function Start-Netzfrage([string]$name, [string]$schluessel, [string]$pfad, [str
 }
 # Liest die Antwort oder wirft einen Fehler in verständlichen Worten.
 function Read-Netzfrage($lauf) {
-    if ($lauf.aufgabe.Status -ne 'RanToCompletion') { throw 'Keine Verbindung. Bist du online?' }
+    if ($lauf.aufgabe.Status -ne 'RanToCompletion') { throw (L 'Keine Verbindung. Bist du online?') }
     $r = $lauf.aufgabe.Result; $status = [int]$r.StatusCode
     $j = $null; try { $j = ConvertFrom-Json $script:Utf8.GetString($r.Content.ReadAsByteArrayAsync().Result) } catch { }
     if ($status -eq 200 -and $j) { return $j }
-    $guthaben = 'Das Guthaben beim Anbieter ist aufgebraucht oder ein Ausgabenlimit ist erreicht.'
-    if ($status -eq 401) { throw 'Der Schlüssel wird nicht angenommen. Bitte in den Optionen prüfen.' }
+    $guthaben = (L 'Das Guthaben beim Anbieter ist aufgebraucht oder ein Ausgabenlimit ist erreicht.')
+    if ($status -eq 401) { throw (L 'Der Schlüssel wird nicht angenommen. Bitte in den Optionen prüfen.') }
     if ($status -eq 402 -or $j.error.type -eq 'insufficient_quota' -or [string]$j.error.code -match 'quota|credit|spend_limit|usage_limit') { throw $guthaben }
-    if ($status -eq 403) { throw 'Der Schlüssel hat dafür keine Berechtigung.' }
-    if ($status -eq 404) { throw "Das Modell »$(if ($lauf.modell) { $lauf.modell } else { Get-KiModell $lauf.name })« gibt es dort nicht. Bitte in den Optionen prüfen." }
-    if ($status -eq 429) { throw 'Zu viele Anfragen, bitte gleich nochmal versuchen.' }
-    if ($status -ge 500) { throw 'Der Dienst ist gerade überlastet oder gestört.' }
+    if ($status -eq 403) { throw (L 'Der Schlüssel hat dafür keine Berechtigung.') }
+    if ($status -eq 404) { throw (L "Das Modell »{0}« gibt es dort nicht. Bitte in den Optionen prüfen." $(if ($lauf.modell) { $lauf.modell } else { Get-KiModell $lauf.name })) }
+    if ($status -eq 429) { throw (L 'Zu viele Anfragen, bitte gleich nochmal versuchen.') }
+    if ($status -ge 500) { throw (L 'Der Dienst ist gerade überlastet oder gestört.') }
     if ([string]$j.error.code -match 'moderation|content_policy') { throw "$($lauf.name) hat die Anfrage abgelehnt." }
     $text = [string]$j.error.message; if ($text.Length -gt 160) { $text = $text.Substring(0, 160) + ' …' }
-    throw "Fehler $status. $text".Trim()
+    throw (L "Fehler {0}. {1}" $status $text).Trim()
 }
 
 function Start-KiLauf([string]$regelDatei, [string]$schema, [string]$eingabe) {
@@ -114,9 +116,9 @@ function Start-KiLauf([string]$regelDatei, [string]$schema, [string]$eingabe) {
         $regeln = Get-KiRegeln ([IO.File]::ReadAllText($regelDatei, $script:Utf8)) $schema
         return Start-Netzfrage $name $schluessel $script:Anbieter[$name].frage (Get-KiKoerper $name $modell $regeln $eingabe)
     }
-    if ($name -ne 'Claude') { throw "Für $name fehlt noch der Schlüssel. Du kannst ihn in den Optionen eintragen." }
+    if ($name -ne 'Claude') { throw (L "Für {0} fehlt noch der Schlüssel. Du kannst ihn in den Optionen eintragen." $name) }
     $exe = Get-ClaudePfad
-    if (-not $exe) { throw 'Claude Code ist nicht installiert. In den Optionen kannst du stattdessen einen eigenen Schlüssel eintragen.' }
+    if (-not $exe) { throw (L 'Claude Code ist nicht installiert. In den Optionen kannst du stattdessen einen eigenen Schlüssel eintragen.') }
     $psi = New-Object Diagnostics.ProcessStartInfo $exe
     $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true; $psi.WorkingDirectory = [IO.Path]::GetTempPath()
     $psi.RedirectStandardInput = $true; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
@@ -141,12 +143,12 @@ function Read-KiAntwort($lauf) {
     $abgelehnt = $false
     if ($lauf.name -eq 'Claude') { $ende = $j.stop_reason; $text = @($j.content | Where-Object type -eq 'text' | ForEach-Object text) -join '' }
     else { $ende = $j.choices[0].finish_reason; $text = [string]$j.choices[0].message.content; $abgelehnt = [bool]$j.choices[0].message.refusal }
-    if ($ende -in 'length', 'max_tokens') { throw 'Die Antwort wurde zu lang und ist abgeschnitten.' }
-    if ($ende -in 'refusal', 'content_filter' -or $abgelehnt) { throw "$($lauf.name) hat die Anfrage abgelehnt." }
+    if ($ende -in 'length', 'max_tokens') { throw (L 'Die Antwort wurde zu lang und ist abgeschnitten.') }
+    if ($ende -in 'refusal', 'content_filter' -or $abgelehnt) { throw (L "{0} hat die Anfrage abgelehnt." $($lauf.name)) }
     # Manche Modelle rahmen das JSON trotz Anweisung ein.
     $von = $text.IndexOf('{'); $bis = $text.LastIndexOf('}')
-    if ($von -lt 0 -or $bis -lt $von) { throw 'Es kam keine brauchbare Antwort. Bitte nochmal versuchen.' }
-    try { ConvertFrom-Json $text.Substring($von, $bis - $von + 1) } catch { throw 'Es kam keine brauchbare Antwort. Bitte nochmal versuchen.' }
+    if ($von -lt 0 -or $bis -lt $von) { throw (L 'Es kam keine brauchbare Antwort. Bitte nochmal versuchen.') }
+    try { ConvertFrom-Json $text.Substring($von, $bis - $von + 1) } catch { throw (L 'Es kam keine brauchbare Antwort. Bitte nochmal versuchen.') }
 }
 function Close-KiLauf($lauf) {
     if ($lauf.prozess) {
@@ -163,11 +165,11 @@ function Update-KiFeld {
     foreach ($n in $script:Anbieter.Keys) {
         $k = New-FlachKnopf $n $n { Set-KiAnbieter $this.Tag }
         Set-Rahmen $k ($n -eq $name)
-        [Windows.Automation.AutomationProperties]::SetName($k, "KI-Anbieter $n$(if ($n -eq $name) { ', gewählt' })")
+        [Windows.Automation.AutomationProperties]::SetName($k, (L "KI-Anbieter {0}{1}" $n $(if ($n -eq $name) { (L ', gewählt') })))
         [void]$bu.KiListe.Children.Add($k)
     }
     $bu.KiInfo.Text = $a.info
-    $bu.KiSchluesselInfo.Text = if ($da) { 'Schlüssel ist gespeichert' } elseif ($name -eq 'Claude') { 'Eigener Schlüssel (freiwillig)' } else { 'Eigener Schlüssel' }
+    $bu.KiSchluesselInfo.Text = if ($da) { (L 'Schlüssel ist gespeichert') } elseif ($name -eq 'Claude') { (L 'Eigener Schlüssel (freiwillig)') } else { (L 'Eigener Schlüssel') }
     $bu.KiSchluessel.Visibility = if ($da) { 'Collapsed' } else { 'Visible' }
     $bu.KiSpeichern.Visibility = $bu.KiSchluessel.Visibility; $bu.KiHolen.Visibility = $bu.KiSchluessel.Visibility
     $bu.KiEntfernen.Visibility = if ($da) { 'Visible' } else { 'Collapsed' }
@@ -183,7 +185,7 @@ function Set-KiAnbieter([string]$name) {
 }
 function Set-KiModell([string]$modell) {
     $name = Get-KiName; $modell = $modell.Trim()
-    if ($modell -and $modell -notmatch '^[\w.:/-]+$') { Set-KiStatus 'So heißt kein Modell. Erlaubt sind Buchstaben, Ziffern und Striche.' 'Fehler'; return }
+    if ($modell -and $modell -notmatch '^[\w.:/-]+$') { Set-KiStatus (L 'So heißt kein Modell. Erlaubt sind Buchstaben, Ziffern und Striche.') 'Fehler'; return }
     if ($modell -eq (Get-KiModell $name)) { return }
     # Das Vorgeschlagene bleibt leer gespeichert, damit neue Versionen der App es anpassen können.
     $script:einst["modell$name"] = if ($modell -eq $script:Anbieter[$name].modelle[0]) { '' } else { $modell }
@@ -191,7 +193,7 @@ function Set-KiModell([string]$modell) {
 }
 function Save-Schluessel {
     try { Set-Schluessel (Get-KiName) $bu.KiSchluessel.Password } catch { Set-KiStatus $_.Exception.Message 'Fehler'; return }
-    if (-not $bu.KiSchluessel.Password.Trim()) { Set-KiStatus 'Füg zuerst deinen Schlüssel ein.' 'Fehler'; return }
+    if (-not $bu.KiSchluessel.Password.Trim()) { Set-KiStatus (L 'Füg zuerst deinen Schlüssel ein.') 'Fehler'; return }
     $bu.KiSchluessel.Clear(); Start-Pruefung
 }
 
@@ -200,13 +202,13 @@ function Start-Pruefung {
     Stop-Pruefung
     $name = Get-KiName; $s = Get-Schluessel $name
     if (-not $s) {
-        if ($name -ne 'Claude') { Set-KiStatus "Für $name fehlt noch der Schlüssel." 'Fehler' }
-        elseif (Get-ClaudePfad) { Set-KiStatus 'Claude Code ist installiert und wird benutzt.' 'Fertig' }
-        else { Set-KiStatus 'Claude Code ist nicht installiert. Trag einen eigenen Schlüssel ein.' 'Fehler' }
+        if ($name -ne 'Claude') { Set-KiStatus (L "Für {0} fehlt noch der Schlüssel." $name) 'Fehler' }
+        elseif (Get-ClaudePfad) { Set-KiStatus (L 'Claude Code ist installiert und wird benutzt.') 'Fertig' }
+        else { Set-KiStatus (L 'Claude Code ist nicht installiert. Trag einen eigenen Schlüssel ein.') 'Fehler' }
         return
     }
     try { $script:pruefLauf = (Start-Netzfrage $name $s $script:Anbieter[$name].liste '') + @{ ende = (Get-Date).AddSeconds(20) } } catch { Set-KiStatus $_.Exception.Message 'Fehler'; return }
-    $pruefuhr.Start(); Set-KiStatus 'Verbindung wird geprüft …'
+    $pruefuhr.Start(); Set-KiStatus (L 'Verbindung wird geprüft …')
 }
 function Stop-Pruefung {
     $pruefuhr.Stop()
@@ -220,25 +222,25 @@ $pruefuhr.Add_Tick({
     $spaet = (Get-Date) -gt $lauf.ende
     if (-not (Test-KiFertig $lauf) -and -not $spaet) { return }
     try {
-        if (-not (Test-KiFertig $lauf)) { throw 'Es hat zu lange gedauert.' }
+        if (-not (Test-KiFertig $lauf)) { throw (L 'Es hat zu lange gedauert.') }
         $j = Read-Netzfrage $lauf; $modell = Get-KiModell $lauf.name
         Stop-Pruefung
-        if ($modell -in @($j.data | ForEach-Object id)) { Set-KiStatus "Verbindung zu $($lauf.name) steht." 'Fertig' }
-        else { Set-KiStatus "Der Schlüssel stimmt, aber das Modell »$modell« steht nicht in der Liste des Anbieters." 'Fehler' }
+        if ($modell -in @($j.data | ForEach-Object id)) { Set-KiStatus (L "Verbindung zu {0} steht." $($lauf.name)) 'Fertig' }
+        else { Set-KiStatus (L "Der Schlüssel stimmt, aber das Modell »{0}« steht nicht in der Liste des Anbieters." $modell) 'Fehler' }
     } catch { $text = Get-ErsteZeile $_.Exception.Message; Stop-Pruefung; Set-KiStatus $text 'Fehler' }
 })
 
 function Register-KiKlicks {
     $bu.KiSpeichern.Add_Click({ Save-Schluessel })
     $bu.KiSchluessel.Add_KeyDown({ if ($_.Key -eq 'Return') { Save-Schluessel } })
-    $bu.KiEntfernen.Add_Click({ Stop-Pruefung; Set-Schluessel (Get-KiName) ''; Set-KiStatus 'Der Schlüssel ist von diesem PC gelöscht. Beim Anbieter gilt er weiter, bis du ihn dort löschst.' })
+    $bu.KiEntfernen.Add_Click({ Stop-Pruefung; Set-Schluessel (Get-KiName) ''; Set-KiStatus (L 'Der Schlüssel ist von diesem PC gelöscht. Beim Anbieter gilt er weiter, bis du ihn dort löschst.') })
     $bu.KiHolen.Add_Click({ Start-Process $script:Anbieter[(Get-KiName)].seite })
     $bu.KiPruefen.Add_Click({ Set-KiModell $bu.KiModell.Text; if ($script:kiStatus.farbe -ne 'Fehler' -or $bu.KiModell.Text -eq (Get-KiModell (Get-KiName))) { Start-Pruefung } })
     $bu.KiModell.Add_LostFocus({ if ($script:buch) { Set-KiModell $bu.KiModell.Text } })
     $bu.KiModell.Add_KeyDown({ if ($_.Key -eq 'Return') { Set-KiModell $bu.KiModell.Text } })
     $bu.KiModellWahl.Add_Click({
         $m = New-Object Windows.Controls.ContextMenu; $i = 0
-        foreach ($n in $script:Anbieter[(Get-KiName)].modelle) { New-Menuepunkt $m $(if ($i++) { $n } else { "$n (empfohlen)" }) $n { Set-KiModell $this.Tag; Update-KiFeld } }
+        foreach ($n in $script:Anbieter[(Get-KiName)].modelle) { New-Menuepunkt $m $(if ($i++) { $n } else { (L "{0} (empfohlen)" $n) }) $n { Set-KiModell $this.Tag; Update-KiFeld } }
         $m.PlacementTarget = $bu.KiModellWahl; $m.Placement = 'Bottom'; $m.IsOpen = $true
     })
 }

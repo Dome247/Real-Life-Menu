@@ -32,17 +32,17 @@ $script:KategorieXaml = @'
 function Add-KategorieZeile([string]$alt, [string]$frage, [int]$anzahl) {
     $z = [pscustomobject]@{ alt = $alt; frageAlt = $frage; name = New-Object Windows.Controls.TextBox; frage = New-Object Windows.Controls.TextBox; feld = New-Object Windows.Controls.StackPanel; vorher = ''; weg = $false }
     $nr = $kd.zeilen.Count + 1
-    $z.name.Text = $alt; $z.name.Width = 220; $z.name.Margin = '0,0,16,0'; $z.name.MaxLength = 40; $z.name.Name = "Name$nr"
-    $z.frage.Text = $frage; $z.frage.Width = 160; $z.frage.MaxLength = 30; $z.frage.Name = "Frage$nr"
-    [Windows.Automation.AutomationProperties]::SetName($z.name, $(if ($alt) { "Kategorie $alt" } else { 'Neue Kategorie' }))
-    [Windows.Automation.AutomationProperties]::SetName($z.frage, $(if ($alt) { "Feld für $alt" } else { 'Feld für neue Kategorie' }))
-    if ($alt -in $script:Standardfragen.Keys) { $z.name.IsReadOnly = $true; $z.name.Opacity = 0.7; $z.name.ToolTip = 'Diese Kategorie gehört fest zur Questleiste. Wie das Feld heißt, bestimmst du.' }
+    $z.name.Text = Get-Anzeige $alt; $z.name.Width = 220; $z.name.Margin = '0,0,16,0'; $z.name.MaxLength = 40; $z.name.Name = "Name$nr"
+    $z.frage.Text = Get-Anzeige $frage; $z.frage.Width = 160; $z.frage.MaxLength = 30; $z.frage.Name = "Frage$nr"
+    [Windows.Automation.AutomationProperties]::SetName($z.name, $(if ($alt) { (L "Kategorie {0}" (Get-Anzeige $alt)) } else { (L 'Neue Kategorie') }))
+    [Windows.Automation.AutomationProperties]::SetName($z.frage, $(if ($alt) { (L "Feld für {0}" (Get-Anzeige $alt)) } else { (L 'Feld für neue Kategorie') }))
+    if ($alt -in $script:Standardfragen.Keys) { $z.name.IsReadOnly = $true; $z.name.Opacity = 0.7; $z.name.ToolTip = (L 'Diese Kategorie gehört fest zur Questleiste. Wie das Feld heißt, bestimmst du.') }
     $z.feld.Orientation = 'Horizontal'; $z.feld.Margin = '0,0,0,6'
     [void]$z.feld.Children.Add($z.name); [void]$z.feld.Children.Add($z.frage)
-    if ($anzahl) { $t = New-Text $(if ($anzahl -eq 1) { '1 Eintrag' } else { "$anzahl Einträge" }) 'Leise' 12.5; $t.VerticalAlignment = 'Center'; $t.Margin = '12,0,0,0'; [void]$z.feld.Children.Add($t) }
+    if ($anzahl) { $t = New-Text $(if ($anzahl -eq 1) { (L '1 Eintrag') } else { (L "{0} Einträge" $anzahl) }) 'Leise' 12.5; $t.VerticalAlignment = 'Center'; $t.Margin = '12,0,0,0'; [void]$z.feld.Children.Add($t) }
     elseif ($alt -notin $script:Standardfragen.Keys) {
-        $k = New-FlachKnopf 'Löschen' $z { $this.Tag.weg = $true; $this.Tag.feld.Visibility = 'Collapsed' }; $k.Margin = '10,0,0,0'; [void]$z.feld.Children.Add($k)
-        [Windows.Automation.AutomationProperties]::SetName($k, "$alt löschen".Trim())
+        $k = New-FlachKnopf (L 'Löschen') $z { $this.Tag.weg = $true; $this.Tag.feld.Visibility = 'Collapsed' }; $k.Margin = '10,0,0,0'; [void]$z.feld.Children.Add($k)
+        [Windows.Automation.AutomationProperties]::SetName($k, (L "{0} löschen" $alt).Trim())
     }
     if (-not $alt) {
         # Neue Kategorie: Das Feld heißt erst mal genauso, bis man es selbst ändert.
@@ -59,12 +59,12 @@ function Save-Kategorien {
         param($ql, $gl, $kl)
         $namen = @{}
         foreach ($z in $zeilen) {
-            $neu = $z.name.Text.Trim(); $frage = $z.frage.Text.Trim()
+            $neu = Get-Kennung $z.name.Text.Trim(); $frage = Get-Kennung $z.frage.Text.Trim()
             if ($z.weg) { foreach ($k in @($kl | Where-Object { $z.alt -and $_.name -eq $z.alt })) { [void]$kl.Remove($k) }; continue }
-            if (-not $neu) { if ($z.alt -or $frage) { throw 'Einer Kategorie fehlt noch der Name.' }; continue }
-            if ($namen[$neu]) { throw "»$neu« gibt es doppelt." }; $namen[$neu] = $true
+            if (-not $neu) { if ($z.alt -or $frage) { throw (L 'Einer Kategorie fehlt noch der Name.') }; continue }
+            if ($namen[$neu]) { throw (L "»{0}« gibt es doppelt." $neu) }; $namen[$neu] = $true
             if (-not $z.alt) {
-                if ($neu -in @(Get-KategorieNamen $gl $kl)) { throw "»$neu« gibt es schon." }
+                if ($neu -in @(Get-KategorieNamen $gl $kl)) { throw (L "»{0}« gibt es schon." $neu) }
                 $kl.Add([pscustomobject]@{ name = $neu; frage = '' })
             } elseif ($neu -cne $z.alt) { Rename-Kategorie $ql $gl $kl $z.alt $neu }
             if (-not $z.alt -or $frage -cne $z.frageAlt) { Set-Frage $ql $gl $kl $neu $frage }
@@ -75,7 +75,7 @@ function Save-Kategorien {
 function Show-Kategorien([switch]$neu) {
     Save-Eintrag
     $stile = [regex]::Match($script:BuchXaml, '(?s)<Window\.Resources>.*?(?=</Window\.Resources>)').Value
-    $dialog = [Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader ([xml]$script:KategorieXaml.Replace('RESSOURCEN', $stile))))
+    $dialog = [Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader ([xml](Convert-Xaml $script:KategorieXaml).Replace('RESSOURCEN', $stile))))
     $dialog.Resources.MergedDictionaries.Add($script:farben)
     $script:kd = @{ fenster = $dialog; zeilen = New-Object 'System.Collections.Generic.List[object]'; Zeilen_ = $dialog.FindName('Zeilen'); Fehler = $dialog.FindName('Fehler') }
     $gl = @(Get-Glossar); $kl = @(Get-Kategorien)

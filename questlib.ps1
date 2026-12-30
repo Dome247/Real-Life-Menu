@@ -5,7 +5,7 @@
 $script:QuestDatei = if ($env:QUEST_DATEI) { $env:QUEST_DATEI } else { Join-Path $HOME 'Questleiste-Daten\quests.json' }
 [void][IO.Directory]::CreateDirectory((Split-Path $script:QuestDatei))
 $script:Utf8 = New-Object System.Text.UTF8Encoding($false)
-$script:De = [Globalization.CultureInfo]::GetCultureInfo('de-DE')
+. (Join-Path $PSScriptRoot 'Sprache.ps1')
 $script:Inv = [Globalization.CultureInfo]::InvariantCulture
 
 function ConvertTo-Tag([datetime]$d) { $d.ToString('yyyy-MM-dd', $script:Inv) }
@@ -14,7 +14,7 @@ function ConvertFrom-Tag([string]$s) { [datetime]::ParseExact($s, 'yyyy-MM-dd', 
 function Get-DatenText {
     if (-not (Test-Path -LiteralPath $script:QuestDatei)) { return '' }
     $text = [IO.File]::ReadAllText($script:QuestDatei, $script:Utf8)
-    if (-not $text.Trim()) { throw "quests.json ist leer. Letzter Stand liegt in quests.json.bak" }
+    if (-not $text.Trim()) { throw (L "quests.json ist leer. Letzter Stand liegt in quests.json.bak") }
     $text
 }
 function Get-Quests { $t = Get-DatenText; if ($t) { foreach ($q in (ConvertFrom-Json $t).quests) { $q } } }
@@ -36,7 +36,7 @@ function Invoke-Gesperrt([scriptblock]$Block) {
     $frei = $false
     try {
         try { $frei = $sperre.WaitOne(5000) } catch [System.Threading.AbandonedMutexException] { $frei = $true }
-        if (-not $frei) { throw 'Die Aufgabenliste ist gerade gesperrt. Bitte nochmal versuchen.' }
+        if (-not $frei) { throw (L 'Die Aufgabenliste ist gerade gesperrt. Bitte nochmal versuchen.') }
         & $Block
     } finally {
         if ($frei) { $sperre.ReleaseMutex() }
@@ -72,7 +72,7 @@ function Edit-Quests([scriptblock]$Aenderung) {
 # Stellt einen früheren Stand her, aber nur, wenn seitdem nichts anderes geändert wurde.
 function Restore-Daten([string]$Vorher, [string]$Nachher) {
     Invoke-Gesperrt {
-        if ((Get-DatenText) -cne $Nachher) { throw 'Seitdem wurde schon etwas anderes geändert, Zurücknehmen geht nicht mehr.' }
+        if ((Get-DatenText) -cne $Nachher) { throw (L 'Seitdem wurde schon etwas anderes geändert, Zurücknehmen geht nicht mehr.') }
         Write-Daten $(if ($Vorher) { $Vorher } else { '{"quests":[],"glossar":[]}' })
     }
 }
@@ -108,9 +108,9 @@ function Get-Felder($gl, $kl) {
     $felder.Values
 }
 function Find-Feld([string]$text, $gl, $kl) {
-    $t = $text.Trim().TrimEnd('?', ':')
+    $t = Get-Kennung $text.Trim().TrimEnd('?', ':')
     $f = Get-Felder $gl $kl | Where-Object { $_.frage -eq $t -or $_.schluessel -eq $t -or $_.kategorien -contains $t } | Select-Object -First 1
-    if (-not $f) { throw "Das Feld »$t« gibt es noch nicht. Leg erst eine Kategorie dafür an." }
+    if (-not $f) { throw (L "Das Feld »{0}« gibt es noch nicht. Leg erst eine Kategorie dafür an." $t) }
     $f
 }
 function Get-Feldwert($q, [string]$s) { if ($s -in 'ort', 'wer') { [string]$q.$s } elseif ($q.angaben) { [string]$q.angaben.$s } else { '' } }
@@ -120,7 +120,7 @@ function Set-Feldwert($q, [string]$s, [string]$wert) {
     if ($wert) { $q.angaben | Add-Member -NotePropertyName $s -NotePropertyValue $wert -Force } else { $q.angaben.PSObject.Properties.Remove($s) }
 }
 # "Lisa, Jonas und Tom" -> einzelne Namen
-function Get-Namen([string]$wer) { @($wer -split '\s*[,;&]\s*|\s+und\s+' | ForEach-Object { $_.Trim() } | Where-Object { $_ } | Select-Object -Unique) }
+function Get-Namen([string]$wer) { @($wer -split $script:UndMuster | ForEach-Object { $_.Trim() } | Where-Object { $_ } | Select-Object -Unique) }
 # Einzelne Werte eines Felds. Ein Ort ist immer nur einer, Dinge trennt nur das Komma ("Hammer und Meißel" bleibt ganz).
 function Get-Werte([string]$s, [string]$text) {
     if ($s -eq 'wer') { Get-Namen $text }
@@ -155,6 +155,7 @@ function Move-Feldwerte($ql, [string]$von, [string]$nach, $titel) {
     }
 }
 function Set-EintragKategorie($ql, $gl, $kl, $g, [string]$kategorie) {
+    $kategorie = Get-Kennung $kategorie
     if (-not $kategorie -or $g.kategorie -ceq $kategorie) { return }
     $von = Get-FeldSchluessel (Get-Frage $g.kategorie $kl) $kl
     $g.kategorie = $kategorie
@@ -165,7 +166,8 @@ function Get-Mitnutzer($gl, $kl, [string]$kategorie, [string]$s) { @(Get-Kategor
 function Set-Frage($ql, $gl, $kl, [string]$kategorie, [string]$frage) {
     $frage = $frage.Trim().TrimEnd('?', ':', ' ')
     if ($frage) { $frage = $frage.Substring(0, 1).ToUpper() + $frage.Substring(1) }
-    if ($frage -in 'Titel', 'Wann', 'Uhrzeit', 'Wiederholung') { throw "»$frage« gibt es in jeder Quest schon." }
+    $frage = Get-Kennung $frage; $kategorie = Get-Kennung $kategorie
+    if ($frage -in 'Titel', 'Wann', 'Uhrzeit', 'Wiederholung' -or $frage -in (L 'Titel'), (L 'Wann'), (L 'Uhrzeit'), (L 'Wiederholung')) { throw (L "»{0}« gibt es in jeder Quest schon." $frage) }
     $setze = {
         param($name, $wert)
         $k = $kl | Where-Object { $_.name -eq $name } | Select-Object -First 1
@@ -176,7 +178,7 @@ function Set-Frage($ql, $gl, $kl, [string]$kategorie, [string]$frage) {
     if ($kategorie -in 'Besondere Orte', 'Besondere Personen') {
         if (-not $frage) { $frage = $script:Standardfragen[$kategorie] }
         $belegt = Get-KategorieNamen $gl $kl | Where-Object { $_ -ne $kategorie -and $_ -notin $mit -and (Get-Frage $_ $kl) -eq $frage } | Select-Object -First 1
-        if ($belegt) { throw "»$frage« heißt schon das Feld von »$belegt«." }
+        if ($belegt) { throw (L "»{0}« heißt schon das Feld von »{1}«." (Get-Anzeige $frage) (Get-Anzeige $belegt)) }
         # Wer sich das Feld teilt, zieht mit um.
         foreach ($n in @($kategorie) + $mit) { & $setze $n $frage }
         return
@@ -185,7 +187,8 @@ function Set-Frage($ql, $gl, $kl, [string]$kategorie, [string]$frage) {
     Move-Feldwerte $ql $s (Get-FeldSchluessel $frage $kl) $(if ($mit.Count -or $s -in 'ort', 'wer') { , @($gl | Where-Object { $_.kategorie -eq $kategorie } | ForEach-Object titel) })
 }
 function Rename-Kategorie($ql, $gl, $kl, [string]$alt, [string]$neu) {
-    if ($script:Standardfragen.Contains($alt)) { throw "»$alt« lässt sich nicht umbenennen." }
+    $neu = Get-Kennung $neu
+    if ($script:Standardfragen.Contains($alt)) { throw (L "»{0}« lässt sich nicht umbenennen." (Get-Anzeige $alt)) }
     $s = Get-FeldSchluessel (Get-Frage $alt $kl) $kl
     $mit = @(if ($s) { Get-Mitnutzer $gl $kl $alt $s })
     $titel = @($gl | Where-Object { $_.kategorie -eq $alt } | ForEach-Object titel)
@@ -208,7 +211,7 @@ function Add-FeldEintraege($gl, $kl, $q) {
 # Vergleichsform eines Ortsnamens: "zu Hause", "daheim" und "Zuhause" sind dasselbe, ebenso "bei Lisa" und "Lisa".
 function Get-Ortskennung([string]$text) {
     $t = $text.Trim().ToLower() -replace '^(?:nach|zu|zum|zur|bei|beim|im|in|am|an)\s+', '' -replace '^(?:meinem|mein|meiner|meine|der|dem|den)\s+', '' -replace '[^\w]', ''
-    if ($t -in 'hause', 'zuhause', 'daheim', 'mir') { 'zuhause' } else { $t }
+    if ($t -in 'hause', 'zuhause', 'daheim', 'mir', 'home', 'athome', 'maison', 'àlamaison', 'chezmoi', 'casa', 'encasa', 'acasa', 'dom', 'wdomu', 'дом', 'дома', '家', '在家', '家里') { 'zuhause' } else { $t }
 }
 function Find-BesondererOrt([string]$text) {
     if (-not $text.Trim()) { return }
@@ -261,12 +264,12 @@ function Test-FesteSerie($q) { [bool]($q.wiederholung -and $q.wiederholung -ne '
 function Get-WiederholText($q) {
     $n = [int]$q.abstand
     if ($n -gt 1) {
-        switch ($q.wiederholung) { 'taeglich' { return "alle $n Tage" } 'woechentlich' { return "alle $n Wochen" } 'monatlich' { return "alle $n Monate" } 'jaehrlich' { return "alle $n Jahre" } }
+        switch ($q.wiederholung) { 'taeglich' { return (L "alle {0} Tage" $n) } 'woechentlich' { return (L "alle {0} Wochen" $n) } 'monatlich' { return (L "alle {0} Monate" $n) } 'jaehrlich' { return (L "alle {0} Jahre" $n) } }
     }
     switch ($q.wiederholung) {
-        'taeglich' { 'täglich' } 'werktags' { 'werktags' } 'woechentlich' { 'wöchentlich' } 'monatlich' { 'monatlich' } 'jaehrlich' { 'jährlich' }
-        'nachErledigung' { if ($n -eq 1) { 'am Tag nach dem Abhaken wieder' } elseif ($n -eq 7) { '1 Woche nach dem Abhaken wieder' } elseif ($n % 7 -eq 0) { "$($n / 7) Wochen nach dem Abhaken wieder" } else { "$n Tage nach dem Abhaken wieder" } }
-        default { 'einmalig' }
+        'taeglich' { (L 'täglich') } 'werktags' { (L 'werktags') } 'woechentlich' { (L 'wöchentlich') } 'monatlich' { (L 'monatlich') } 'jaehrlich' { (L 'jährlich') }
+        'nachErledigung' { if ($n -eq 1) { (L 'am Tag nach dem Abhaken wieder') } elseif ($n -eq 7) { (L '1 Woche nach dem Abhaken wieder') } elseif ($n % 7 -eq 0) { (L "{0} Wochen nach dem Abhaken wieder" $($n / 7)) } else { (L "{0} Tage nach dem Abhaken wieder" $n) } }
+        default { (L 'einmalig') }
     }
 }
 # Erster Tag einer festen Serie ab $ab, oder nichts, wenn sie vorher endet.
@@ -288,9 +291,9 @@ function Get-NaechsterTermin($q, [datetime]$ab) {
 }
 # $ab legt den ersten Tag fest. Ohne ihn bleibt der bisherige Rhythmus so weit wie möglich erhalten.
 function Set-Wiederholung($q, [string]$art, [int]$abstand, [string]$ab) {
-    if ($art -and $art -notin $script:Wiederholungen) { throw "Die Wiederholung '$art' kenne ich nicht." }
-    if ($abstand -lt 0 -or $abstand -gt 999) { throw 'Der Abstand muss zwischen 1 und 999 liegen.' }
-    if ($art -eq 'nachErledigung' -and $abstand -lt 1) { throw 'Nach wie vielen Tagen soll die Quest wiederkommen?' }
+    if ($art -and $art -notin $script:Wiederholungen) { throw (L "Die Wiederholung '{0}' kenne ich nicht." $art) }
+    if ($abstand -lt 0 -or $abstand -gt 999) { throw (L 'Der Abstand muss zwischen 1 und 999 liegen.') }
+    if ($art -eq 'nachErledigung' -and $abstand -lt 1) { throw (L 'Nach wie vielen Tagen soll die Quest wiederkommen?') }
     if ($art -in '', 'werktags' -or ($abstand -eq 1 -and $art -ne 'nachErledigung')) { $abstand = 0 }
     $heute = (Get-Date).Date; $h = ConvertTo-Tag $heute
     if ($q.erledigtAm) { $q.erledigtTage = @(@($q.erledigtTage) | Where-Object { $_ -and $_ -ne $q.erledigtAm }) + $q.erledigtAm; $q.erledigtAm = '' }
@@ -340,7 +343,7 @@ function Test-Termin($q) { if ($null -ne $q.termin) { [bool]$q.termin } else { T
 # --- Suche und Reihenfolge im Glossar ---
 # Alle Wörter müssen vorkommen, Groß- und Kleinschreibung und Akzente zählen nicht. 0 heißt kein Treffer, sonst je höher, desto besser.
 function Get-Trefferwert([string]$suche, [string]$titel, [string]$rest) {
-    $ci = $script:De.CompareInfo; $o = [Globalization.CompareOptions]'IgnoreCase, IgnoreNonSpace'; $wert = 0
+    $ci = $script:Kultur.CompareInfo; $o = [Globalization.CompareOptions]'IgnoreCase, IgnoreNonSpace'; $wert = 0
     foreach ($wort in @($suche -split '\s+' | Where-Object { $_ })) {
         $i = $ci.IndexOf($titel, $wort, $o)
         if ($i -eq 0) { $wert += 100 } elseif ($i -gt 0) { $wert += 10 } elseif ($ci.IndexOf($rest, $wort, $o) -ge 0) { $wert += 1 } else { return 0 }
@@ -359,14 +362,15 @@ function Get-GlossarRang($gl, $ql, [datetime]$heute) {
         if ($tag -and ($tag - $heute).Days -le 14) { [pscustomobject]@{ quest = $q; tag = $tag; tage = ($tag - $heute).Days } }
     }) | Sort-Object tage, { $_.quest.zeit }
     foreach ($g in $gl) {
-        $name = "(?i)(?<!\w)$([regex]::Escape($g.titel))(?!\w)"
-        $e = $bald | Where-Object { (Test-Bezug $_.quest $g.titel) -or ($g.titel.Length -gt 2 -and $_.quest.titel -match $name) } | Select-Object -First 1
+        # Chinesisch kennt keine Wortgrenzen
+        $name = if (Test-Schriftzeichen $g.titel) { [regex]::Escape($g.titel) } else { "(?i)(?<!\w)$([regex]::Escape($g.titel))(?!\w)" }
+        $e = $bald | Where-Object { (Test-Bezug $_.quest $g.titel) -or (($g.titel.Length -gt 2 -or (Test-Schriftzeichen $g.titel)) -and $_.quest.titel -match $name) } | Select-Object -First 1
         if ($e) {
-            $wann = switch ($e.tage) { 0 { 'Heute' } 1 { 'Morgen' } default { $e.tag.ToString('ddd, d. MMM', $script:De) } }
+            $wann = switch ($e.tage) { 0 { (L 'Heute') } 1 { (L 'Morgen') } default { $e.tag.ToString((L 'ddd, d. MMM'), $script:Kultur) } }
             $rang[$g.id] = [pscustomobject]@{ rang = $e.tage; grund = "$wann · $($e.quest.titel)" }
         } elseif ($g.stand) {
             $alter = [Math]::Max(0, ($heute - (ConvertFrom-Tag $g.stand)).Days)
-            if ($alter -le 14) { $rang[$g.id] = [pscustomobject]@{ rang = 20 + $alter; grund = 'Vor Kurzem geändert' } }
+            if ($alter -le 14) { $rang[$g.id] = [pscustomobject]@{ rang = 20 + $alter; grund = (L 'Vor Kurzem geändert') } }
         }
     }
     $rang
@@ -378,7 +382,7 @@ function Get-Aktuelle($gl, $rang, [datetime]$heute) {
     foreach ($g in $wichtig) { [pscustomobject]@{ eintrag = $g; grund = $rang[$g.id].grund } }
     $rest = @($gl | Where-Object { -not $rang[$_.id] } | Sort-Object titel); if (-not $rest.Count) { return }
     $start = 2 * [int]($heute - [datetime]'2020-01-01').Days
-    foreach ($i in @(($start % $rest.Count), (($start + 1) % $rest.Count) | Select-Object -Unique)) { [pscustomobject]@{ eintrag = $rest[$i]; grund = 'Wieder mal ansehen' } }
+    foreach ($i in @(($start % $rest.Count), (($start + 1) % $rest.Count) | Select-Object -Unique)) { [pscustomobject]@{ eintrag = $rest[$i]; grund = (L 'Wieder mal ansehen') } }
 }
 
 # Was steht an einem Tag in der Leiste? Offene Aufgaben von früher stehen heute, mit -MitOffenen auch an allen Tagen danach.
@@ -435,7 +439,7 @@ function Set-QuestFertig([string]$Id, [bool]$Fertig, [datetime]$Tag) {
     Edit-Quests {
         param($liste)
         $q = $liste | Where-Object { $_.id -eq $Id }
-        if (-not $q) { throw "Keine Quest mit der ID $Id gefunden." }
+        if (-not $q) { throw (L "Keine Quest mit der ID {0} gefunden." $Id) }
         Set-FertigFeld $q $Fertig $Tag
     }
 }
@@ -462,7 +466,27 @@ function Split-Freitext([string]$Text) {
     $t -split "`n"
 }
 
+# In anderen Sprachen: der ganze Satz ist der Titel, dazu Uhrzeit und "heute" oder "morgen".
+function ConvertFrom-FreitextEinfach([string]$Text, [datetime]$Standardtag) {
+    $heute = (Get-Date).Date; $tag = $Standardtag.Date; $zeit = ''; $rest = " $Text "
+    if ($tag -lt $heute) { $tag = $heute }
+    if ($rest -match '(?i)(?<!\d)([01]?\d|2[0-3])(?:[:：]([0-5]\d))?\s*([ap])\.?m\b\.?' -or $rest -match '(?<!\d)([01]?\d|2[0-3])[:：]([0-5]\d)(?!\d)()') {
+        $m = $Matches; $h = [int]$m[1]
+        if ($m[3] -eq 'p' -and $h -lt 12) { $h += 12 } elseif ($m[3] -eq 'a' -and $h -eq 12) { $h = 0 }
+        $zeit = '{0:00}:{1:00}' -f $h, [int]$m[2]
+        $rest = $rest -replace "(?i)(?:\b(?:at|à|a las|a la|alle|ore|o|w|в)\s+)?$([regex]::Escape($m[0]))", ' '
+    }
+    foreach ($w in @((L 'heute'), 0), @((L 'morgen'), 1)) {
+        $muster = if (Test-Schriftzeichen $w[0]) { [regex]::Escape($w[0]) } else { "(?i)(?<!\w)$([regex]::Escape($w[0]))(?!\w)" }
+        if ($rest -match $muster) { $tag = $heute.AddDays($w[1]); $rest = $rest -replace $muster, ' '; break }
+    }
+    $titel = ($rest -replace '\s+', ' ').Trim(' ', ',', '.', ':', '!', '?', '-', '，', '。', '！')
+    if (-not $titel) { throw (L 'Da fehlt noch, was zu tun ist.') }
+    New-Quest -Titel ($titel.Substring(0, 1).ToUpper() + $titel.Substring(1)) -Datum (ConvertTo-Tag $tag) -Zeit $zeit
+}
+
 function ConvertFrom-Freitext([string]$Text, [datetime]$Standardtag) {
+    if ($script:sprache -ne 'de') { return ConvertFrom-FreitextEinfach $Text $Standardtag }
     $wt = $script:Wochentage -join '|'
     $zahl = '\d{1,2}|' + ($script:Zahlwort.Keys -join '|')
     $heute = (Get-Date).Date; $tag = $Standardtag.Date
@@ -496,7 +520,7 @@ function ConvertFrom-Freitext([string]$Text, [datetime]$Standardtag) {
             $tag = $heute.AddDays(@{ heute = 0; morgen = 1; 'übermorgen' = 2 }[$Matches[1].ToLower()])
             $i = $rest.IndexOf($Matches[0]); $rest = $rest.Remove($i, $Matches[0].Length)
             if ($rest.Substring($i) -match '(?i)^\s(früh|morgen|vormittag|mittag|nachmittag|abend)(?=\s)') {
-                $notiz = $script:De.TextInfo.ToTitleCase($Matches[1].ToLower()); $rest = $rest.Remove($i, $Matches[0].Length)
+                $notiz = $script:Kultur.TextInfo.ToTitleCase($Matches[1].ToLower()); $rest = $rest.Remove($i, $Matches[0].Length)
             }
         } elseif ($rest -match "(?i)(?:\sam|^)\s+(?:nächsten\s+)?($wt)(?=[\s,])") {
             $diff = ([array]::IndexOf($script:Wochentage, $Matches[1].ToLower()) - [int]$heute.DayOfWeek + 7) % 7
@@ -505,7 +529,7 @@ function ConvertFrom-Freitext([string]$Text, [datetime]$Standardtag) {
         } elseif ($rest -match '(?i)\s(?:am\s+)?(\d{1,2})\.\s?(\d{1,2})\.(\d{4})?(?=[\s,])') {
             $treffer = $Matches[0]; $mitJahr = [bool]$Matches[3]
             $jahr = if ($mitJahr) { [int]$Matches[3] } else { $heute.Year }
-            try { $d = New-Object datetime $jahr, ([int]$Matches[2]), ([int]$Matches[1]) } catch { throw 'Dieses Datum gibt es nicht.' }
+            try { $d = New-Object datetime $jahr, ([int]$Matches[2]), ([int]$Matches[1]) } catch { throw (L 'Dieses Datum gibt es nicht.') }
             if (-not $mitJahr -and $d -lt $heute) { $d = $d.AddYears(1) }
             $tag = $d; $rest = $rest.Replace($treffer, ' ')
         }
@@ -544,6 +568,6 @@ function ConvertFrom-Freitext([string]$Text, [datetime]$Standardtag) {
         New-Quest -Titel $titel -Datum $(if (-not $ohneTag) { ConvertTo-Tag $datum }) -Zeit $(if (-not $ohneTag) { $zeit }) -Ort $ort -Notiz $notiz -Wiederholung $serie -Abstand $abstand -Bonus ($art -like 'B*')
         if ($art -notlike '*+') { $art = 'N' }
     }
-    if (-not $ergebnis) { throw 'Da fehlt noch, was zu tun ist.' }
+    if (-not $ergebnis) { throw (L 'Da fehlt noch, was zu tun ist.') }
     $ergebnis
 }

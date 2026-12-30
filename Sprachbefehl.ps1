@@ -10,11 +10,11 @@ $script:BefehlSchema = '{"type":"object","properties":{"aktionen":{"type":"array
 
 function Get-GourmetKontext {
     $saison = @(Get-Saison (Get-Kalender (Get-Region)) $script:heute.Month); $gegessen = @(Get-MonatGegessen @(Get-Gegessen) $script:heute)
-    "frisch: $(($saison | Where-Object art -eq 'frisch' | ForEach-Object name) -join ', '); Lager: $(($saison | Where-Object art -eq 'lager' | ForEach-Object name) -join ', '); diesen Monat gegessen: $($gegessen -join ', ')"
+    "frisch: $(($saison | Where-Object art -eq 'frisch' | ForEach-Object { Get-LebensmittelName $_.name }) -join ', '); Lager: $(($saison | Where-Object art -eq 'lager' | ForEach-Object { Get-LebensmittelName $_.name }) -join ', '); diesen Monat gegessen: $(($gegessen | ForEach-Object { Get-LebensmittelName $_ }) -join ', ')"
 }
 function Get-BefehlsText([string]$befehl) {
     $jetzt = Get-Date
-    $tage = foreach ($i in 0..14) { $jetzt.AddDays($i).ToString('dddd yyyy-MM-dd', $script:De) }
+    $tage = foreach ($i in 0..14) { $jetzt.AddDays($i).ToString('dddd yyyy-MM-dd', $script:Kultur) }
     $grenze = ConvertTo-Tag $jetzt.AddDays(-14)
     $kurz = { param($t) $t = [string]$t; if ($t.Length -gt 300) { $t.Substring(0, 300) + ' …' } else { $t } }
     $quests = @(foreach ($q in @(Get-Quests)) {
@@ -35,12 +35,13 @@ function Get-BefehlsText([string]$befehl) {
     $kl = @(Get-Kategorien)
     $kategorien = @(foreach ($n in (Get-KategorieNamen $glossar $kl)) { [pscustomobject]@{ kategorie = $n; feld = Get-Frage $n $kl } })
     @"
-JETZT: $($jetzt.ToString('dddd, yyyy-MM-dd HH:mm', $script:De))
+JETZT: $($jetzt.ToString('dddd, yyyy-MM-dd HH:mm', $script:Kultur))
 TAGE: $($tage -join ', ')
 ANGEZEIGTER TAG: $(ConvertTo-Tag $script:tag)
 QUESTS: $(ConvertTo-Json -InputObject $quests -Compress)
 GLOSSAR: $(ConvertTo-Json -InputObject $glossar -Compress)
 KATEGORIEN: $(ConvertTo-Json -InputObject $kategorien -Compress)
+SPRACHE: $(Get-SprachName)
 GOURMET-EVENT: $(Get-GourmetKontext)
 WETTER AM STARTORT: $(Get-WetterKontext)
 LETZTER BEFEHL: $(if ($script:letzterBefehl) { $script:letzterBefehl } else { 'keiner' })
@@ -55,7 +56,7 @@ function Start-Befehl([string]$befehl) {
         $liste = { param($werte) ($werte | ForEach-Object { "`"$_`"" }) -join ',' }
         $schema = $script:BefehlSchema.Replace('DESIGNS', (& $liste $script:Designs.Keys)).Replace('MUSTER', (& $liste $script:Muster)).Replace('SYMBOLE', (& $liste $script:Symbole.Keys))
         $script:befehlLauf = (Start-KiLauf (Join-Path $PSScriptRoot 'sprachbefehl.txt') $schema (Get-BefehlsText $befehl)) + @{ befehl = $befehl; ende = (Get-Date).AddSeconds(60) }
-        Show-Meldung "Ich überlege: »$(Get-ErsteZeile $befehl)«" 'Leise'
+        Show-Meldung (L "Ich überlege: »{0}«" $(Get-ErsteZeile $befehl)) 'Leise'
         $befehlsuhr.Start()
     } catch {
         if ($script:befehlLauf) { Stop-Befehl }
@@ -71,9 +72,9 @@ function Stop-Befehl {
 
 # Ohne KI: einfache Einträge versteht die Satzerkennung, echte Befehle werden nicht geraten.
 function Use-Notloesung([string]$befehl, [string]$grund) {
-    if ($befehl -match '(?i)\b(trag|eintragen|schreib|lösch|entfern|verschieb|änder|zeig|öffne|notier|notizbuch|glossar|mach|hak|setz|verfolg|leg|füg|stell)') {
+    if ($befehl -match $(if ($script:sprachDaten) { [string]$script:sprachDaten['befehle'] } else { '(?i)\b(trag|eintragen|schreib|lösch|entfern|verschieb|änder|zeig|öffne|notier|notizbuch|glossar|mach|hak|setz|verfolg|leg|füg|stell)' })) {
         if (-not $ui.Eingabe.Text) { $ui.Eingabe.Text = $befehl; Set-Mikro $false }
-        Show-Meldung "Es wurde nichts geändert. $grund"
+        Show-Meldung (L "Es wurde nichts geändert. {0}" $grund)
         return
     }
     $neu = @{ n = @() }
@@ -81,7 +82,7 @@ function Use-Notloesung([string]$befehl, [string]$grund) {
         $neu.n = @(ConvertFrom-Freitext $befehl $script:tag)
         Edit-Quests { param($l) foreach ($x in $neu.n) { $l.Add($x) } }
     }
-    if ($neu.n) { Show-Meldung "Ohne KI eingetragen: $(($neu.n | ForEach-Object titel) -join ', ')" 'Fertig' }
+    if ($neu.n) { Show-Meldung (L "Ohne KI eingetragen: {0}" $(($neu.n | ForEach-Object titel) -join ', ')) 'Fertig' }
 }
 
 $befehlsuhr = New-Object Windows.Threading.DispatcherTimer
@@ -93,9 +94,9 @@ $befehlsuhr.Add_Tick({
     if (Test-KiFertig $lauf) {
         try {
             $antwort = Read-KiAntwort $lauf
-            if ($null -eq $antwort.aktionen) { throw 'Unklare Antwort' }
+            if ($null -eq $antwort.aktionen) { throw (L 'Unklare Antwort') }
         } catch { $antwort = $null; $grund = Get-ErsteZeile "$($_.Exception.Message)" }
-    } elseif ((Get-Date) -gt $lauf.ende) { $grund = 'Zeit abgelaufen' }
+    } elseif ((Get-Date) -gt $lauf.ende) { $grund = (L 'Zeit abgelaufen') }
     else { return }
     Stop-Befehl
     if ($antwort) { Invoke-Antwort $antwort $lauf.befehl } else { Use-Notloesung $lauf.befehl $grund }
@@ -104,16 +105,16 @@ $befehlsuhr.Add_Tick({
 
 function Get-AktionsDatum($wert) {
     $w = [string]$wert
-    if ($w -notmatch '^\d{4}-\d\d-\d\d') { throw "Den Tag '$w' habe ich nicht verstanden." }
-    try { ConvertTo-Tag (ConvertFrom-Tag $w.Substring(0, 10)) } catch { throw "Den Tag '$w' gibt es nicht." }
+    if ($w -notmatch '^\d{4}-\d\d-\d\d') { throw (L "Den Tag '{0}' habe ich nicht verstanden." $w) }
+    try { ConvertTo-Tag (ConvertFrom-Tag $w.Substring(0, 10)) } catch { throw (L "Den Tag '{0}' gibt es nicht." $w) }
 }
 function Get-AktionsZeit($wert) {
-    if ([string]$wert -notmatch '^([01]?\d|2[0-3]):([0-5]\d)') { throw "Die Uhrzeit '$wert' habe ich nicht verstanden." }
+    if ([string]$wert -notmatch '^([01]?\d|2[0-3]):([0-5]\d)') { throw (L "Die Uhrzeit '{0}' habe ich nicht verstanden." $wert) }
     '{0:00}:{1}' -f [int]$Matches[1], $Matches[2]
 }
 function Get-TagText($q) {
-    if (-not $q.datum) { return 'im Notizbuch' }
-    "$((ConvertFrom-Tag $q.datum).ToString('ddd, d. MMM', $script:De)) $($q.zeit)".Trim() + $(if ($q.wiederholung) { ", $(Get-WiederholText $q)" })
+    if (-not $q.datum) { return (L 'im Notizbuch') }
+    "$((ConvertFrom-Tag $q.datum).ToString((L 'ddd, d. MMM'), $script:Kultur)) $($q.zeit)".Trim() + $(if ($q.wiederholung) { ", $(Get-WiederholText $q)" })
 }
 
 # Übernimmt die genannten Felder. Leeres heißt "nicht genannt", "-" leert ein Feld.
@@ -143,7 +144,7 @@ function Set-GlossarFelder($g, $a, $ql, $gl, $kl) {
     Rename-Bezug $ql $g $alt
     if ($a.kategorie -and $a.kategorie -ne '-') { Set-EintragKategorie $ql $gl $kl $g ([string]$a.kategorie) }
     if ($a.ort) {
-        $adresse = switch -CaseSensitive ([string]$a.ort) { '-' { '' } 'STARTORT' { if (-not $script:einst.startort) { throw 'Dafür brauche ich erst einen Startort.' }; $script:einst.startort } default { $_ } }
+        $adresse = switch -CaseSensitive ([string]$a.ort) { '-' { '' } 'STARTORT' { if (-not $script:einst.startort) { throw (L 'Dafür brauche ich erst einen Startort.') }; $script:einst.startort } default { $_ } }
         $g | Add-Member ort $adresse -Force
         if ($adresse -and $g.kategorie -eq 'Allgemein') { $g.kategorie = 'Besondere Orte' }
     }
@@ -162,8 +163,8 @@ function Invoke-Antwort($antwort, [string]$befehl) {
     if ($loeschen.Count) {
         $namen = @(@(Get-Quests) + @(Get-Glossar) | Where-Object { $_.id -in $loeschen.id })
         if ($namen.Count -gt 1 -or @($namen | Where-Object { $_.wiederholung }).Count) {
-            $frage = "Wirklich löschen?`n`n" + (($namen | ForEach-Object { '• ' + $_.titel + $(if ($_.wiederholung) { ' (ganze Serie)' }) }) -join "`n")
-            if ([Windows.MessageBox]::Show($frage, 'Questleiste', 'YesNo', 'Question') -ne 'Yes') { Show-Meldung 'Nichts geändert.' 'Leise'; return }
+            $frage = (L "Wirklich löschen?`n`n") + (($namen | ForEach-Object { '• ' + $_.titel + $(if ($_.wiederholung) { (L ' (ganze Serie)') }) }) -join "`n")
+            if ([Windows.MessageBox]::Show($frage, 'Questleiste', 'YesNo', 'Question') -ne 'Yes') { Show-Meldung (L 'Nichts geändert.') 'Leise'; return }
         }
     }
     if ($datenArten.Count) {
@@ -172,53 +173,54 @@ function Invoke-Antwort($antwort, [string]$befehl) {
             # Alles oder nichts: Bei einem Fehler wird gar nichts gespeichert.
             Edit-Quests {
                 param($ql, $gl, $kl, $el)
-                $eintraege = { param($quest) $n = @(Add-FeldEintraege $gl $kl $quest); if ($n) { $bericht.Add("Neu im Glossar: $($n -join ', ')") } }
+                $eintraege = { param($quest) $n = @(Add-FeldEintraege $gl $kl $quest); if ($n) { $bericht.Add((L "Neu im Glossar: {0}" $($n -join ', '))) } }
                 # Kategorien zuerst, damit neue Felder im selben Befehl schon gelten
                 foreach ($a in @($datenArten | Sort-Object { $_.art -ne 'kategorie' })) {
                     if ($a.art -eq 'kategorie') {
-                        if (-not $a.kategorie) { throw 'Wie soll die Kategorie heißen?' }
+                        if (-not $a.kategorie) { throw (L 'Wie soll die Kategorie heißen?') }
+                        $a.kategorie = Get-Kennung $a.kategorie
                         $frage = if ($a.frage -eq '-') { '' } elseif ($a.frage) { $a.frage } else { Get-Frage $a.kategorie $kl }
                         Set-Frage $ql $gl $kl $a.kategorie $frage; $frage = Get-Frage $a.kategorie $kl
-                        $bericht.Add("Kategorie $($a.kategorie)" + $(if ($frage) { ": in Quests unter »$frage«" } else { ': kein Feld in Quests' }))
+                        $bericht.Add((L "Kategorie {0}" (Get-Anzeige (Get-Kennung $a.kategorie))) + $(if ($frage) { (L ": in Quests unter »{0}«" (Get-Anzeige $frage)) } else { (L ': kein Feld in Quests') }))
                         continue
                     }
                     if ($a.art -like '*gegessen') {
                         $tagX = if ($a.datum) { ConvertFrom-Tag (Get-AktionsDatum $a.datum) } else { $script:heute }
-                        if ($tagX -gt $script:heute) { throw 'Das liegt noch in der Zukunft.' }
-                        $l = Get-Saison (Get-Kalender (Get-Region)) $tagX.Month | Where-Object { $_.name -eq $a.titel } | Select-Object -First 1
-                        if (-not $l) { throw "»$($a.titel)« steht im $($tagX.ToString('MMMM', $script:De)) nicht im Gourmet-Event." }
+                        if ($tagX -gt $script:heute) { throw (L 'Das liegt noch in der Zukunft.') }
+                        $l = Get-Saison (Get-Kalender (Get-Region)) $tagX.Month | Where-Object { $_.name -eq (Get-LebensmittelKennung $a.titel) } | Select-Object -First 1
+                        if (-not $l) { throw (L "»{0}« steht im {1} nicht im Gourmet-Event." $($a.titel) $($tagX.ToString('MMMM', $script:Kultur))) }
                         $p = Get-Punkte $l $el; $anzahl = $el.Count
                         Set-Gegessen $el $l.name ($a.art -eq 'gegessen') $tagX $p
-                        $bericht.Add($(if ($a.art -eq 'gegessen') { "Gegessen: $($l.name)" + $(if ($el.Count -gt $anzahl) { " (+$p Punkte)" }) } else { "Wieder offen: $($l.name)" }))
+                        $bericht.Add($(if ($a.art -eq 'gegessen') { (L "Gegessen: {0}" (Get-LebensmittelName $l.name)) + $(if ($el.Count -gt $anzahl) { (L " (+{0} Punkte)" $p) }) } else { (L "Wieder offen: {0}" (Get-LebensmittelName $l.name)) }))
                         continue
                     }
                     if ($a.art -eq 'quest_neu') {
-                        if (-not $a.titel) { throw 'Da fehlt noch, was zu tun ist.' }
+                        if (-not $a.titel) { throw (L 'Da fehlt noch, was zu tun ist.') }
                         $x = New-Quest -Titel $a.titel; Set-QuestFelder $x $a $gl $kl; $ql.Add($x)
-                        $bericht.Add("Eingetragen: $($x.titel) ($(Get-TagText $x))"); & $eintraege $x; $status.tag = $x.datum
+                        $bericht.Add((L "Eingetragen: {0} ({1})" $($x.titel) $(Get-TagText $x))); & $eintraege $x; $status.tag = $x.datum
                         if ($a.verfolgen) { $status.verfolgen = $x.id }
                         continue
                     }
                     if ($a.art -eq 'glossar_neu') {
-                        if (-not $a.titel) { throw 'Für das Glossar fehlt noch ein Name.' }
+                        if (-not $a.titel) { throw (L 'Für das Glossar fehlt noch ein Name.') }
                         $x = $gl | Where-Object { $_.titel -eq $a.titel } | Select-Object -First 1
-                        if ($x) { $x.text = "$($x.text)`r`n$($a.text)$($a.text_dazu)".Trim(); Set-GlossarFelder $x ([pscustomobject]@{ ort = $a.ort }) $ql $gl $kl; $bericht.Add("Im Glossar ergänzt: $($x.titel)") }
-                        else { $x = New-GlossarEintrag $a.titel 'Allgemein' ''; Set-GlossarFelder $x $a $ql $gl $kl; $gl.Add($x); $bericht.Add("Ins Glossar geschrieben: $($x.titel)") }
+                        if ($x) { $x.text = "$($x.text)`r`n$($a.text)$($a.text_dazu)".Trim(); Set-GlossarFelder $x ([pscustomobject]@{ ort = $a.ort }) $ql $gl $kl; $bericht.Add((L "Im Glossar ergänzt: {0}" $($x.titel))) }
+                        else { $x = New-GlossarEintrag $a.titel 'Allgemein' ''; Set-GlossarFelder $x $a $ql $gl $kl; $gl.Add($x); $bericht.Add((L "Ins Glossar geschrieben: {0}" $($x.titel))) }
                         continue
                     }
                     $wo = if ($a.art -like 'quest_*') { $ql } else { $gl }
                     $x = $wo | Where-Object { $a.id -and $_.id -eq $a.id } | Select-Object -First 1
-                    if (-not $x) { throw 'Den passenden Eintrag habe ich nicht gefunden.' }
-                    if ($x.beendet) { throw "»$($x.titel)« ist schon gelöscht." }
+                    if (-not $x) { throw (L 'Den passenden Eintrag habe ich nicht gefunden.') }
+                    if ($x.beendet) { throw (L "»{0}« ist schon gelöscht." $($x.titel)) }
                     switch ($a.art) {
-                        'quest_aendern' { Set-QuestFelder $x $a $gl $kl; $bericht.Add("Geändert: $($x.titel) ($(Get-TagText $x))"); & $eintraege $x; $status.tag = $x.datum }
-                        'quest_loeschen' { Remove-Quest $ql $x; $bericht.Add("Gelöscht: $($x.titel)") }
-                        'glossar_aendern' { Set-GlossarFelder $x $a $ql $gl $kl; $bericht.Add("Im Glossar geändert: $($x.titel)") }
-                        'glossar_loeschen' { [void]$gl.Remove($x); $bericht.Add("Aus dem Glossar gelöscht: $($x.titel)") }
+                        'quest_aendern' { Set-QuestFelder $x $a $gl $kl; $bericht.Add((L "Geändert: {0} ({1})" $($x.titel) $(Get-TagText $x))); & $eintraege $x; $status.tag = $x.datum }
+                        'quest_loeschen' { Remove-Quest $ql $x; $bericht.Add((L "Gelöscht: {0}" $($x.titel))) }
+                        'glossar_aendern' { Set-GlossarFelder $x $a $ql $gl $kl; $bericht.Add((L "Im Glossar geändert: {0}" $($x.titel))) }
+                        'glossar_loeschen' { [void]$gl.Remove($x); $bericht.Add((L "Aus dem Glossar gelöscht: {0}" $($x.titel))) }
                         default {
                             $tagX = if ($a.datum) { ConvertFrom-Tag (Get-AktionsDatum $a.datum) } else { $script:heute }
                             Set-FertigFeld $x ($a.art -eq 'quest_fertig') $tagX
-                            $bericht.Add($(if ($a.art -eq 'quest_fertig') { "Erledigt: $($x.titel)" } else { "Wieder offen: $($x.titel)" }))
+                            $bericht.Add($(if ($a.art -eq 'quest_fertig') { (L "Erledigt: {0}" $($x.titel)) } else { (L "Wieder offen: {0}" $($x.titel)) }))
                         }
                     }
                 }
@@ -234,16 +236,16 @@ function Invoke-Antwort($antwort, [string]$befehl) {
                 switch ($a.art) {
                     'verfolgen' {
                         $q = Get-Quests | Where-Object { $a.id -and $_.id -eq $a.id }
-                        if ($a.id -and -not $q) { throw 'Diese Quest habe ich nicht gefunden.' }
+                        if ($a.id -and -not $q) { throw (L 'Diese Quest habe ich nicht gefunden.') }
                         Set-Verfolgt ([string]$q.id)
-                        $bericht.Add($(if ($q) { "Verfolgt: $($q.titel)" + $(if (-not (Get-Zielort $q)) { ' (noch ohne Ort)' }) } else { 'Keine Quest wird mehr verfolgt.' }))
+                        $bericht.Add($(if ($q) { (L "Verfolgt: {0}" $($q.titel)) + $(if (-not (Get-Zielort $q)) { (L ' (noch ohne Ort)') }) } else { (L 'Keine Quest wird mehr verfolgt.') }))
                     }
-                    'startort' { if ($a.ort) { Set-Startort $a.ort; $bericht.Add("Startort: $($a.ort)") } }
+                    'startort' { if ($a.ort) { Set-Startort $a.ort; $bericht.Add((L "Startort: {0}" $($a.ort))) } }
                     'design' {
                         $d = @{}
                         if ($a.design) { $d.design = $a.design; $d.hinten = ''; $d.schrift = ''; $d.akzent = '' }
                         if ($a.muster) { $d.muster = $a.muster }
-                        if ($d.Count) { Set-Design $d; $bericht.Add("Design: $($a.design) $($a.muster)".Trim()) }
+                        if ($d.Count) { Set-Design $d; $bericht.Add((L "Design: {0} {1}" $(if ($a.design) { L $a.design }) $(if ($a.muster) { L $a.muster })).Trim()) }
                     }
                     'zeige' {
                         $d = if ($a.datum) { ConvertFrom-Tag (Get-AktionsDatum $a.datum) }
@@ -253,7 +255,7 @@ function Invoke-Antwort($antwort, [string]$befehl) {
                             if ($d) { $script:auswahl = $d; Set-Monat $d }
                         }
                     }
-                    'rueckgaengig' { Undo-Befehl; $bericht.Add('Letzte Änderung zurückgenommen.') }
+                    'rueckgaengig' { Undo-Befehl; $bericht.Add((L 'Letzte Änderung zurückgenommen.')) }
                 }
             } catch { $status.fehler = $_.Exception.Message }
         }
@@ -267,14 +269,14 @@ function Invoke-Antwort($antwort, [string]$befehl) {
     if ($status.fehler) { Show-Meldung "$text`n$($status.fehler)".Trim() }
     elseif ($text) { Show-Meldung $text 'Fertig' }
     elseif ($antwort.antwort) { Show-Meldung $antwort.antwort 'Akzent' }
-    elseif (-not $aktionen.Count) { Show-Meldung 'Das habe ich nicht verstanden, es wurde nichts geändert.' }
+    elseif (-not $aktionen.Count) { Show-Meldung (L 'Das habe ich nicht verstanden, es wurde nichts geändert.') }
     else { Show-Meldung '' }
     if ($datenArten.Count -and -not $status.fehler) { $ui.Rueck.Visibility = 'Visible' }
     $script:letzterBefehl = "$befehl => $(("$text $($status.fehler) $($antwort.antwort)").Trim())"
 }
 
 function Undo-Befehl {
-    if (-not $script:rueck) { throw 'Es gibt nichts zurückzunehmen.' }
+    if (-not $script:rueck) { throw (L 'Es gibt nichts zurückzunehmen.') }
     Restore-Daten $script:rueck.vorher $script:rueck.nachher
     $script:rueck = $null
 }

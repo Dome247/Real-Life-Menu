@@ -30,6 +30,8 @@ zum Abhaken, mit Spracheingabe. Läuft mit dem in Windows enthaltenen PowerShell
 - Wetter am Startort: Temperatur, Luftfeuchte, Wind und passende Kleidung. Hinweise erscheinen, wenn sie zählen: Regen oder
   Temperatursturz am selben Tag, Sturm bis zu sechs Tage vorher, dazu amtliche Warnungen des Deutschen Wetterdienstes.
 - Minimap mit Route zur verfolgten Quest: zum eingetragenen Ort oder, wenn keiner dasteht, zur Person mit hinterlegter Adresse. Gebiete werden als Fläche gezeigt, die Karte dreht sich in Richtung der Route.
+- Acht Sprachen, umschaltbar in den Optionen: Deutsch, Englisch, Französisch, Chinesisch, Spanisch, Italienisch, Polnisch und Russisch.
+  Auch Sprachbefehle, Wetterhinweise und Lebensmittel richten sich danach. Eigene Einträge bleiben, wie sie geschrieben wurden.
 - Sieben Designs, Hintergrundmuster, eigene Farben und einstellbare Deckkraft
 - Anpinnen hält die Leiste im Vordergrund und sperrt sie gegen Verschieben
 - Verschieben, löschen und zur Bonusquest machen per Rechtsklick
@@ -51,6 +53,8 @@ Für die Sprachsteuerung braucht es die Online-Spracherkennung von Windows und e
 | Claude | [Claude Code](https://claude.com/claude-code) mit angemeldetem Konto oder einen eigenen API-Schlüssel |
 | ChatGPT | eigenen API-Schlüssel von OpenAI mit Guthaben, ein ChatGPT-Abo reicht nicht |
 | DeepSeek | eigenen API-Schlüssel von DeepSeek mit Guthaben |
+
+Diktiert wird in der Eingabesprache von Windows. Umschalten geht mit Windows-Taste und Leertaste, das passende Sprachpaket muss in Windows installiert sein.
 
 Ohne KI trägt die Leiste nur einfache Sätze wie „morgen 14:30 Zahnarzt“ ein.
 
@@ -91,6 +95,7 @@ Ohne KI trägt die Leiste nur einfache Sätze wie „morgen 14:30 Zahnarzt“ ei
 | `Questbild.ps1`, `symbole\` | Symbole der Quests, Bilder im Kalender und Logos über ChatGPT |
 | `Karte.ps1` | Minimap, Ortssuche und Routen |
 | `Wetter.ps1` | Wetterwerte, Kleidung und Hinweise |
+| `Sprache.ps1`, `sprachen\` | Sprachauswahl und Übersetzungen, `sprachen\pruefen.ps1` prüft sie auf Vollständigkeit |
 | `Design.ps1` | Farben, Designs, Muster und Einstellungen |
 | `quest.ps1` | Befehle zum Eintragen und Ändern |
 | `questlib.ps1` | Speicher, Tageslogik und Satzerkennung |
@@ -99,6 +104,11 @@ Ohne KI trägt die Leiste nur einfache Sätze wie „morgen 14:30 Zahnarzt“ ei
 
 Alle persönlichen Daten (Quests, Glossar, Einstellungen, Kartenspeicher) liegen getrennt vom Programm in `Questleiste-Daten` im
 eigenen Benutzerordner. Dieses Repo enthält nur das Programm. Neue Installationen starten leer.
+
+## Übersetzungen
+
+Die Übersetzungen hat eine KI erstellt, Verbesserungen sind willkommen. Jede Sprache ist eine Datei in `sprachen\`, links der deutsche Text, rechts die Übersetzung.
+Für eine weitere Sprache eine Datei nach diesem Muster anlegen, das Kürzel in `Sprache.ps1` bei `$script:Sprachen` eintragen und `sprachen\pruefen.ps1` ausführen.
 
 ## Lizenz
 

@@ -9,19 +9,25 @@ $script:symbolSpeicher = @{}
 $script:titelSpeicher = @{}
 $script:questBilder = $null
 foreach ($p in (ConvertFrom-Json ([IO.File]::ReadAllText((Join-Path $script:SymbolOrdner 'stichworte.json'), $script:Utf8))).PSObject.Properties) { $script:Symbole[$p.Name] = @($p.Value) }
+# Stichworte der eingestellten Sprache, sie gehen den deutschen vor
+$script:SymboleSprache = @{}
+if ($script:sprachDaten) { foreach ($n in $script:sprachDaten['symbole'].Keys) { $script:SymboleSprache[$n] = @($script:sprachDaten['symbole'][$n] | ForEach-Object { $(if ($_[0] -eq '=') { '=' }) + (ConvertTo-Suchform $_).Trim() }) } }
 
 # --- Welches Bild passt? ----------------------------------------------------------------------------
 # Das längste Stichwort im Titel gewinnt. Kurze müssen am Wortanfang stehen, "=wort" ein ganzes Wort sein.
 function Find-Symbol([string]$titel) {
     if ($script:titelSpeicher.ContainsKey($titel)) { return $script:titelSpeicher[$titel] }
-    $t = ' ' + (ConvertTo-Bildname $titel).Replace('-', ' ') + ' '
+    $t = ConvertTo-Suchform $titel
     $bester = ''; $laenge = 0
-    foreach ($name in $script:Symbole.Keys) {
-        foreach ($wort in @($script:Symbole[$name])) {
-            $w = $wort.TrimStart('=')
-            $da = if ($wort[0] -eq '=') { $t.Contains(" $w ") } elseif ($w.Length -lt 7) { $t.Contains(" $w") } else { $t.Contains($w) }
-            if ($da -and $w.Length -gt $laenge) { $bester = $name; $laenge = $w.Length }
+    foreach ($liste in $script:SymboleSprache, $script:Symbole) {
+        foreach ($name in $script:Symbole.Keys) {
+            foreach ($wort in @($liste[$name] | Where-Object { $_ })) {
+                $w = $wort.TrimStart('=')
+                $da = if (Test-Schriftzeichen $w) { $t.Contains($w) } elseif ($wort[0] -eq '=') { $t.Contains(" $w ") } elseif ($w.Length -lt 7) { $t.Contains(" $w") } else { $t.Contains($w) }
+                if ($da -and $w.Length -gt $laenge) { $bester = $name; $laenge = $w.Length }
+            }
         }
+        if ($bester) { break }
     }
     $script:titelSpeicher[$titel] = $bester
     $bester
@@ -106,17 +112,17 @@ function Update-QuestBildfeld($q) {
     $bu.FBild.Visibility = if ($q) { 'Visible' } else { 'Collapsed' }; $bu.KBild.Visibility = $bu.FBild.Visibility
     if (-not $q) { return }
     $bu.FBild.Content = New-Bildfeld (Get-Symbolbild (Get-BildName $q)) 64
-    $bu.KBild.Content = if ($script:zeichnung -and $script:zeichnung.id -eq $q.id) { 'Logo wird gezeichnet …' } elseif ($q.id -in @($script:zeichenSchlange | ForEach-Object id)) { 'Logo ist vorgemerkt …' } else { 'Bild ändern …' }
+    $bu.KBild.Content = if ($script:zeichnung -and $script:zeichnung.id -eq $q.id) { (L 'Logo wird gezeichnet …') } elseif ($q.id -in @($script:zeichenSchlange | ForEach-Object id)) { (L 'Logo ist vorgemerkt …') } else { (L 'Bild ändern …') }
 }
 function Show-BildMenue($knopf) {
     Save-Eintrag
     $q = Get-Quests | Where-Object { $_.id -eq $script:offen[$script:seite] }
     if (-not $q) { return }
     $m = New-Object Windows.Controls.ContextMenu
-    New-Menuepunkt $m 'Symbol wählen …' $q.id { Show-Symbolauswahl $this.Tag }
-    New-Menuepunkt $m 'Eigenes Bild …' $q.id { Select-QuestBild $this.Tag }
-    New-Menuepunkt $m 'Logo mit ChatGPT zeichnen' $q.id { Add-Zeichnung $this.Tag }
-    if ((Get-QuestBilder)[$q.id]) { New-Menuepunkt $m 'Zurücksetzen' $q.id { Set-QuestBild $this.Tag ''; Update-Buch } }
+    New-Menuepunkt $m (L 'Symbol wählen …') $q.id { Show-Symbolauswahl $this.Tag }
+    New-Menuepunkt $m (L 'Eigenes Bild …') $q.id { Select-QuestBild $this.Tag }
+    New-Menuepunkt $m (L 'Logo mit ChatGPT zeichnen') $q.id { Add-Zeichnung $this.Tag }
+    if ((Get-QuestBilder)[$q.id]) { New-Menuepunkt $m (L 'Zurücksetzen') $q.id { Set-QuestBild $this.Tag ''; Update-Buch } }
     $m.PlacementTarget = $knopf; $m.Placement = 'Bottom'; $m.IsOpen = $true
 }
 function Show-Symbolauswahl([string]$id) {
@@ -129,7 +135,7 @@ function Show-Symbolauswahl([string]$id) {
     foreach ($s in $script:Symbole.Keys) {
         $k = New-FlachKnopf '' @($id, $s) { $script:symbolPopup.IsOpen = $false; Set-QuestBild $this.Tag[0] $this.Tag[1]; Update-Buch }
         $k.Content = New-Bildfeld (Get-Symbolbild $s) 58; $k.Padding = '0'; $k.Margin = '0,0,5,5'
-        [Windows.Automation.AutomationProperties]::SetName($k, "Symbol $s"); [void]$w.Children.Add($k)
+        [Windows.Automation.AutomationProperties]::SetName($k, (L "Symbol {0}" $s)); [void]$w.Children.Add($k)
     }
     $sv.Content = $w; $r.Child = $sv; $p.Child = $r; $p.IsOpen = $true
 }
@@ -185,7 +191,7 @@ function Start-Zeichnung([string]$titel) {
             $k = ConvertTo-Json @{ model = $script:LogoModell; prompt = $auftrag; size = '1024x1024'; quality = 'low'; output_format = 'jpeg'; n = 1 } -Compress
             (Start-Netzfrage 'ChatGPT' (Get-Schluessel 'ChatGPT') '/images/generations' $k) + @{ weg = 'schluessel'; modell = $script:LogoModell }
         }
-        default { throw 'Dafür braucht es ChatGPT: entweder das Programm Codex von OpenAI mit deinem ChatGPT-Konto oder einen Schlüssel von OpenAI in den Optionen.' }
+        default { throw (L 'Dafür braucht es ChatGPT: entweder das Programm Codex von OpenAI mit deinem ChatGPT-Konto oder einen Schlüssel von OpenAI in den Optionen.') }
     }
 }
 # Speichert das fertige Bild und gibt seinen Namen zurück.
@@ -193,14 +199,14 @@ function Read-Zeichnung($lauf) {
     if ($lauf.weg -eq 'codex') {
         $aus = $lauf.aus.Result
         if ($aus -notmatch '"thread_id"\s*:\s*"([0-9a-fA-F-]{20,60})"') {
-            if ("$aus $($lauf.fehler.Result)" -match '(?i)not logged in|login|unauthorized|401') { throw 'Codex ist nicht angemeldet. Gib in einem Terminal »codex login« ein.' }
-            throw 'Codex hat nicht geantwortet.'
+            if ("$aus $($lauf.fehler.Result)" -match '(?i)not logged in|login|unauthorized|401') { throw (L 'Codex ist nicht angemeldet. Gib in einem Terminal »codex login« ein.') }
+            throw (L 'Codex hat nicht geantwortet.')
         }
         $ordner = Join-Path (Get-CodexOrdner) "generated_images\$($Matches[1])"
         $datei = Get-ChildItem -LiteralPath $ordner -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -in '.png', '.jpg', '.jpeg', '.webp' } | Sort-Object LastWriteTime | Select-Object -Last 1
         if (-not $datei) {
-            if ($aus -match '(?i)usage limit|rate limit|quota') { throw 'Dein ChatGPT-Konto hat gerade das Limit erreicht. Versuch es später nochmal.' }
-            throw 'ChatGPT hat kein Bild geliefert.'
+            if ($aus -match '(?i)usage limit|rate limit|quota') { throw (L 'Dein ChatGPT-Konto hat gerade das Limit erreicht. Versuch es später nochmal.') }
+            throw (L 'ChatGPT hat kein Bild geliefert.')
         }
         $name = Import-Bild $datei.FullName $script:LogoOrdner
         # Das große Original dieses einen Auftrags wird nicht mehr gebraucht.
@@ -208,7 +214,7 @@ function Read-Zeichnung($lauf) {
         return $name
     }
     $j = Read-Netzfrage $lauf
-    if (-not $j.data -or -not $j.data[0].b64_json) { throw 'ChatGPT hat kein Bild geliefert.' }
+    if (-not $j.data -or -not $j.data[0].b64_json) { throw (L 'ChatGPT hat kein Bild geliefert.') }
     $tmp = Join-Path ([IO.Path]::GetTempPath()) "questleiste-$([guid]::NewGuid().ToString('N')).jpg"
     try { [IO.File]::WriteAllBytes($tmp, [Convert]::FromBase64String($j.data[0].b64_json)); Import-Bild $tmp $script:LogoOrdner } finally { if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp } }
 }
@@ -217,7 +223,7 @@ function Add-Zeichnung([string]$id, [bool]$still) {
     if (-not $q -or ($script:zeichnung -and $script:zeichnung.id -eq $id) -or $id -in @($script:zeichenSchlange | ForEach-Object id)) { return }
     if (-not (Get-Zeichenweg)) { if (-not $still) { try { Start-Zeichnung '' } catch { Show-Meldung $_.Exception.Message } }; return }
     $script:zeichenSchlange.Enqueue(@{ id = $id; titel = [string]$q.titel; still = $still })
-    if (-not $still) { Show-Meldung "ChatGPT zeichnet ein Logo für »$($q.titel)«. Das dauert etwa eine Minute, du kannst solange weitermachen." 'Leise' }
+    if (-not $still) { Show-Meldung (L "ChatGPT zeichnet ein Logo für »{0}«. Das dauert etwa eine Minute, du kannst solange weitermachen." $($q.titel)) 'Leise' }
     $zeichenuhr.Start(); $script:buchStand = ''; Update-Buch
 }
 # Neue Quests erkennen, egal ob gesprochen, getippt oder über quest.ps1 eingetragen
@@ -237,36 +243,36 @@ $zeichenuhr.Add_Tick({
     if (-not $script:zeichnung) {
         if (-not $script:zeichenSchlange.Count) { $zeichenuhr.Stop(); return }
         $z = $script:zeichenSchlange.Dequeue()
-        try { $z.lauf = Start-Zeichnung $z.titel; $z.ende = (Get-Date).AddMinutes(5); $script:zeichnung = $z } catch { $script:zeichenSchlange.Clear(); Show-Meldung "Kein Logo gezeichnet: $(Get-ErsteZeile $_.Exception.Message)" }
+        try { $z.lauf = Start-Zeichnung $z.titel; $z.ende = (Get-Date).AddMinutes(5); $script:zeichnung = $z } catch { $script:zeichenSchlange.Clear(); Show-Meldung (L "Kein Logo gezeichnet: {0}" $(Get-ErsteZeile $_.Exception.Message)) }
         $script:buchStand = ''; Update-Buch; return
     }
     $z = $script:zeichnung; $fertig = Test-KiFertig $z.lauf
     if (-not $fertig -and (Get-Date) -le $z.ende) { return }
     $fehler = ''
     try {
-        if (-not $fertig) { throw 'Es hat zu lange gedauert.' }
+        if (-not $fertig) { throw (L 'Es hat zu lange gedauert.') }
         $name = Read-Zeichnung $z.lauf
         if (Get-Quests | Where-Object { $_.id -eq $z.id }) { Set-QuestBild $z.id $name }
     } catch { $fehler = Get-ErsteZeile $_.Exception.Message }
     Close-KiLauf $z.lauf; $script:zeichnung = $null; $script:buchStand = ''
     # Nach einem Fehler nicht weiter probieren, sonst käme er für jede Quest nochmal.
-    if ($fehler) { $script:zeichenSchlange.Clear(); Show-Meldung "Kein Logo gezeichnet: $fehler" } elseif (-not $z.still) { Show-Meldung "Das Logo für »$($z.titel)« ist fertig." 'Fertig' }
+    if ($fehler) { $script:zeichenSchlange.Clear(); Show-Meldung (L "Kein Logo gezeichnet: {0}" $fehler) } elseif (-not $z.still) { Show-Meldung (L "Das Logo für »{0}« ist fertig." $($z.titel)) 'Fertig' }
     Update-Buch
 })
 
 function Update-LogoOptionen {
-    $bu.LogoAuto.Content = if ($script:einst.logoAuto) { 'Logos nicht mehr automatisch zeichnen' } else { 'Für neue Quests automatisch zeichnen' }
+    $bu.LogoAuto.Content = if ($script:einst.logoAuto) { (L 'Logos nicht mehr automatisch zeichnen') } else { (L 'Für neue Quests automatisch zeichnen') }
     Set-Rahmen $bu.LogoAuto ([bool]$script:einst.logoAuto)
     $bu.LogoInfo.Text = $(switch (Get-Zeichenweg) {
-        'codex' { 'ChatGPT ist über das Programm Codex verbunden, gezeichnet wird über dein ChatGPT-Konto und dessen Grenzen.' }
-        'schluessel' { 'ChatGPT ist über deinen Schlüssel verbunden. Ein Logo kostet dort etwa einen Cent oder weniger.' }
-        default { 'Noch nicht verbunden. Du brauchst das Programm Codex von OpenAI mit deinem ChatGPT-Konto oder oben bei ChatGPT einen eigenen Schlüssel.' }
-    }) + ' An ChatGPT geht nur der Titel der Quest. Ohne Logo zeigt die App ein passendes Symbol.'
+        'codex' { (L 'ChatGPT ist über das Programm Codex verbunden, gezeichnet wird über dein ChatGPT-Konto und dessen Grenzen.') }
+        'schluessel' { (L 'ChatGPT ist über deinen Schlüssel verbunden. Ein Logo kostet dort etwa einen Cent oder weniger.') }
+        default { (L 'Noch nicht verbunden. Du brauchst das Programm Codex von OpenAI mit deinem ChatGPT-Konto oder oben bei ChatGPT einen eigenen Schlüssel.') }
+    }) + (L ' An ChatGPT geht nur der Titel der Quest. Ohne Logo zeigt die App ein passendes Symbol.')
 }
 function Register-BildKlicks {
     $bu.FBild.Add_Click({ Show-BildMenue $bu.FBild }); $bu.KBild.Add_Click({ Show-BildMenue $bu.KBild })
     $bu.LogoAuto.Add_Click({
-        if (-not $script:einst.logoAuto -and -not (Get-Zeichenweg)) { Show-Meldung 'Verbinde zuerst ChatGPT, wie es unter dem Knopf steht.'; return }
+        if (-not $script:einst.logoAuto -and -not (Get-Zeichenweg)) { Show-Meldung (L 'Verbinde zuerst ChatGPT, wie es unter dem Knopf steht.'); return }
         $script:einst.logoAuto = -not $script:einst.logoAuto; Save-Einstellungen; Update-LogoOptionen
     })
     # Beim Vergrößern des Fensters wachsen die Bilder im Kalender mit.
