@@ -7,11 +7,14 @@ zum Abhaken, mit Spracheingabe. Läuft mit dem in Windows enthaltenen PowerShell
 
 - Heutige Termine nach Uhrzeit, Aufgaben, Bonusquests und ein Ausblick auf die nächsten Tage
 - Nicht Erledigtes wandert automatisch auf den nächsten Tag
-- Spracheingabe über das Windows-Diktat: Mikrofon anklicken, sprechen, nach 3 Sekunden Pause wird eingetragen
-- Versteht freie Sätze: „Morgen um halb drei Zahnarzt, Freitag Müll raus, und jeden Montag um 18 Uhr Training.“
-- Kalender mit sechs Wochen Übersicht: Tag anklicken, Quests ansehen, abhaken und eintragen
-- Notizbuch für langfristige Quests ohne Termin, mit Platz für Notizen („Irgendwann Keller aufräumen“)
-- Sechs Designs, Hintergrundmuster, eigene Farben und einstellbare Deckkraft
+- Sprachsteuerung: Mikrofon anklicken und frei sprechen. Claude versteht den Befehl und die Leiste führt ihn aus:
+  „Trag am 18. Januar um 15 Uhr Friseur ein“, „Schreib ins Glossar unter Lisa, dass sie Tee mag“, „Lösch die Quest mit dem Keller“,
+  „Führ mich zum Zahnarzt“, „Was steht morgen an?“. Jede Änderung lässt sich zurücknehmen.
+- Questbuch im Stil von Rollenspielen: aktive, geplante, wiederkehrende und abgeschlossene Quests, dazu ein Notizbuch für ruhende
+- Glossar für Personen, Orte und Dinge
+- Monatskalender: Tag anklicken, Quests ansehen, abhaken und eintragen
+- Minimap mit Route zur verfolgten Quest. Gebiete werden als Fläche gezeigt, die Karte dreht sich in Richtung der Route.
+- Sieben Designs, Hintergrundmuster, eigene Farben und einstellbare Deckkraft
 - Anpinnen hält die Leiste im Vordergrund und sperrt sie gegen Verschieben
 - Verschieben, löschen und zur Bonusquest machen per Rechtsklick
 
@@ -25,9 +28,15 @@ powershell -ExecutionPolicy Bypass -File .\Einrichten.ps1
 
 Das legt eine Verknüpfung auf dem Desktop an. Mit `-Autostart` startet die Leiste zusätzlich bei jeder Anmeldung.
 
-Für die Spracheingabe muss die Online-Spracherkennung von Windows eingeschaltet sein; Windows fragt beim ersten Mal danach.
-Das Gesprochene wird dabei von Microsoft verarbeitet.
+Für die Sprachsteuerung braucht es [Claude Code](https://claude.com/claude-code) mit angemeldetem Konto und die Online-Spracherkennung
+von Windows. Ohne Claude trägt die Leiste nur einfache Sätze wie „morgen 14:30 Zahnarzt“ ein.
 
+## Datenschutz
+
+- Gesprochenes wandelt Microsoft in Text um.
+- Befehle gehen zusammen mit Quests und Glossar an Claude und verbrauchen das Kontingent des eigenen Kontos.
+- Startort und Orte der Quests gehen für Karte, Ortssuche und Routen an Dienste von OpenStreetMap, aber nie Titel oder Notizen.
+  Ohne Startort bleibt die Minimap aus und fragt nichts ab.
 ## Befehle
 
 ```powershell
@@ -41,11 +50,13 @@ Das Gesprochene wird dabei von Microsoft verarbeitet.
 | Datei | Zweck |
 |---|---|
 | `Questleiste.ps1` | Die Leiste |
-| `Questbuch.ps1` | Fenster mit Kalender, Notizbuch und Design |
+| `Questbuch.ps1` | Fenster mit Quests, Kalender, Glossar und Optionen |
+| `Sprachbefehl.ps1`, `sprachbefehl.txt` | Befehle mit Claude verstehen und ausführen |
+| `Karte.ps1` | Minimap, Ortssuche und Routen |
 | `Design.ps1` | Farben, Designs, Muster und Einstellungen |
 | `quest.ps1` | Befehle zum Eintragen und Ändern |
 | `questlib.ps1` | Speicher, Tageslogik und Satzerkennung |
 | `Einrichten.ps1` | Legt die Verknüpfungen an |
 | `CLAUDE.md` | Anleitung für Claude Code zum Eintragen |
 
-Die Aufgaben liegen in `quests.json` und bleiben auf dem eigenen PC (`.gitignore`).
+Quests und Glossar liegen in `quests.json` und bleiben auf dem eigenen PC (`.gitignore`).

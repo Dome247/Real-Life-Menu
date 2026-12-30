@@ -1,10 +1,12 @@
 ﻿# Das Fenster auf dem Desktop. -Bild <pfad.png> speichert nur eine Ansicht und beendet sich.
-param([string]$Bild, [ValidateSet('Leiste', 'Kalender', 'Notizbuch', 'Design')][string]$Ansicht = 'Leiste')
+param([string]$Bild, [ValidateSet('Leiste', 'Quests', 'Kalender', 'Glossar', 'Optionen')][string]$Ansicht = 'Leiste')
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
 . (Join-Path $PSScriptRoot 'questlib.ps1')
 . (Join-Path $PSScriptRoot 'Design.ps1')
+. (Join-Path $PSScriptRoot 'Karte.ps1')
 . (Join-Path $PSScriptRoot 'Questbuch.ps1')
+. (Join-Path $PSScriptRoot 'Sprachbefehl.ps1')
 
 # Nur eine Leiste gleichzeitig: ein zweiter Start holt die laufende nach vorn.
 $neuErstellt = $false
@@ -71,7 +73,7 @@ if (-not $neuErstellt -and -not $Bild) { [void]$signal.Set(); return }
       <Grid x:Name="Kopf" DockPanel.Dock="Top" Background="Transparent" Cursor="SizeAll">
         <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
         <StackPanel Margin="6,0,0,0">
-          <TextBlock x:Name="TagName" FontSize="21" FontWeight="SemiBold" Foreground="{DynamicResource Akzent}"/>
+          <TextBlock x:Name="TagName" FontFamily="{DynamicResource Zier}" FontSize="21" FontWeight="SemiBold" Foreground="{DynamicResource Akzent}"/>
           <TextBlock x:Name="TagDatum" Foreground="{DynamicResource Leise}" FontSize="13"/>
         </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
@@ -79,7 +81,7 @@ if (-not $neuErstellt -and -not $Bild) { [void]$signal.Set(); return }
           <Button x:Name="Heute" Style="{StaticResource Knopf}" Content="&#xE80F;" FontSize="13" ToolTip="Zurück zu heute"/>
           <Button x:Name="Vor" Style="{StaticResource Knopf}" Content="&#xE76C;" ToolTip="Tag vor"/>
           <Button x:Name="Kalender" Style="{StaticResource Knopf}" Content="&#xE787;" FontSize="13" ToolTip="Kalender"/>
-          <Button x:Name="Notizbuch" Style="{StaticResource Knopf}" Content="&#xE82D;" FontSize="13" ToolTip="Notizbuch"/>
+          <Button x:Name="Quests" Style="{StaticResource Knopf}" Content="&#xE82D;" FontSize="13" ToolTip="Questbuch und Glossar"/>
           <Button x:Name="Pin" Style="{StaticResource Knopf}" Content="&#xE718;" FontSize="13" ToolTip="Immer im Vordergrund"/>
           <Button x:Name="Zu" Style="{StaticResource Knopf}" Content="&#xE8BB;" ToolTip="Schließen"/>
         </StackPanel>
@@ -89,14 +91,43 @@ if (-not $neuErstellt -and -not $Bild) { [void]$signal.Set(); return }
         <ProgressBar x:Name="Balken" Height="4" Minimum="0" Background="{DynamicResource Rand}" Foreground="{DynamicResource Fertig}" BorderThickness="0" VerticalAlignment="Center"/>
         <TextBlock x:Name="Stand" Grid.Column="1" Margin="10,0,0,0" FontSize="12" Foreground="{DynamicResource Leise}"/>
       </Grid>
-      <TextBlock x:Name="Meldung" DockPanel.Dock="Bottom" Foreground="{DynamicResource Fehler}" FontSize="12" TextWrapping="Wrap" Margin="6,6,6,0" Visibility="Collapsed"/>
+      <DockPanel DockPanel.Dock="Bottom" Margin="6,0,6,0">
+        <Button x:Name="Rueck" DockPanel.Dock="Right" Style="{StaticResource Knopf}" Content="&#xE7A7;" FontSize="13" VerticalAlignment="Top" Margin="6,4,3,0" ToolTip="Rückgängig" AutomationProperties.Name="Rückgängig" Visibility="Collapsed"/>
+        <TextBlock x:Name="Meldung" Foreground="{DynamicResource Fehler}" FontSize="12.5" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="Collapsed"/>
+      </DockPanel>
+      <StackPanel x:Name="Karte" DockPanel.Dock="Top" Margin="6,10,6,0">
+        <Grid x:Name="KarteFeld" HorizontalAlignment="Center">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="34"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="34"/></Grid.ColumnDefinitions>
+          <Grid Grid.Column="1" Width="188" Height="188">
+            <Ellipse Fill="{DynamicResource Feld}" Margin="4"/>
+            <Canvas x:Name="KarteBild" Width="176" Height="176" ClipToBounds="False">
+              <Canvas.Clip><EllipseGeometry Center="88,88" RadiusX="88" RadiusY="88"/></Canvas.Clip>
+            </Canvas>
+            <Ellipse Stroke="{DynamicResource HinterFest}" StrokeThickness="8"/>
+            <Ellipse Stroke="{DynamicResource Akzent}" StrokeThickness="2.5" Margin="2"/>
+            <Canvas Width="176" Height="176">
+              <Grid x:Name="KarteNord" Width="20" Height="20" Margin="-10,-10,0,0">
+                <Ellipse Fill="{DynamicResource HinterFest}" Stroke="{DynamicResource Akzent}" StrokeThickness="1.5"/>
+                <TextBlock Text="N" FontSize="11" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+              </Grid>
+            </Canvas>
+          </Grid>
+          <StackPanel Grid.Column="2" VerticalAlignment="Bottom">
+            <Button x:Name="Naeher" Style="{StaticResource Knopf}" Content="&#xE710;" ToolTip="Näher ran" AutomationProperties.Name="Näher ran"/>
+            <Button x:Name="Weiter" Style="{StaticResource Knopf}" Content="&#xE738;" ToolTip="Weiter weg" AutomationProperties.Name="Weiter weg"/>
+          </StackPanel>
+          <TextBlock Grid.ColumnSpan="3" Text="© OpenStreetMap" FontSize="10" Foreground="{DynamicResource Leise}" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,-14"/>
+        </Grid>
+        <TextBlock x:Name="KarteInfo" FontSize="12.5" TextAlignment="Center" TextWrapping="Wrap" Margin="0,16,0,0"/>
+        <Button x:Name="KarteEinrichten" Style="{StaticResource Knopf}" FontFamily="Segoe UI" FontSize="12.5" Width="Auto" Content="Minimap: Startort festlegen" Foreground="{DynamicResource Akzent}"/>
+      </StackPanel>
       <Grid DockPanel.Dock="Bottom" Margin="6,10,6,0">
         <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
         <Button x:Name="Mikro" Grid.Column="1" Style="{StaticResource Knopf}" Content="&#xE720;" FontSize="16" Foreground="{DynamicResource Akzent}"
-                Width="34" Height="34" Margin="6,0,0,0" ToolTip="Quests einsprechen" AutomationProperties.Name="Quests einsprechen"/>
+                Width="34" Height="34" Margin="6,0,0,0" ToolTip="Befehl sprechen" AutomationProperties.Name="Befehl sprechen"/>
         <TextBox x:Name="Eingabe" Background="{DynamicResource Feld}" Foreground="{DynamicResource Schrift}" CaretBrush="{DynamicResource Schrift}" BorderBrush="{DynamicResource Rand}" Padding="7,6"
                  AutomationProperties.Name="Neue Quest"/>
-        <TextBlock x:Name="Hinweis" Text="z. B. morgen 14:30 Zahnarzt @ Praxis" Foreground="{DynamicResource Leise}" Margin="11,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
+        <TextBlock x:Name="Hinweis" Text="Sag oder schreib, was ich tun soll" Foreground="{DynamicResource Leise}" Margin="11,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
       </Grid>
       <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel x:Name="Liste"/></ScrollViewer>
     </DockPanel>
@@ -109,12 +140,13 @@ Read-Einstellungen
 Update-Farben
 $fenster.Resources.MergedDictionaries.Add($script:farben)
 $ui = @{}
-foreach ($n in 'Kopf', 'TagName', 'TagDatum', 'Zurueck', 'Heute', 'Vor', 'Kalender', 'Notizbuch', 'Pin', 'Zu', 'Balken', 'Stand', 'Meldung', 'Eingabe', 'Hinweis', 'Liste', 'Mikro') { $ui[$n] = $fenster.FindName($n) }
+foreach ($n in 'Kopf', 'TagName', 'TagDatum', 'Zurueck', 'Heute', 'Vor', 'Kalender', 'Quests', 'Rueck', 'Karte', 'KarteFeld', 'KarteBild', 'KarteNord', 'KarteInfo', 'KarteEinrichten', 'Naeher', 'Weiter', 'Pin', 'Zu', 'Balken', 'Stand', 'Meldung', 'Eingabe', 'Hinweis', 'Liste', 'Mikro') { $ui[$n] = $fenster.FindName($n) }
 
 $script:heute = (Get-Date).Date
 $script:tag = $script:heute
 $script:stempel = $null
 $script:minute = -1
+$script:meldungBis = [datetime]::MinValue
 
 function New-Text([string]$text, [string]$farbe, [double]$groesse = 14) {
     $t = New-Object Windows.Controls.TextBlock
@@ -125,6 +157,8 @@ function New-Text([string]$text, [string]$farbe, [double]$groesse = 14) {
 
 function Show-Meldung([string]$text, [string]$farbe = 'Fehler') {
     Set-Farbe $ui.Meldung $farbe
+    $ui.Rueck.Visibility = 'Collapsed'
+    if ($text) { $script:meldungBis = (Get-Date).AddSeconds(60) }
     $ui.Meldung.Text = $text
     $ui.Meldung.Visibility = if ($text) { 'Visible' } else { 'Collapsed' }
     if ($script:buch) { $bu.Meldung.Text = $text; Set-Farbe $bu.Meldung $farbe; $bu.Meldung.Visibility = $ui.Meldung.Visibility }
@@ -133,6 +167,7 @@ function Show-Meldung([string]$text, [string]$farbe = 'Fehler') {
 # Führt eine Aktion aus, zeigt Fehler im Fenster statt abzustürzen und zeichnet neu.
 function Invoke-Aktion([scriptblock]$aktion) {
     $fehler = ''
+    Show-Meldung ''
     try { & $aktion } catch { $fehler = $_.Exception.Message }
     $script:buchStand = ''
     Update-Leiste
@@ -162,7 +197,7 @@ function Set-QuestDatum([string]$id, [string]$datum) {
 
 function Remove-MitFrage([string]$id, [string]$titel) {
     if ([Windows.MessageBox]::Show("»$titel« löschen?", 'Questleiste', 'YesNo', 'Question') -eq 'Yes') {
-        Invoke-Aktion { Edit-Quests { param($l) [void]$l.RemoveAll([Predicate[object]] { param($x) $x.id -eq $id }) } }
+        Invoke-Aktion { Edit-Quests { param($ql, $gl) foreach ($l in $ql, $gl) { [void]$l.RemoveAll([Predicate[object]] { param($x) $x.id -eq $id }) } } }
     }
 }
 
@@ -183,6 +218,10 @@ function New-Zeile($e, [bool]$naechster, [datetime]$zeilenTag) {
         $z = New-Object Windows.Documents.Run "$($q.zeit)  "
         Set-Farbe $z 'Akzent'; $z.FontWeight = 'SemiBold'
         $kopf.Inlines.Add($z)
+    }
+    if ($q.id -eq $script:einst.verfolgt -and -not $e.fertig) {
+        $v = New-Object Windows.Documents.Run ([string][char]0xE707 + ' ')
+        $v.FontFamily = 'Segoe MDL2 Assets'; $v.FontSize = 12; Set-Farbe $v 'Akzent'; $kopf.Inlines.Add($v)
     }
     $r = New-Object Windows.Documents.Run $q.titel
     if ($e.fertig) { $r.TextDecorations = [Windows.TextDecorations]::Strikethrough }
@@ -211,6 +250,8 @@ function New-Zeile($e, [bool]$naechster, [datetime]$zeilenTag) {
                 Invoke-Aktion { Set-QuestDatum $id $neu }
             }
         }
+        $folgt = $q.id -eq $script:einst.verfolgt
+        New-Menuepunkt $menue $(if ($folgt) { 'Nicht mehr verfolgen' } else { 'Auf der Minimap verfolgen' }) $(if ($folgt) { '' } else { $q.id }) { Set-Verfolgt $this.Tag; Update-Leiste }
         New-Menuepunkt $menue 'Tag im Kalender wählen' $q.id { Start-Planung $this.Tag }
         New-Menuepunkt $menue 'Ins Notizbuch legen' $q.id { $id = $this.Tag; Invoke-Aktion { Set-QuestDatum $id '' } }
     }
@@ -252,7 +293,7 @@ function Update-Leiste {
     $script:minute = $jetzt.Minute
     $script:stempel = [IO.File]::GetLastWriteTimeUtc($script:QuestDatei)
     try { $alle = @(Get-Quests) } catch { Show-Meldung "Aufgaben nicht lesbar: $($_.Exception.Message)"; return }
-    Show-Meldung ''
+    if ($jetzt -gt $script:meldungBis) { Show-Meldung '' }
 
     $abstand = ($script:tag - $script:heute).Days
     $ui.TagName.Text = switch ($abstand) { 0 { 'Heute' } 1 { 'Morgen' } -1 { 'Gestern' } default { $script:tag.ToString('dddd', $script:De) } }
@@ -263,6 +304,10 @@ function Update-Leiste {
     $uhr = $jetzt.ToString('HH:mm', $script:Inv)
     $naechster = if ($abstand -eq 0) { $eintraege | Where-Object { $_.bereich -eq 'Termine' -and -not $_.fertig -and $_.quest.zeit -gt $uhr } | Select-Object -First 1 }
     Add-TagesListe $ui.Liste $eintraege $script:tag $naechster.quest.id
+
+    $script:kartenQuests = @($alle | Where-Object { $_.ort -and $_.id -eq $script:einst.verfolgt -and -not $_.erledigtAm }) +
+        @($eintraege | Where-Object { $_.quest.ort -and -not $_.fertig -and $_.quest.id -ne $script:einst.verfolgt } | ForEach-Object { $_.quest })
+    Update-Karte
 
     # Ausblick: die nächsten drei Termine nach dem angezeigten Tag
     if ($abstand -eq 0) {
@@ -301,33 +346,25 @@ $ui.Zurueck.Add_Click({ $script:tag = $script:tag.AddDays(-1); Update-Leiste })
 $ui.Vor.Add_Click({ $script:tag = $script:tag.AddDays(1); Update-Leiste })
 $ui.Heute.Add_Click({ $script:tag = (Get-Date).Date; Update-Leiste })
 $ui.Kalender.Add_Click({ Show-Buch 'Kalender' })
-$ui.Notizbuch.Add_Click({ Show-Buch 'Notizbuch' })
+$ui.Quests.Add_Click({ Show-Buch 'Quests' })
+$ui.KarteEinrichten.Add_Click({ Show-Buch 'Optionen'; [void]$bu.Startort.Focus() })
+$ui.Naeher.Add_Click({ $script:einst.zoom = [Math]::Min(17, $script:einst.zoom + 1); Update-Karte })
+$ui.Weiter.Add_Click({ $script:einst.zoom = [Math]::Max(9, $script:einst.zoom - 1); Update-Karte })
+$ui.Rueck.Add_Click({ Invoke-Aktion { Undo-Befehl }; if (-not $script:rueck) { Show-Meldung 'Zurückgenommen.' 'Fertig' } })
 $ui.Pin.Add_Click({ Set-Pin (-not $script:einst.vorn) })
 $ui.Zu.Add_Click({ $fenster.Close() })
 function Submit-Eingabe {
-    $anzahl = @{ n = 0 }
-    Invoke-Aktion {
-        $neue = @(ConvertFrom-Freitext $ui.Eingabe.Text $script:tag)
-        Edit-Quests { param($l) foreach ($n in $neue) { $l.Add($n) } }
-        $ui.Eingabe.Text = ''
-        $mitTag = @($neue | Where-Object { $_.datum })
-        if ($mitTag) { $script:tag = ConvertFrom-Tag $mitTag[0].datum }
-        $anzahl.notiz = $neue.Count - $mitTag.Count
-        $anzahl.n = $neue.Count
-    }
-    if ($anzahl.n) {
-        $text = if ($anzahl.n -eq 1) { '1 Quest eingetragen' } else { "$($anzahl.n) Quests eingetragen" }
-        Show-Meldung "$text$(if ($anzahl.notiz) { ", davon $($anzahl.notiz) im Notizbuch" })" 'Fertig'
-    }
+    $befehl = $ui.Eingabe.Text.Trim()
+    $ui.Eingabe.Text = ''
+    Start-Befehl $befehl
 }
-
-# Spracheingabe: öffnet das Windows-Diktat (Win+H) im Eingabefeld. Nach 3 Sekunden Sprechpause wird eingetragen.
+# Spracheingabe: öffnet das Windows-Diktat (Win+H) im Eingabefeld. Nach 4 Sekunden Sprechpause geht der Befehl an Claude.
 $script:hoert = $false
 $script:letzteEingabe = Get-Date
 function Set-Mikro([bool]$an) {
     $script:hoert = $an; $script:letzteEingabe = Get-Date
     Set-Farbe $ui.Mikro $(if ($an) { 'Fehler' } else { 'Akzent' })
-    $ui.Hinweis.Text = if ($an) { 'Sprich deine Quests …' } else { 'z. B. morgen 14:30 Zahnarzt @ Praxis' }
+    $ui.Hinweis.Text = if ($an) { 'Ich höre zu …' } else { 'Sag oder schreib, was ich tun soll' }
     if ($an) { $sprechuhr.Start() } else { $sprechuhr.Stop() }
 }
 function Send-WinH {
@@ -341,13 +378,14 @@ $sprechuhr = New-Object Windows.Threading.DispatcherTimer
 $sprechuhr.Interval = [timespan]::FromMilliseconds(500)
 $sprechuhr.Add_Tick({
     $pause = ((Get-Date) - $script:letzteEingabe).TotalSeconds
-    if ($ui.Eingabe.Text -match '\w') { if ($pause -ge 3) { $script:letzteEingabe = Get-Date; Submit-Eingabe } }
+    if ($ui.Eingabe.Text -match '\w') { if ($pause -ge 4) { $script:letzteEingabe = Get-Date; Submit-Eingabe } }
     elseif ($pause -ge 20) { Set-Mikro $false }
 })
-$ui.Mikro.Add_Click({
+function Switch-Mikro {
     [void]$fenster.Activate(); [void]$ui.Eingabe.Focus()
     try { Send-WinH; Set-Mikro (-not $script:hoert) } catch { Show-Meldung "Diktat ließ sich nicht öffnen: $($_.Exception.Message)" }
-})
+}
+$ui.Mikro.Add_Click({ Switch-Mikro })
 $ui.Eingabe.Add_TextChanged({
     $script:letzteEingabe = Get-Date
     $ui.Hinweis.Visibility = if ($ui.Eingabe.Text) { 'Collapsed' } else { 'Visible' }
@@ -369,6 +407,7 @@ Set-Pin ([bool]$s.vorn)
 
 $fenster.Add_Closing({
     if ($script:buch) { $script:buch.Close() }
+    Stop-Befehl; $kartenuhr.Stop()
     $script:einst.links = $fenster.Left; $script:einst.oben = $fenster.Top
     Save-Einstellungen
 })
@@ -384,12 +423,17 @@ function Save-Bild($von) {
 }
 if ($Bild) {
     $fenster.Add_ContentRendered({
-        if ($Ansicht -eq 'Leiste') { Save-Bild $fenster; $fenster.Close(); return }
-        if ($Ansicht -eq 'Notizbuch') { $script:ersteNotiz = (Get-Quests | Where-Object { -not $_.datum } | Select-Object -First 1).id }
+        if ($Ansicht -eq 'Leiste') {
+            # Karte fertig laden lassen, höchstens 20 Sekunden
+            $script:bildEnde = (Get-Date).AddSeconds(20)
+            $w = New-Object Windows.Threading.DispatcherTimer; $w.Interval = [timespan]::FromMilliseconds(700)
+            $w.Add_Tick({ if ((Get-Date) -gt $script:bildEnde -or -not ($script:abrufe.Count + $script:ortSchlange.Count)) { $this.Stop(); Save-Bild $fenster; $fenster.Close() } })
+            $w.Start(); return
+        }
         Show-Buch $Ansicht
-        if ($script:ersteNotiz) { Open-Notiz $script:ersteNotiz }
-        $script:buch.Add_ContentRendered({ Save-Bild $script:buch; $fenster.Close() })
-    })
+        $erster = switch ($Ansicht) { 'Quests' { Get-Quests } 'Glossar' { Get-Glossar } }
+        if ($erster) { Open-Eintrag (@($erster)[0].id) }
+        $script:buch.Add_ContentRendered({ Save-Bild $script:buch; $fenster.Close() })    })
 }
 
 $uhrwerk = New-Object Windows.Threading.DispatcherTimer

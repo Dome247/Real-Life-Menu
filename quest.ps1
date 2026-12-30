@@ -1,10 +1,11 @@
 ﻿# Befehle zum Eintragen und Ändern. Beispiele stehen in CLAUDE.md.
 param(
-    [Parameter(Position = 0)][ValidateSet('liste', 'neu', 'aendern', 'fertig', 'offen', 'loeschen')][string]$Befehl = 'liste',
+    [Parameter(Position = 0)][ValidateSet('liste', 'neu', 'aendern', 'fertig', 'offen', 'loeschen', 'glossar')][string]$Befehl = 'liste',
     [string]$Id, [string]$Titel,
     [string]$Datum,   # yyyy-MM-dd, leer = Notizbuch
     [string]$Zeit,    # HH:mm
     [string]$Ort, [string]$Notiz,
+    [string]$Kategorie, # nur für glossar
     [ValidateSet('', 'taeglich', 'werktags', 'woechentlich', 'monatlich')][string]$Wiederholung,
     [switch]$Bonus,   # bei aendern auch -Bonus:$false
     [string]$Bis      # letzter Tag einer Serie, yyyy-MM-dd
@@ -45,6 +46,17 @@ switch ($Befehl) {
         $tag = if ($Datum) { ConvertFrom-Tag $Datum } else { (Get-Date).Date }
         Set-QuestFertig $Id ($Befehl -eq 'fertig') $tag
         "${Befehl}: $Id"
+    }
+    'glossar' {
+        # Ohne Titel: anzeigen. Mit Titel: anlegen oder vorhandenen Eintrag ergänzen.
+        if (-not $Titel) { Get-Glossar | Sort-Object kategorie, titel | Format-Table id, kategorie, titel, text -AutoSize -Wrap | Out-String -Width 200; break }
+        Edit-Quests {
+            param($ql, $gl)
+            $g = $gl | Where-Object { $_.titel -eq $Titel } | Select-Object -First 1
+            if ($g) { $g.text = "$($g.text)`r`n$Notiz".Trim(); if ($Kategorie) { $g.kategorie = $Kategorie } }
+            else { $gl.Add((New-GlossarEintrag $Titel $Kategorie $Notiz)) }
+        }
+        "Im Glossar: $Titel"
     }
     'loeschen' {
         Edit-Quests {

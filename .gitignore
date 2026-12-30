@@ -1,3 +1,6 @@
 # Persönliche Aufgaben und Fensterposition
 quests.json*
 einstellungen.json
+
+# Zwischenspeicher der Minimap (enthält eigene Orte)
+karte/

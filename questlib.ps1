@@ -9,36 +9,57 @@ $script:Inv = [Globalization.CultureInfo]::InvariantCulture
 function ConvertTo-Tag([datetime]$d) { $d.ToString('yyyy-MM-dd', $script:Inv) }
 function ConvertFrom-Tag([string]$s) { [datetime]::ParseExact($s, 'yyyy-MM-dd', $script:Inv) }
 
-function Get-Quests {
-    if (-not (Test-Path -LiteralPath $script:QuestDatei)) { return }
+function Get-DatenText {
+    if (-not (Test-Path -LiteralPath $script:QuestDatei)) { return '' }
     $text = [IO.File]::ReadAllText($script:QuestDatei, $script:Utf8)
     if (-not $text.Trim()) { throw "quests.json ist leer. Letzter Stand liegt in quests.json.bak" }
-    foreach ($q in (ConvertFrom-Json $text).quests) { $q }
+    $text
 }
-
-# Lädt, ändert und speichert unter einer Sperre, damit Fenster und Befehle sich nicht überschreiben.
-# Der Block bekommt die Liste (List[object]) als Argument und ändert sie direkt.
-function Edit-Quests([scriptblock]$Aenderung) {
-    $m = New-Object System.Threading.Mutex($false, 'Local\QuestleisteDaten')
+function Get-Quests { $t = Get-DatenText; if ($t) { foreach ($q in (ConvertFrom-Json $t).quests) { $q } } }
+function Get-Glossar { $t = Get-DatenText; if ($t) { foreach ($g in (ConvertFrom-Json $t).glossar) { if ($g) { $g } } } }
+# Führt einen Block unter einer Sperre aus, damit Fenster und Befehle sich nicht überschreiben.
+function Invoke-Gesperrt([scriptblock]$Block) {
+    $sperre = New-Object System.Threading.Mutex($false, 'Local\QuestleisteDaten')
     $frei = $false
     try {
-        try { $frei = $m.WaitOne(5000) } catch [System.Threading.AbandonedMutexException] { $frei = $true }
+        try { $frei = $sperre.WaitOne(5000) } catch [System.Threading.AbandonedMutexException] { $frei = $true }
         if (-not $frei) { throw 'Die Aufgabenliste ist gerade gesperrt. Bitte nochmal versuchen.' }
-        $liste = New-Object 'System.Collections.Generic.List[object]'
-        foreach ($eintrag in @(Get-Quests)) { $liste.Add($eintrag) }
-        & $Aenderung $liste
-        $json = ConvertTo-Json -InputObject ([pscustomobject]@{ quests = $liste.ToArray() }) -Depth 6
-        $tmp = "$($script:QuestDatei).tmp"
-        [IO.File]::WriteAllText($tmp, $json, $script:Utf8)
-        if (Test-Path -LiteralPath $script:QuestDatei) {
-            [IO.File]::Replace($tmp, $script:QuestDatei, "$($script:QuestDatei).bak")
-        } else { [IO.File]::Move($tmp, $script:QuestDatei) }
+        & $Block
     } finally {
-        if ($frei) { $m.ReleaseMutex() }
-        $m.Dispose()
+        if ($frei) { $sperre.ReleaseMutex() }
+        $sperre.Dispose()
+    }
+}
+function Write-Daten([string]$json) {
+    $tmp = "$($script:QuestDatei).tmp"
+    [IO.File]::WriteAllText($tmp, $json, $script:Utf8)
+    if (Test-Path -LiteralPath $script:QuestDatei) { [IO.File]::Replace($tmp, $script:QuestDatei, "$($script:QuestDatei).bak") }
+    else { [IO.File]::Move($tmp, $script:QuestDatei) }
+}
+
+# Lädt, ändert und speichert. Der Block bekommt Quests und Glossar als List[object] und ändert sie direkt.
+function Edit-Quests([scriptblock]$Aenderung) {
+    Invoke-Gesperrt {
+        $questListe = New-Object 'System.Collections.Generic.List[object]'
+        $glossarListe = New-Object 'System.Collections.Generic.List[object]'
+        foreach ($eintrag in @(Get-Quests)) { $questListe.Add($eintrag) }
+        foreach ($eintrag in @(Get-Glossar)) { $glossarListe.Add($eintrag) }
+        & $Aenderung $questListe $glossarListe
+        Write-Daten (ConvertTo-Json -InputObject ([pscustomobject]@{ quests = $questListe.ToArray(); glossar = $glossarListe.ToArray() }) -Depth 6)
     }
 }
 
+# Stellt einen früheren Stand her, aber nur, wenn seitdem nichts anderes geändert wurde.
+function Restore-Daten([string]$Vorher, [string]$Nachher) {
+    Invoke-Gesperrt {
+        if ((Get-DatenText) -cne $Nachher) { throw 'Seitdem wurde schon etwas anderes geändert, Zurücknehmen geht nicht mehr.' }
+        Write-Daten $(if ($Vorher) { $Vorher } else { '{"quests":[],"glossar":[]}' })
+    }
+}
+
+function New-GlossarEintrag([string]$Titel, [string]$Kategorie, [string]$Text) {
+    [pscustomobject]@{ id = [guid]::NewGuid().ToString('N').Substring(0, 6); titel = $Titel; kategorie = $(if ($Kategorie) { $Kategorie } else { 'Allgemein' }); text = $Text }
+}
 function New-Quest {
     param([string]$Titel, [string]$Datum, [string]$Zeit, [string]$Ort, [string]$Notiz, [string]$Wiederholung, [string]$Bis, [bool]$Bonus)
     [pscustomobject]@{
@@ -91,20 +112,22 @@ function Get-TagesQuests($quests, [datetime]$tag, [datetime]$heute) {
         @{ e = { if ($_.bereich -eq 'Noch offen') { $_.quest.datum } else { '' } } }, @{ e = { $_.quest.zeit } }, @{ e = { $_.fertig } }, nr
 }
 
+function Set-FertigFeld($q, [bool]$Fertig, [datetime]$Tag) {
+    if ($q.wiederholung) {
+        $t = ConvertTo-Tag $Tag
+        $tage = @(@($q.erledigtTage) | Where-Object { $_ -and $_ -ne $t })
+        if ($Fertig) { $tage += $t }
+        $q.erledigtTage = $tage
+    } else { $q.erledigtAm = if ($Fertig) { ConvertTo-Tag (Get-Date) } else { '' } }
+}
 function Set-QuestFertig([string]$Id, [bool]$Fertig, [datetime]$Tag) {
     Edit-Quests {
         param($liste)
         $q = $liste | Where-Object { $_.id -eq $Id }
         if (-not $q) { throw "Keine Quest mit der ID $Id gefunden." }
-        if ($q.wiederholung) {
-            $t = ConvertTo-Tag $Tag
-            $tage = @(@($q.erledigtTage) | Where-Object { $_ -and $_ -ne $t })
-            if ($Fertig) { $tage += $t }
-            $q.erledigtTage = $tage
-        } else { $q.erledigtAm = if ($Fertig) { ConvertTo-Tag (Get-Date) } else { '' } }
+        Set-FertigFeld $q $Fertig $Tag
     }
 }
-
 # --- Freitext (getippt oder diktiert) in Quests zerlegen -------------------------------------------
 # "Heute Quest Fahrrad putzen und Pflanzen umtopfen, dann Bonusquest Eis essen"
 $script:Wochentage = 'sonntag', 'montag', 'dienstag', 'mittwoch', 'donnerstag', 'freitag', 'samstag'

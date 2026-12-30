@@ -2,17 +2,34 @@
 # deshalb wirkt jede Änderung sofort überall.
 
 $script:Designs = [ordered]@{
+    'Hexer'     = @{ hinten = @('#241C16', '#0E0B09'); schrift = '#E6DAC2'; akzent = '#CDA55A'; zier = 'Palatino Linotype' }
     'Nacht'     = @{ hinten = @('#1B2026'); schrift = '#F1EBDD'; akzent = '#E3B341' }
-    'Pergament' = @{ hinten = @('#F3E6C4', '#E2CC98'); schrift = '#3B2A16'; akzent = '#8A3B12' }
+    'Pergament' = @{ hinten = @('#F3E6C4', '#E2CC98'); schrift = '#3B2A16'; akzent = '#8A3B12'; zier = 'Palatino Linotype' }
     'Wald'      = @{ hinten = @('#1F3A2A', '#0F1C15'); schrift = '#EAF0E2'; akzent = '#D9B85C' }
     'Ozean'     = @{ hinten = @('#12384F', '#0B1726'); schrift = '#E6F0F5'; akzent = '#5EC8D8' }
     'Abendrot'  = @{ hinten = @('#552540', '#1E1426'); schrift = '#F7E9E4'; akzent = '#F2A65A' }
     'Hell'      = @{ hinten = @('#FAFAF8'); schrift = '#22262B'; akzent = '#2F6FB5' }
 }
 $script:Muster = 'Keins', 'Punkte', 'Linien', 'Karo', 'Sterne'
-$script:farben = New-Object Windows.ResourceDictionary
+# Enthält auch den schlanken Scrollbalken, der für beide Fenster gilt.
+$script:farben = [Windows.Markup.XamlReader]::Parse(@"
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Style TargetType="ScrollBar">
+    <Setter Property="Width" Value="10"/><Setter Property="MinWidth" Value="10"/>
+    <Setter Property="Template"><Setter.Value>
+      <ControlTemplate TargetType="ScrollBar">
+        <Track x:Name="PART_Track" IsDirectionReversed="True">
+          <Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType="Thumb">
+            <Border Background="{DynamicResource Rand}" CornerRadius="3" Margin="3,0,1,0"/>
+          </ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
+        </Track>
+      </ControlTemplate>
+    </Setter.Value></Setter>
+  </Style>
+</ResourceDictionary>
+"@)
 
-$script:einst = @{ links = $null; oben = $null; vorn = $false; design = 'Nacht'; muster = 'Keins'; hinten = ''; schrift = ''; akzent = ''; deckkraft = 94 }
+$script:einst = @{ links = $null; oben = $null; vorn = $false; design = 'Nacht'; muster = 'Keins'; hinten = ''; schrift = ''; akzent = ''; deckkraft = 94; karte = $true; startort = ''; zoom = 14; verfolgt = '' }
 $script:EinstDatei = Join-Path (Split-Path $script:QuestDatei) 'einstellungen.json'
 
 function Read-Einstellungen {
@@ -22,6 +39,8 @@ function Read-Einstellungen {
     if ($script:einst.muster -notin $script:Muster) { $script:einst.muster = 'Keins' }
     foreach ($k in 'hinten', 'schrift', 'akzent') { if ($script:einst[$k] -notmatch '^#[0-9A-Fa-f]{6}$') { $script:einst[$k] = '' } }
     $d = 0; if (-not [int]::TryParse([string]$script:einst.deckkraft, [ref]$d)) { $d = 94 }
+    $z = 0; if (-not [int]::TryParse([string]$script:einst.zoom, [ref]$z)) { $z = 14 }
+    $script:einst.zoom = [Math]::Min(17, [Math]::Max(9, $z)); $script:einst.startort = [string]$script:einst.startort
     $script:einst.deckkraft = [Math]::Min(100, [Math]::Max(50, $d))
 }
 function Save-Einstellungen {
@@ -96,6 +115,9 @@ function Update-Farben {
     Set-Ressource 'Fertig' (New-Pinsel (ConvertTo-Farbe $(if ($dunkel) { '#8FBF7A' } else { '#3A6E27' })))
     Set-Ressource 'Bonus' (New-Pinsel (ConvertTo-Farbe $(if ($dunkel) { '#8EC5E8' } else { '#1B557D' })))
     Set-Ressource 'Fehler' (New-Pinsel (ConvertTo-Farbe $(if ($dunkel) { '#F0907F' } else { '#A32A18' })))
+    Set-Ressource 'Kartenton' (New-Pinsel $h $(if ($dunkel) { 80 } else { 25 }))
+    $zier = $script:Designs[[string]$script:einst.design].zier
+    Set-Ressource 'Zier' (New-Object Windows.Media.FontFamily $(if ($zier) { "$zier, Georgia" } else { 'Segoe UI' }))
     $script:lesbar = (Get-Kontrast $s $h) -ge 4.5 -and (Get-Kontrast $a $h) -ge 3
 }
 

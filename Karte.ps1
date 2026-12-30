@@ -1,0 +1,298 @@
+﻿# Minimap: Karte rund um den Startort, Quests mit Ort als Marker, Route zur verfolgten Quest.
+# Karte, Ortssuche und Routen kommen von OpenStreetMap-Diensten. Übertragen werden nur Orte, nie Titel oder Notizen.
+
+$script:KR = 88                       # Radius der Karte in Pixeln
+$script:kartenQuests = @()
+$script:kacheln = @{}
+$script:orte = $null
+$script:routen = @{}
+$script:abrufe = @{}                  # laufende Downloads
+$script:sperre = @{}                  # nach Fehlern erst später erneut versuchen
+$script:ortSchlange = New-Object System.Collections.Queue
+$script:letzteOrtsuche = [datetime]::MinValue
+$script:KartenOrdner = Join-Path (Split-Path $script:QuestDatei) 'karte'
+
+function Get-Netz {
+    if (-not $script:netz) {
+        Add-Type -AssemblyName System.Net.Http
+        # 0 = Windows entscheidet (auch TLS 1.3, das der Routendienst verlangt). Nur alte feste Vorgaben ergänzen.
+        if ([int][Net.ServicePointManager]::SecurityProtocol) { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 }
+        $script:netz = New-Object System.Net.Http.HttpClient
+        $script:netz.Timeout = [timespan]::FromSeconds(20)
+        [void]$script:netz.DefaultRequestHeaders.UserAgent.TryParseAdd('Questleiste/1.0')
+    }
+    $script:netz
+}
+function Start-Abruf([string]$schluessel, [string]$url, [string]$art, $daten) {
+    if ($script:abrufe.ContainsKey($schluessel)) { return }
+    if ($script:sperre[$schluessel] -and (Get-Date) -lt $script:sperre[$schluessel]) { return }
+    $netz = Get-Netz
+    $aufgabe = if ($art -eq 'kachel') { $netz.GetByteArrayAsync($url) } else { $netz.GetStringAsync($url) }
+    $script:abrufe[$schluessel] = @{ aufgabe = $aufgabe; art = $art; daten = $daten }
+    $kartenuhr.Start()
+}
+
+# --- Orte -------------------------------------------------------------------------------------------
+function Read-Orte {
+    $script:orte = @{}
+    try { foreach ($o in (ConvertFrom-Json ([IO.File]::ReadAllText("$($script:KartenOrdner)\orte.json", $script:Utf8))).orte) { $script:orte[$o.schluessel] = $o } } catch { }
+}
+function Save-Orte {
+    [void][IO.Directory]::CreateDirectory($script:KartenOrdner)
+    [IO.File]::WriteAllText("$($script:KartenOrdner)\orte.json", (ConvertTo-Json @{ orte = @($script:orte.Values) } -Depth 4), $script:Utf8)
+}
+# Liefert den Ort, $null solange gesucht wird, oder einen Eintrag mit fehlt = $true.
+function Get-Ort([string]$text, $nahe) {
+    if (-not $script:orte) { Read-Orte }
+    $k = $text.Trim().ToLower()
+    if ($nahe) { $k += '|{0:0.0},{1:0.0}' -f $nahe.lat, $nahe.lon }
+    if ($script:orte.ContainsKey($k)) { return $script:orte[$k] }
+    if (-not ($script:ortSchlange | Where-Object { $_.schluessel -eq $k }) -and -not $script:abrufe.ContainsKey("ort:$k") -and
+        -not ($script:sperre["ort:$k"] -and (Get-Date) -lt $script:sperre["ort:$k"])) {
+        $script:ortSchlange.Enqueue(@{ schluessel = $k; text = $text.Trim(); nahe = $nahe; weit = -not $nahe })
+        $kartenuhr.Start()
+    }
+    return $null
+}
+function Start-Ortsuche($o) {
+    $url = 'https://nominatim.openstreetmap.org/search?format=json&limit=1&accept-language=de&polygon_geojson=1&polygon_threshold=0.0003&q=' + [Uri]::EscapeDataString($o.text)
+    if (-not $o.weit) {
+        # Erst in der Umgebung suchen, damit "Rewe" nicht am anderen Ende der Welt landet.
+        $url += [string]::Format($script:Inv, '&bounded=1&viewbox={0:0.0000},{1:0.0000},{2:0.0000},{3:0.0000}', $o.nahe.lon - 0.7, $o.nahe.lat + 0.45, $o.nahe.lon + 0.7, $o.nahe.lat - 0.45)
+    }
+    Start-Abruf "ort:$($o.schluessel)" $url 'ort' $o
+}
+function Complete-Ortsuche($o, [string]$json) {
+    $treffer = @(ConvertFrom-Json $json | ForEach-Object { $_ }) | Select-Object -First 1
+    # Fern der Heimat nur Städte, Regionen und genaue Adressen annehmen, keine gleichnamigen Läden.
+    if ($treffer -and $o.weit -and $o.nahe -and $treffer.class -notin 'place', 'boundary', 'highway', 'building') { $treffer = $null }
+    if (-not $treffer -and -not $o.weit) { $o.weit = $true; $script:ortSchlange.Enqueue($o); return }
+    if (-not $treffer) { $script:orte[$o.schluessel] = [pscustomobject]@{ schluessel = $o.schluessel; fehlt = $true }; Save-Orte; return }
+    $bb = @($treffer.boundingbox | ForEach-Object { [double]::Parse($_, $script:Inv) })
+    $lat = [double]::Parse($treffer.lat, $script:Inv); $lon = [double]::Parse($treffer.lon, $script:Inv)
+    $groesse = Get-Entfernung $bb[0] $bb[2] $bb[1] $bb[3]
+    $ring = ''
+    if ($groesse -gt 250 -and $treffer.geojson.type -in 'Polygon', 'MultiPolygon') {
+        $punkte = if ($treffer.geojson.type -eq 'Polygon') { $treffer.geojson.coordinates[0] }
+        else { ($treffer.geojson.coordinates | Sort-Object { $_[0].Count } -Descending | Select-Object -First 1)[0] }
+        $schritt = [Math]::Max(1, [Math]::Ceiling($punkte.Count / 300))
+        $ring = @(for ($i = 0; $i -lt $punkte.Count; $i += $schritt) { [string]::Format($script:Inv, '{0:0.00000},{1:0.00000}', $punkte[$i][0], $punkte[$i][1]) }) -join ' '
+    }
+    $script:orte[$o.schluessel] = [pscustomobject]@{
+        schluessel = $o.schluessel; name = [string]$treffer.display_name; lat = $lat; lon = $lon; flaeche = $ring
+        radius = $(if ($groesse -gt 250 -and $treffer.class -ne 'highway' -and -not $ring) { [int]($groesse / 2) } else { 0 })
+    }
+    Save-Orte
+}
+
+# --- Rechnen ----------------------------------------------------------------------------------------
+function Get-Entfernung([double]$lat1, [double]$lon1, [double]$lat2, [double]$lon2) {
+    $r = [Math]::PI / 180
+    $a = [Math]::Pow([Math]::Sin(($lat2 - $lat1) * $r / 2), 2) + [Math]::Cos($lat1 * $r) * [Math]::Cos($lat2 * $r) * [Math]::Pow([Math]::Sin(($lon2 - $lon1) * $r / 2), 2)
+    12742000 * [Math]::Asin([Math]::Sqrt($a))
+}
+function Get-Weltpunkt([double]$lat, [double]$lon, [int]$z) {
+    $n = 256 * [Math]::Pow(2, $z); $s = [Math]::Sin($lat * [Math]::PI / 180)
+    New-Object Windows.Point (($lon + 180) / 360 * $n), ((0.5 - [Math]::Log((1 + $s) / (1 - $s)) / (4 * [Math]::PI)) * $n)
+}
+function Format-Strecke([double]$m) { if ($m -lt 950) { "$([Math]::Round($m / 10) * 10) m" } else { ($m / 1000).ToString($(if ($m -lt 20000) { '0.0' } else { '0' }), $script:De) + ' km' } }
+
+# --- Route ------------------------------------------------------------------------------------------
+function Get-Route($von, $nach) {
+    $luft = Get-Entfernung $von.lat $von.lon $nach.lat $nach.lon
+    if ($luft -lt 30 -or $luft -gt 1500000) { return $null }
+    $art = if ($luft -lt 2500) { 'foot' } else { 'car' }
+    $strecke = [string]::Format($script:Inv, '{0:0.00000},{1:0.00000};{2:0.00000},{3:0.00000}', $von.lon, $von.lat, $nach.lon, $nach.lat)
+    $k = "$art|$strecke"
+    if ($script:routen.ContainsKey($k)) { return $script:routen[$k] }
+    Start-Abruf "route:$k" "https://routing.openstreetmap.de/routed-$art/route/v1/driving/${strecke}?overview=full&geometries=geojson" 'route' @{ schluessel = $k; art = $art }
+    return $null
+}
+function Complete-Route($d, [string]$json) {
+    $r = (ConvertFrom-Json $json).routes | Select-Object -First 1
+    if (-not $r) { throw 'Keine Route' }
+    $p = $r.geometry.coordinates
+    $schritt = [Math]::Max(1, [Math]::Ceiling($p.Count / 1500))
+    # Der Anfang bleibt genau, denn nur er liegt sicher auf der Karte.
+    $punkte = @(for ($i = 0; $i -lt $p.Count; $i += $(if ($i -lt 500) { 1 } else { $schritt })) { , @([double]$p[$i][0], [double]$p[$i][1]) }) + , @([double]$p[-1][0], [double]$p[-1][1])
+    $welt = @(foreach ($q in $punkte) { $s = [Math]::Sin($q[1] * [Math]::PI / 180); , @((($q[0] + 180) / 360), (0.5 - [Math]::Log((1 + $s) / (1 - $s)) / (4 * [Math]::PI))) })
+    $script:routen[$d.schluessel] = @{ punkte = $punkte; welt = $welt; meter = [double]$r.distance; minuten = [Math]::Ceiling($r.duration / 60); art = $d.art }
+}
+
+# --- Kacheln ----------------------------------------------------------------------------------------
+function Get-Kachel([int]$z, [int]$x, [int]$y) {
+    $k = "$z-$x-$y"
+    if ($script:kacheln.ContainsKey($k)) { return $script:kacheln[$k] }
+    $datei = "$($script:KartenOrdner)\$k.png"
+    if ((Test-Path -LiteralPath $datei) -and [IO.File]::GetLastWriteTime($datei) -gt (Get-Date).AddDays(-30)) {
+        try { return ($script:kacheln[$k] = New-Kachelbild ([IO.File]::ReadAllBytes($datei))) } catch { }
+    }
+    Start-Abruf "kachel:$k" "https://tile.openstreetmap.org/$z/$x/$y.png" 'kachel' $k
+}
+function New-Kachelbild([byte[]]$bytes) {
+    $b = New-Object Windows.Media.Imaging.BitmapImage
+    $b.BeginInit(); $b.CacheOption = 'OnLoad'; $b.StreamSource = New-Object IO.MemoryStream (, $bytes); $b.EndInit(); $b.Freeze()
+    $b
+}
+
+$kartenuhr = New-Object Windows.Threading.DispatcherTimer
+$kartenuhr.Interval = [timespan]::FromMilliseconds(250)
+$kartenuhr.Add_Tick({
+    $neu = $false
+    foreach ($k in @($script:abrufe.Keys)) {
+        $a = $script:abrufe[$k]
+        if (-not $a.aufgabe.IsCompleted) { continue }
+        $script:abrufe.Remove($k); $neu = $true
+        try {
+            if ($a.aufgabe.IsFaulted -or $a.aufgabe.IsCanceled) { throw 'Download fehlgeschlagen' }
+            switch ($a.art) {
+                'kachel' {
+                    $bytes = [byte[]]$a.aufgabe.Result
+                    $script:kacheln[$a.daten] = New-Kachelbild $bytes
+                    [void][IO.Directory]::CreateDirectory($script:KartenOrdner)
+                    [IO.File]::WriteAllBytes("$($script:KartenOrdner)\$($a.daten).png", $bytes)
+                }
+                'ort' { Complete-Ortsuche $a.daten $a.aufgabe.Result }
+                'route' { Complete-Route $a.daten $a.aufgabe.Result }
+            }
+        } catch { $script:sperre[$k] = (Get-Date).AddMinutes(5) }
+    }
+    # Die Ortssuche erlaubt höchstens eine Anfrage pro Sekunde.
+    if ($script:ortSchlange.Count -and ((Get-Date) - $script:letzteOrtsuche).TotalSeconds -ge 1.3) {
+        $script:letzteOrtsuche = Get-Date
+        Start-Ortsuche $script:ortSchlange.Dequeue()
+    }
+    if (-not $script:abrufe.Count -and -not $script:ortSchlange.Count) { $kartenuhr.Stop() }
+    if ($neu) { Update-Karte }
+})
+
+# --- Zeichnen ---------------------------------------------------------------------------------------
+function Add-Marker([double]$x, [double]$y, [string]$farbe, [double]$groesse, [string]$tipp) {
+    # Außerhalb der Karte sitzt der Marker wie im Spiel am Rand und zeigt die Richtung.
+    $dx = $x - $script:KR; $dy = $y - $script:KR; $ab = [Math]::Sqrt($dx * $dx + $dy * $dy); $max = $script:KR - 9
+    if ($ab -gt $max) { $x = $script:KR + $dx / $ab * $max; $y = $script:KR + $dy / $ab * $max; $groesse *= 0.8 }
+    $m = New-Object Windows.Shapes.Rectangle
+    $m.Width = $groesse; $m.Height = $groesse; $m.StrokeThickness = 1.5; $m.ToolTip = $tipp
+    $m.SetResourceReference([Windows.Shapes.Shape]::FillProperty, $farbe)
+    $m.SetResourceReference([Windows.Shapes.Shape]::StrokeProperty, 'HinterFest')
+    $m.RenderTransformOrigin = '0.5,0.5'; $m.RenderTransform = New-Object Windows.Media.RotateTransform 45
+    [Windows.Controls.Canvas]::SetLeft($m, $x - $groesse / 2); [Windows.Controls.Canvas]::SetTop($m, $y - $groesse / 2)
+    [void]$ui.KarteBild.Children.Add($m)
+}
+
+function Update-Karte {
+    if (-not $script:einst.karte) { $ui.Karte.Visibility = 'Collapsed'; return }
+    $ui.Karte.Visibility = 'Visible'
+    $ui.KarteFeld.Visibility = 'Collapsed'; $ui.KarteEinrichten.Visibility = 'Collapsed'; $ui.KarteInfo.Visibility = 'Visible'
+    if (-not $script:einst.startort) { $ui.KarteEinrichten.Visibility = 'Visible'; $ui.KarteInfo.Visibility = 'Collapsed'; return }
+    $heim = Get-Ort $script:einst.startort $null
+    if (-not $heim) { $ui.KarteInfo.Text = $(if ($script:sperre["ort:$($script:einst.startort.Trim().ToLower())"]) { 'Karte gerade nicht erreichbar' } else { 'Karte wird geladen …' }); return }
+    if ($heim.fehlt) { $ui.KarteInfo.Text = "Startort »$($script:einst.startort)« nicht gefunden"; $ui.KarteEinrichten.Visibility = 'Visible'; return }
+    $ui.KarteFeld.Visibility = 'Visible'
+
+    $z = [int]$script:einst.zoom; $r = $script:KR
+    $mitte = Get-Weltpunkt $heim.lat $heim.lon $z
+    $lage = { param($lat, $lon) $w = Get-Weltpunkt $lat $lon $z; New-Object Windows.Point ($w.X - $mitte.X + $r), ($w.Y - $mitte.Y + $r) }
+
+    # Verfolgte Quest zuerst, dann die Quests des gezeigten Tages
+    $ziele = @(foreach ($q in $script:kartenQuests) {
+        if ($q.ort -match '(?i)^\s*(zu\s?hause|daheim|online|telefon)\s*$') { continue }
+        $o = Get-Ort $q.ort $heim
+        if ($o -and -not $o.fehlt) { @{ quest = $q; ort = $o; verfolgt = $q.id -eq $script:einst.verfolgt } }
+        elseif ($q.id -eq $script:einst.verfolgt) { @{ quest = $q; ort = $null; verfolgt = $true; fehlt = [bool]$o.fehlt } }
+    })
+    $aktiv = $ziele | Where-Object { $_.verfolgt } | Select-Object -First 1
+    $route = if ($aktiv.ort) { Get-Route $heim $aktiv.ort }
+
+    # Drehung: Blickrichtung ist der Anfang der Route. Ohne Route liegt Norden oben.
+    $drehung = 0.0
+    if ($route) {
+        $blick = $route.punkte[-1]
+        foreach ($p in $route.punkte) { if ((Get-Entfernung $heim.lat $heim.lon $p[1] $p[0]) -gt 150) { $blick = $p; break } }
+        $b = & $lage $blick[1] $blick[0]
+        $drehung = - [Math]::Atan2($b.X - $r, $r - $b.Y) * 180 / [Math]::PI
+    }
+    $dreher = New-Object Windows.Media.RotateTransform $drehung, $r, $r
+
+    $ui.KarteBild.Children.Clear()
+    $grund = New-Object Windows.Controls.Canvas
+    $grund.Width = 2 * $r; $grund.Height = 2 * $r; $grund.RenderTransform = $dreher
+    $anzahl = [int][Math]::Pow(2, $z)
+    foreach ($tx in [int][Math]::Floor(($mitte.X - $r) / 256)..[int][Math]::Floor(($mitte.X + $r) / 256)) {
+        foreach ($ty in [int][Math]::Floor(($mitte.Y - $r) / 256)..[int][Math]::Floor(($mitte.Y + $r) / 256)) {
+            if ($ty -lt 0 -or $ty -ge $anzahl) { continue }
+            $quelle = Get-Kachel $z ((($tx % $anzahl) + $anzahl) % $anzahl) $ty
+            if (-not $quelle) { continue }
+            $bild = New-Object Windows.Controls.Image; $bild.Width = 256.5; $bild.Height = 256.5; $bild.Source = $quelle.PSObject.BaseObject
+            [Windows.Controls.Canvas]::SetLeft($bild, $tx * 256 - $mitte.X + $r); [Windows.Controls.Canvas]::SetTop($bild, $ty * 256 - $mitte.Y + $r)
+            [void]$grund.Children.Add($bild)
+        }
+    }
+    $ton = New-Object Windows.Shapes.Rectangle; $ton.Width = 4 * $r; $ton.Height = 4 * $r; $ton.SetResourceReference([Windows.Shapes.Shape]::FillProperty, 'Kartenton')
+    [Windows.Controls.Canvas]::SetLeft($ton, - $r); [Windows.Controls.Canvas]::SetTop($ton, - $r); [void]$grund.Children.Add($ton)
+
+    foreach ($ziel in $ziele) {
+        if (-not $ziel.ort) { continue }
+        $farbe = if ($ziel.quest.bonus) { 'Bonus' } else { 'Akzent' }
+        $form = $null
+        if ($ziel.ort.flaeche) {
+            $form = New-Object Windows.Shapes.Polygon
+            foreach ($p in $ziel.ort.flaeche.Split(' ')) { $k = $p.Split(','); $form.Points.Add((& $lage ([double]::Parse($k[1], $script:Inv)) ([double]::Parse($k[0], $script:Inv)))) }
+        } elseif ($ziel.ort.radius) {
+            $m = & $lage $ziel.ort.lat $ziel.ort.lon
+            $rand = & $lage ($ziel.ort.lat + $ziel.ort.radius / 111320) $ziel.ort.lon
+            $form = New-Object Windows.Shapes.Ellipse; $form.Width = 2 * ($m.Y - $rand.Y); $form.Height = $form.Width
+            [Windows.Controls.Canvas]::SetLeft($form, $m.X - $form.Width / 2); [Windows.Controls.Canvas]::SetTop($form, $m.Y - $form.Width / 2)
+        }
+        if ($form) {
+            $form.StrokeThickness = 1.5; $form.SetResourceReference([Windows.Shapes.Shape]::StrokeProperty, $farbe)
+            $fuellung = New-Object Windows.Media.SolidColorBrush $script:farben[$farbe].Color; $fuellung.Opacity = 0.28; $form.Fill = $fuellung
+            [void]$grund.Children.Add($form)
+        }
+    }
+    if ($route) {
+        # Weltkoordinaten sind vorberechnet; Punkte unter 2 Pixel Abstand fallen weg, sonst ruckelt es bei langen Routen.
+        $weg = New-Object Windows.Media.PointCollection
+        $n = 256 * [Math]::Pow(2, $z); $ax = $mitte.X - $r; $ay = $mitte.Y - $r; $lx = -1e9; $ly = -1e9
+        foreach ($w in $route.welt) {
+            $x = $w[0] * $n - $ax; $y = $w[1] * $n - $ay
+            if ([Math]::Abs($x - $lx) + [Math]::Abs($y - $ly) -lt 2) { continue }
+            $weg.Add([Windows.Point]::new($x, $y)); $lx = $x; $ly = $y
+        }
+        $weg.Freeze()
+        foreach ($strich in @('HinterFest', 6), @('Akzent', 3.5)) {
+            $linie = New-Object Windows.Shapes.Polyline; $linie.StrokeThickness = $strich[1]; $linie.StrokeLineJoin = 'Round'
+            $linie.Points = $weg
+            $linie.SetResourceReference([Windows.Shapes.Shape]::StrokeProperty, $strich[0])
+            [void]$grund.Children.Add($linie)
+        }
+    }
+    [void]$ui.KarteBild.Children.Add($grund)
+
+    foreach ($ziel in ($ziele | Sort-Object { $_.verfolgt })) {
+        if (-not $ziel.ort) { continue }
+        $p = $dreher.Transform((& $lage $ziel.ort.lat $ziel.ort.lon))
+        # Bei Gebieten zeigt die Fläche das Ziel, ein Marker nur, wenn sie außerhalb liegt.
+        $gebiet = $ziel.ort.flaeche -or $ziel.ort.radius
+        if ($gebiet -and [Math]::Sqrt([Math]::Pow($p.X - $r, 2) + [Math]::Pow($p.Y - $r, 2)) -lt $r) { continue }
+        Add-Marker $p.X $p.Y $(if ($ziel.quest.bonus) { 'Bonus' } else { 'Akzent' }) $(if ($ziel.verfolgt) { 14 } else { 10 }) "$($ziel.quest.titel)`n$($ziel.ort.name)"
+    }
+    # Spielerpfeil in der Mitte, N am Rand
+    $pfeil = New-Object Windows.Shapes.Polygon
+    foreach ($p in @(0, -9), @(6.5, 7), @(0, 3.5), @(-6.5, 7)) { $pfeil.Points.Add((New-Object Windows.Point ($r + $p[0]), ($r + $p[1]))) }
+    $pfeil.StrokeThickness = 1.5; $pfeil.ToolTip = $script:einst.startort
+    $pfeil.SetResourceReference([Windows.Shapes.Shape]::FillProperty, 'Schrift'); $pfeil.SetResourceReference([Windows.Shapes.Shape]::StrokeProperty, 'HinterFest')
+    [void]$ui.KarteBild.Children.Add($pfeil)
+    $n = $dreher.Transform((New-Object Windows.Point $r, 1))
+    [Windows.Controls.Canvas]::SetLeft($ui.KarteNord, $n.X); [Windows.Controls.Canvas]::SetTop($ui.KarteNord, $n.Y)
+
+    $ui.KarteInfo.Text = if ($route) { "$($aktiv.quest.titel): $(Format-Strecke $route.meter), $(if ($route.minuten -ge 60) { "$([Math]::Floor($route.minuten / 60)) Std. $($route.minuten % 60) Min." } else { "$($route.minuten) Min." }) $(if ($route.art -eq 'foot') { 'zu Fuß' } else { 'mit dem Auto' })" }
+    elseif ($aktiv.ort) { "$($aktiv.quest.titel): $(Format-Strecke (Get-Entfernung $heim.lat $heim.lon $aktiv.ort.lat $aktiv.ort.lon)) Luftlinie" }
+    elseif ($aktiv.fehlt) { "Ort »$($aktiv.quest.ort)« nicht gefunden" }
+    elseif ($aktiv) { 'Ort wird gesucht …' }
+    else { '' }
+    $ui.KarteInfo.Visibility = if ($ui.KarteInfo.Text) { 'Visible' } else { 'Collapsed' }
+}
+
+function Set-Verfolgt([string]$id) { $script:einst.verfolgt = $id; Save-Einstellungen; $script:buchStand = '' }
+function Set-Startort([string]$ort) { $script:einst.startort = $ort.Trim(); Save-Einstellungen; $script:sperre.Clear() }

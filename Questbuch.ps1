@@ -1,13 +1,14 @@
-﻿# Das Questbuch: zweites Fenster mit Kalender, Notizbuch und Design. Wird von Questleiste.ps1 geladen.
+﻿# Das Questbuch: zweites Fenster mit Quests, Kalender, Glossar und Optionen. Wird von Questleiste.ps1 geladen.
 
 $script:buch = $null
 $script:bu = @{}
-$script:seite = 'Kalender'
-$script:ersterTag = $null      # Montag der ersten gezeigten Woche
+$script:seite = 'Quests'
+$script:monat = $null          # erster Tag des gezeigten Monats
 $script:auswahl = $null        # gewählter Tag im Kalender
 $script:planId = ''            # Quest, für die gerade ein Tag gesucht wird
-$script:notizId = ''           # im Notizbuch geöffneter Eintrag
-$script:notizGeaendert = $false
+$script:offen = @{ Quests = ''; Glossar = '' }   # geöffneter Eintrag je Seite
+$script:eingeklappt = @{ Abgeschlossen = $true }
+$script:geaendert = $false
 $script:laedt = $false
 $script:buchStand = ''
 
@@ -39,7 +40,8 @@ $script:BuchXaml = @'
     </Style>
     <Style x:Key="Reiter" TargetType="Button" BasedOn="{StaticResource Flach}">
       <Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0,0,0,2"/>
-      <Setter Property="BorderBrush" Value="Transparent"/><Setter Property="FontSize" Value="16"/><Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="BorderBrush" Value="Transparent"/><Setter Property="FontSize" Value="19"/><Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="FontFamily" Value="{DynamicResource Zier}"/>
     </Style>
     <Style TargetType="TextBox">
       <Setter Property="Background" Value="{DynamicResource Feld}"/><Setter Property="Foreground" Value="{DynamicResource Schrift}"/>
@@ -50,13 +52,23 @@ $script:BuchXaml = @'
   <Border Background="{DynamicResource HinterFest}" BorderBrush="{DynamicResource Rand}" BorderThickness="1" CornerRadius="8">
   <Border Background="{DynamicResource Muster}" CornerRadius="8">
     <DockPanel Margin="20,14,20,20">
-      <Grid x:Name="Kopf" DockPanel.Dock="Top" Background="Transparent" Margin="0,0,0,12">
-        <StackPanel Orientation="Horizontal">
+      <Grid x:Name="Kopf" DockPanel.Dock="Top" Background="Transparent">
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+          <Button x:Name="RQuests" Style="{StaticResource Reiter}" Content="Quests"/>
           <Button x:Name="RKalender" Style="{StaticResource Reiter}" Content="Kalender"/>
-          <Button x:Name="RNotizbuch" Style="{StaticResource Reiter}" Content="Notizbuch"/>
-          <Button x:Name="RDesign" Style="{StaticResource Reiter}" Content="Design"/>
+          <Button x:Name="RGlossar" Style="{StaticResource Reiter}" Content="Glossar"/>
+          <Button x:Name="ROptionen" Style="{StaticResource Reiter}" Content="Optionen"/>
         </StackPanel>
-        <Button x:Name="Zu" Style="{DynamicResource Knopf}" Content="&#xE8BB;" HorizontalAlignment="Right" VerticalAlignment="Top" ToolTip="Schließen"/>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
+          <Button x:Name="BuchMikro" Style="{DynamicResource Knopf}" Content="&#xE720;" FontSize="15" ToolTip="Befehl sprechen" AutomationProperties.Name="Befehl sprechen"/>
+          <Button x:Name="Zu" Style="{DynamicResource Knopf}" Content="&#xE8BB;" ToolTip="Schließen"/>
+        </StackPanel>
+      </Grid>
+      <Grid DockPanel.Dock="Top" Margin="0,6,0,14">
+        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+        <Rectangle Height="1" Fill="{DynamicResource Rand}"/>
+        <Rectangle Grid.Column="1" Width="8" Height="8" Margin="10,0" Fill="{DynamicResource Akzent}" RenderTransformOrigin="0.5,0.5"><Rectangle.RenderTransform><RotateTransform Angle="45"/></Rectangle.RenderTransform></Rectangle>
+        <Rectangle Grid.Column="2" Height="1" Fill="{DynamicResource Rand}"/>
       </Grid>
       <TextBlock x:Name="Meldung" DockPanel.Dock="Bottom" TextWrapping="Wrap" Margin="0,10,0,0" Visibility="Collapsed"/>
       <Grid>
@@ -64,11 +76,11 @@ $script:BuchXaml = @'
           <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="290"/></Grid.ColumnDefinitions>
           <DockPanel Margin="0,0,18,0">
             <Grid DockPanel.Dock="Top" Margin="0,0,0,8">
-              <TextBlock x:Name="Zeitraum" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center"/>
+              <TextBlock x:Name="Zeitraum" FontFamily="{DynamicResource Zier}" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center"/>
               <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                <Button x:Name="Frueher" Style="{DynamicResource Knopf}" Content="&#xE76B;" ToolTip="Vier Wochen zurück"/>
+                <Button x:Name="Frueher" Style="{DynamicResource Knopf}" Content="&#xE76B;" ToolTip="Monat zurück"/>
                 <Button x:Name="Jetzt" Style="{StaticResource Flach}" Content="Heute" Padding="10,3" Margin="4,0"/>
-                <Button x:Name="Spaeter" Style="{DynamicResource Knopf}" Content="&#xE76C;" ToolTip="Vier Wochen weiter"/>
+                <Button x:Name="Spaeter" Style="{DynamicResource Knopf}" Content="&#xE76C;" ToolTip="Monat vor"/>
               </StackPanel>
             </Grid>
             <Border x:Name="Planung" DockPanel.Dock="Top" Background="{DynamicResource Feld}" BorderBrush="{DynamicResource Akzent}" BorderThickness="1" CornerRadius="4" Padding="12,6" Margin="0,0,0,8" Visibility="Collapsed">
@@ -81,7 +93,7 @@ $script:BuchXaml = @'
             <UniformGrid x:Name="Raster" Columns="7" Rows="6"/>
           </DockPanel>
           <DockPanel Grid.Column="1">
-            <TextBlock x:Name="TagTitel" DockPanel.Dock="Top" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource Akzent}" TextWrapping="Wrap" Margin="6,0,0,4"/>
+            <TextBlock x:Name="TagTitel" DockPanel.Dock="Top" FontFamily="{DynamicResource Zier}" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource Akzent}" TextWrapping="Wrap" Margin="6,0,0,4"/>
             <StackPanel x:Name="TagNeu" DockPanel.Dock="Bottom" Margin="0,10,0,0">
               <TextBlock Text="Neue Quest für diesen Tag" Foreground="{DynamicResource Leise}" FontSize="12.5" Margin="0,0,0,4"/>
               <TextBox x:Name="TagEingabe" AutomationProperties.Name="Neue Quest für diesen Tag"/>
@@ -89,31 +101,54 @@ $script:BuchXaml = @'
             <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel x:Name="TagListe"/></ScrollViewer>
           </DockPanel>
         </Grid>
-        <Grid x:Name="SNotizbuch">
-          <Grid.ColumnDefinitions><ColumnDefinition Width="300"/><ColumnDefinition/></Grid.ColumnDefinitions>
-          <DockPanel Margin="0,0,20,0">
-            <TextBlock DockPanel.Dock="Top" Text="Neue langfristige Quest oder Notiz" Foreground="{DynamicResource Leise}" FontSize="12.5" Margin="0,0,0,4"/>
-            <TextBox x:Name="NotizNeu" DockPanel.Dock="Top" Margin="0,0,0,10" AutomationProperties.Name="Neue langfristige Quest oder Notiz"/>
-            <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel x:Name="NotizListe"/></ScrollViewer>
+        <Grid x:Name="SListe">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="330"/><ColumnDefinition/></Grid.ColumnDefinitions>
+          <DockPanel Margin="0,0,24,0">
+            <TextBlock x:Name="NeuText" DockPanel.Dock="Top" Foreground="{DynamicResource Leise}" FontSize="12.5" Margin="0,0,0,4"/>
+            <TextBox x:Name="Neu" DockPanel.Dock="Top" Margin="0,0,0,6"/>
+            <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel x:Name="Eintraege" Margin="0,0,4,0"/></ScrollViewer>
           </DockPanel>
-          <TextBlock x:Name="NotizLeer" Grid.Column="1" Foreground="{DynamicResource Leise}" TextWrapping="Wrap" MaxWidth="420" HorizontalAlignment="Left" Margin="0,24,0,0"
-                     Text="Hier sammelst du Quests, die noch keinen Tag haben. Schreib links einen Titel und drück Enter, dann kannst du hier Notizen dazu festhalten."/>
-          <DockPanel x:Name="NotizFeld" Grid.Column="1">
-            <TextBox x:Name="NotizTitel" DockPanel.Dock="Top" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,8" AutomationProperties.Name="Titel"/>
-            <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
-              <Button x:Name="NotizLoeschen" DockPanel.Dock="Right" Style="{StaticResource Flach}" Content="Löschen" Margin="0"/>
-              <StackPanel Orientation="Horizontal">
-                <Button x:Name="NotizHeute" Style="{StaticResource Flach}" Content="Heute angehen"/>
-                <Button x:Name="NotizPlanen" Style="{StaticResource Flach}" Content="Tag im Kalender wählen"/>
-                <TextBlock x:Name="NotizStand" Foreground="{DynamicResource Leise}" FontSize="12.5" VerticalAlignment="Center"/>
+          <TextBlock x:Name="FeldLeer" Grid.Column="1" Foreground="{DynamicResource Leise}" TextWrapping="Wrap" MaxWidth="420" HorizontalAlignment="Left" Margin="0,24,0,0"/>
+          <DockPanel x:Name="Feld" Grid.Column="1">
+            <TextBox x:Name="FTitel" DockPanel.Dock="Top" FontFamily="{DynamicResource Zier}" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource Akzent}" Background="Transparent" BorderThickness="0,0,0,1" Margin="0,0,0,10" AutomationProperties.Name="Titel"/>
+            <StackPanel x:Name="FQuest" DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,10">
+              <TextBlock x:Name="FTag" VerticalAlignment="Center" Margin="0,0,18,0"/>
+              <StackPanel x:Name="FZeitFeld" Orientation="Horizontal" Margin="0,0,18,0">
+                <TextBlock Text="Uhrzeit" Foreground="{DynamicResource Leise}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                <TextBox x:Name="FZeit" Width="64" AutomationProperties.Name="Uhrzeit"/>
               </StackPanel>
+              <TextBlock Text="Ort" Foreground="{DynamicResource Leise}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+              <TextBox x:Name="FOrt" Width="230" AutomationProperties.Name="Ort"/>
+            </StackPanel>
+            <StackPanel x:Name="FGlossar" DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,10">
+              <TextBlock Text="Kategorie" Foreground="{DynamicResource Leise}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+              <TextBox x:Name="FKategorie" Width="200" AutomationProperties.Name="Kategorie"/>
+            </StackPanel>
+            <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+              <Button x:Name="KLoeschen" DockPanel.Dock="Right" Style="{StaticResource Flach}" Content="Löschen" Margin="0" VerticalAlignment="Top"/>
+              <WrapPanel>
+                <Button x:Name="KFertig" Style="{StaticResource Flach}" Content="Erledigt" Margin="0,0,8,6"/>
+                <Button x:Name="KHeute" Style="{StaticResource Flach}" Content="Heute angehen" Margin="0,0,8,6"/>
+                <Button x:Name="KVerfolgen" Style="{StaticResource Flach}" Content="Verfolgen" Margin="0,0,8,6"/>
+                <Button x:Name="KPlanen" Style="{StaticResource Flach}" Content="Tag wählen" Margin="0,0,8,6"/>
+                <Button x:Name="KNotizbuch" Style="{StaticResource Flach}" Content="Ins Notizbuch" Margin="0,0,8,6"/>
+              </WrapPanel>
             </DockPanel>
-            <TextBox x:Name="NotizText" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Padding="10" AutomationProperties.Name="Notizen"/>
+            <TextBlock x:Name="FStand" DockPanel.Dock="Bottom" Foreground="{DynamicResource Leise}" FontSize="12.5" Margin="0,6,0,0"/>
+            <TextBox x:Name="FText" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Padding="12" AutomationProperties.Name="Notizen"/>
           </DockPanel>
         </Grid>
-        <ScrollViewer x:Name="SDesign" VerticalScrollBarVisibility="Auto">
+        <ScrollViewer x:Name="SOptionen" VerticalScrollBarVisibility="Auto">
           <StackPanel MaxWidth="760" HorizontalAlignment="Left">
-            <TextBlock Text="Fertige Designs" FontWeight="SemiBold" Margin="0,4,0,8"/>
+            <TextBlock Text="Minimap" FontWeight="SemiBold" Margin="0,4,0,8"/>
+            <StackPanel Orientation="Horizontal">
+              <Button x:Name="KarteAn" Style="{StaticResource Flach}"/>
+              <TextBlock Text="Startort" Foreground="{DynamicResource Leise}" VerticalAlignment="Center" Margin="10,0,6,0"/>
+              <TextBox x:Name="Startort" Width="280" AutomationProperties.Name="Startort"/>
+              <Button x:Name="StartortOk" Style="{StaticResource Flach}" Content="Übernehmen" Margin="8,0,0,0"/>
+            </StackPanel>
+            <TextBlock Foreground="{DynamicResource Leise}" FontSize="12.5" TextWrapping="Wrap" Margin="0,6,0,0" Text="Ort oder Adresse, von der aus Karte und Routen gerechnet werden. Startort und Orte deiner Quests gehen dafür an die Dienste von OpenStreetMap."/>
+            <TextBlock Text="Fertige Designs" FontWeight="SemiBold" Margin="0,18,0,8"/>
             <WrapPanel x:Name="DesignListe"/>
             <TextBlock Text="Hintergrundmuster" FontWeight="SemiBold" Margin="0,18,0,8"/>
             <WrapPanel x:Name="MusterListe"/>
@@ -151,9 +186,9 @@ function Show-Buch([string]$seite) {
         $script:buch.Resources.MergedDictionaries.Add($script:farben)
         $script:buch.Resources['Knopf'] = $fenster.FindResource('Knopf').PSObject.BaseObject
         foreach ($m in [regex]::Matches($script:BuchXaml, 'x:Name="(\w+)"')) { $n = $m.Groups[1].Value; $script:bu[$n] = $script:buch.FindName($n) }
-        $script:notizId = ''; $script:notizGeaendert = $false; $script:planId = ''; $script:buchStand = ''
+        $script:offen = @{ Quests = ''; Glossar = '' }; $script:geaendert = $false; $script:planId = ''; $script:buchStand = ''
         $script:auswahl = $script:heute
-        Set-ErsteWoche $script:heute
+        Set-Monat $script:heute
         foreach ($t in 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So') { $x = New-Text $t 'Leise' 12.5; $x.Margin = '8,0,0,0'; [void]$bu.Wochentage.Children.Add($x) }
         Register-BuchKlicks
     }
@@ -163,15 +198,17 @@ function Show-Buch([string]$seite) {
     [void]$script:buch.Activate()
 }
 
-function Set-ErsteWoche([datetime]$tag) { $script:ersterTag = $tag.AddDays(-(([int]$tag.DayOfWeek + 6) % 7)) }
+function Set-Monat([datetime]$tag) { $script:monat = $tag.Date.AddDays(1 - $tag.Day) }
 
 function Set-Seite([string]$seite) {
-    Save-Notiz
+    Save-Eintrag
     $script:seite = $seite
     if ($seite -ne 'Kalender') { $script:planId = '' }
-    foreach ($s in 'Kalender', 'Notizbuch', 'Design') {
+    $bu.SKalender.Visibility = if ($seite -eq 'Kalender') { 'Visible' } else { 'Collapsed' }
+    $bu.SOptionen.Visibility = if ($seite -eq 'Optionen') { 'Visible' } else { 'Collapsed' }
+    $bu.SListe.Visibility = if ($seite -in 'Quests', 'Glossar') { 'Visible' } else { 'Collapsed' }
+    foreach ($s in 'Quests', 'Kalender', 'Glossar', 'Optionen') {
         $an = $s -eq $seite
-        $bu["S$s"].Visibility = if ($an) { 'Visible' } else { 'Collapsed' }
         Set-Farbe $bu["R$s"] $(if ($an) { 'Akzent' } else { 'Leise' })
         if ($an) { Set-Rahmen $bu["R$s"] $true } else { $bu["R$s"].BorderBrush = [Windows.Media.Brushes]::Transparent }
     }
@@ -182,37 +219,39 @@ function Set-Seite([string]$seite) {
 # Zeichnet nur neu, wenn sich Daten, Tag oder Auswahl geändert haben.
 function Update-Buch {
     if (-not $script:buch) { return }
-    $stand = "$([IO.File]::GetLastWriteTimeUtc($script:QuestDatei).Ticks)|$($script:heute)|$($script:seite)|$($script:ersterTag)|$($script:auswahl)|$($script:planId)|$($script:notizId)"
+    $stand = "$([IO.File]::GetLastWriteTimeUtc($script:QuestDatei).Ticks)|$($script:heute)|$($script:seite)|$($script:monat)|$($script:auswahl)|$($script:planId)|$($script:offen.Quests)|$($script:offen.Glossar)|$($script:einst.verfolgt)|$(@($script:eingeklappt.Keys | Where-Object { $script:eingeklappt[$_] } | Sort-Object))"
     if ($stand -eq $script:buchStand) { return }
-    if ($script:seite -eq 'Design') { Update-DesignSeite }
-    else {
-        $alle = @(Get-Quests)
-        if ($script:seite -eq 'Kalender') { Update-Kalender $alle } else { Update-Notizbuch $alle }
+    switch ($script:seite) {
+        'Optionen' { Update-DesignSeite }
+        'Kalender' { Update-Kalender @(Get-Quests) }
+        default { Update-Liste }
     }
     $script:buchStand = $stand
 }
 
 # --- Kalender ---------------------------------------------------------------------------------------
 function Update-Kalender($alle) {
-    $ende = $script:ersterTag.AddDays(41)
-    $bu.Zeitraum.Text = $script:ersterTag.ToString('d. MMMM', $script:De) + ' bis ' + $ende.ToString('d. MMMM yyyy', $script:De)
+    $bu.Zeitraum.Text = $script:monat.ToString('MMMM yyyy', $script:De)
+    $erster = $script:monat.AddDays(-(([int]$script:monat.DayOfWeek + 6) % 7))
+    $wochen = [Math]::Ceiling((($script:monat - $erster).Days + [datetime]::DaysInMonth($script:monat.Year, $script:monat.Month)) / 7)
+    $bu.Raster.Rows = $wochen
     $plan = $alle | Where-Object { $_.id -eq $script:planId }
     $bu.Planung.Visibility = if ($plan) { 'Visible' } else { 'Collapsed' }
     if ($plan) { $bu.PlanungText.Text = "Klick auf den Tag für »$($plan.titel)«" }
 
     $bu.Raster.Children.Clear()
-    foreach ($i in 0..41) {
-        $d = $script:ersterTag.AddDays($i)
+    foreach ($i in 0..($wochen * 7 - 1)) {
+        $d = $erster.AddDays($i); $imMonat = $d.Month -eq $script:monat.Month
         $eintraege = @(Get-TagesQuests $alle $d $script:heute)
         $zelle = New-FlachKnopf '' $d { Select-Tag $this.Tag }
         $zelle.Margin = '0,0,4,4'; $zelle.Padding = '7,4'; $zelle.HorizontalContentAlignment = 'Stretch'; $zelle.VerticalContentAlignment = 'Top'
         if ($d -ne $script:auswahl) { $zelle.Background = [Windows.Media.Brushes]::Transparent }
         Set-Rahmen $zelle ($d -eq $script:heute)
-        if ($d -lt $script:heute) { $zelle.Opacity = 0.6 }
+        if (-not $imMonat) { $zelle.Opacity = 0.4 } elseif ($d -lt $script:heute) { $zelle.Opacity = 0.65 }
         [Windows.Automation.AutomationProperties]::SetName($zelle, "$($d.ToString('d. MMMM', $script:De)), $($eintraege.Count) Quests")
 
         $s = New-Object Windows.Controls.StackPanel
-        $nr = New-Text $(if ($d.Day -eq 1 -or $i -eq 0) { $d.ToString('d. MMM', $script:De) } else { [string]$d.Day }) $(if ($d -eq $script:heute) { 'Akzent' } else { 'Schrift' }) 13
+        $nr = New-Text $(if (-not $imMonat) { $d.ToString('d. MMM', $script:De) } else { [string]$d.Day }) $(if ($d -eq $script:heute) { 'Akzent' } else { 'Schrift' }) 13
         $nr.FontWeight = 'SemiBold'; [void]$s.Children.Add($nr)
         $platz = if ($eintraege.Count -gt 3) { 2 } else { 3 }
         foreach ($e in ($eintraege | Select-Object -First $platz)) {
@@ -241,70 +280,136 @@ function Select-Tag([datetime]$tag) {
 
 function Start-Planung([string]$id) {
     Show-Buch 'Kalender'
+    Set-Monat $script:heute
     $script:planId = $id
     Update-Buch
 }
 
-# --- Notizbuch --------------------------------------------------------------------------------------
-function Update-Notizbuch($alle) {
-    $eintraege = @($alle | Where-Object { -not $_.datum -and -not $_.erledigtAm })
-    $offen = $eintraege | Where-Object { $_.id -eq $script:notizId }
-    if (-not $offen) { $script:notizId = ''; $script:notizGeaendert = $false }
+# --- Quests und Glossar -----------------------------------------------------------------------------
+function Get-Gruppe($q) {
+    if ($q.erledigtAm) { return 'Abgeschlossen' }
+    if (-not $q.datum) { return 'Notizbuch' }
+    if ($q.wiederholung) { return 'Wiederkehrend' }
+    if ($q.bonus) { return 'Bonusquests' }
+    if ([string]::CompareOrdinal($q.datum, (ConvertTo-Tag $script:heute)) -le 0) { return 'Aktive Quests' }
+    'Geplant'
+}
 
-    $bu.NotizListe.Children.Clear()
-    foreach ($q in $eintraege) {
-        $k = New-FlachKnopf '' $q.id { Open-Notiz $this.Tag }
-        $k.Margin = '0,0,0,6'; $k.HorizontalContentAlignment = 'Stretch'
-        Set-Rahmen $k ($q.id -eq $script:notizId)
-        [Windows.Automation.AutomationProperties]::SetName($k, $q.titel)
-        $s = New-Object Windows.Controls.StackPanel
-        [void]$s.Children.Add((New-Text $q.titel $(if ($q.bonus) { 'Bonus' } else { 'Schrift' })))
-        if ($q.notiz) { $n = New-Text (Get-ErsteZeile $q.notiz) 'Leise' 12.5; $n.TextWrapping = 'NoWrap'; $n.TextTrimming = 'CharacterEllipsis'; [void]$s.Children.Add($n) }
-        $k.Content = $s
-        [void]$bu.NotizListe.Children.Add($k)
+function Update-Liste {
+    $quests = $script:seite -eq 'Quests'
+    $alle = @(if ($quests) { Get-Quests } else { Get-Glossar })
+    $id = $script:offen[$script:seite]
+    $eintrag = $alle | Where-Object { $id -and $_.id -eq $id } | Select-Object -First 1
+    if (-not $eintrag) { $script:offen[$script:seite] = ''; $script:geaendert = $false }
+
+    $bu.NeuText.Text = if ($quests) { 'Neue Quest im Notizbuch' } else { 'Neuer Glossareintrag' }
+    [Windows.Automation.AutomationProperties]::SetName($bu.Neu, $bu.NeuText.Text)
+    $gruppen = if ($quests) { 'Aktive Quests', 'Bonusquests', 'Geplant', 'Wiederkehrend', 'Notizbuch', 'Abgeschlossen' } else { @($alle | ForEach-Object { [string]$_.kategorie } | Sort-Object -Unique) }
+    $bu.Eintraege.Children.Clear()
+    foreach ($gruppe in $gruppen) {
+        $mitglieder = @(if ($quests) {
+            $alle | Where-Object { (Get-Gruppe $_) -eq $gruppe } | Sort-Object @{ e = { if ($gruppe -eq 'Abgeschlossen') { $_.erledigtAm } else { $_.datum } }; Descending = ($gruppe -eq 'Abgeschlossen') }, zeit | Select-Object -First 60
+        } else { $alle | Where-Object { [string]$_.kategorie -eq $gruppe } | Sort-Object titel })
+        if (-not $mitglieder.Count) { continue }
+        $zu = [bool]$script:eingeklappt[$gruppe]
+        $k = New-FlachKnopf '' $gruppe { $script:eingeklappt[$this.Tag] = -not $script:eingeklappt[$this.Tag]; Update-Buch }
+        $k.Background = [Windows.Media.Brushes]::Transparent; $k.BorderThickness = '0,0,0,1'; $k.HorizontalContentAlignment = 'Stretch'; $k.Padding = '2,5'; $k.Margin = '0,10,0,4'
+        $zeile = New-Object Windows.Controls.DockPanel
+        $zahl = New-Text "$($mitglieder.Count)" 'Leise' 13; [Windows.Controls.DockPanel]::SetDock($zahl, 'Right'); [void]$zeile.Children.Add($zahl)
+        $pf = New-Text ([string][char]$(if ($zu) { 0xE76C } else { 0xE70D })) 'Akzent' 10; $pf.FontFamily = 'Segoe MDL2 Assets'; $pf.VerticalAlignment = 'Center'; $pf.Margin = '0,0,8,0'
+        [void]$zeile.Children.Add($pf)
+        $name = New-Text $gruppe 'Akzent' 16; $name.FontWeight = 'SemiBold'; $name.SetResourceReference([Windows.Documents.TextElement]::FontFamilyProperty, 'Zier'); [void]$zeile.Children.Add($name)
+        $k.Content = $zeile
+        [Windows.Automation.AutomationProperties]::SetName($k, "Gruppe $gruppe")
+        [void]$bu.Eintraege.Children.Add($k)
+        if ($zu) { continue }
+        foreach ($m in $mitglieder) {
+            $k = New-FlachKnopf '' $m.id { Open-Eintrag $this.Tag }
+            $gewaehlt = $eintrag -and $m.id -eq $eintrag.id
+            $k.Margin = '0,0,0,2'; $k.Padding = '10,6'; $k.HorizontalContentAlignment = 'Stretch'; $k.BorderThickness = '3,0,0,0'
+            if ($gewaehlt) { Set-Rahmen $k $true } else { $k.Background = [Windows.Media.Brushes]::Transparent; $k.BorderBrush = [Windows.Media.Brushes]::Transparent }
+            [Windows.Automation.AutomationProperties]::SetName($k, $m.titel)
+            $s = New-Object Windows.Controls.StackPanel
+            $titel = New-Text $m.titel $(if ($m.bonus) { 'Bonus' } else { 'Schrift' })
+            if ($gruppe -eq 'Abgeschlossen') { $titel.TextDecorations = [Windows.TextDecorations]::Strikethrough; $titel.Opacity = 0.7 }
+            [void]$s.Children.Add($titel)
+            $unten = if ($quests) {
+                @($(if ($m.id -eq $script:einst.verfolgt) { 'Verfolgt' }), $(if ($m.datum) { Get-TagText $m }), $m.ort, $(if (-not $m.datum) { Get-ErsteZeile ([string]$m.notiz) })) | Where-Object { $_ }
+            } else { Get-ErsteZeile ([string]$m.text) }
+            if ($unten) { $u = New-Text ($unten -join ' · ') 'Leise' 12.5; $u.TextWrapping = 'NoWrap'; $u.TextTrimming = 'CharacterEllipsis'; [void]$s.Children.Add($u) }
+            $k.Content = $s
+            [void]$bu.Eintraege.Children.Add($k)
+        }
     }
-    $bu.NotizFeld.Visibility = if ($offen) { 'Visible' } else { 'Collapsed' }
-    $bu.NotizLeer.Visibility = if ($offen) { 'Collapsed' } else { 'Visible' }
-    if ($offen -and -not $script:notizGeaendert) {
+
+    $bu.Feld.Visibility = if ($eintrag) { 'Visible' } else { 'Collapsed' }
+    $bu.FeldLeer.Visibility = if ($eintrag) { 'Collapsed' } else { 'Visible' }
+    $bu.FeldLeer.Text = if ($quests) { 'Wähle links eine Quest. Ins Notizbuch kommen Quests ohne Tag, die gerade ruhen.' } else { 'Im Glossar hältst du fest, was du über Personen, Orte und Dinge wissen willst. Schreib links einen Namen und drück Enter, oder sag zum Beispiel: »Schreib ins Glossar unter Lisa, dass sie keine Erdnüsse verträgt.«' }
+    if (-not $eintrag) { return }
+    $bu.FQuest.Visibility = if ($quests) { 'Visible' } else { 'Collapsed' }
+    $bu.FGlossar.Visibility = if ($quests) { 'Collapsed' } else { 'Visible' }
+    $offeneQuest = $quests -and -not $eintrag.erledigtAm
+    $einmalig = $offeneQuest -and -not $eintrag.wiederholung
+    $heuteText = ConvertTo-Tag $script:heute
+    foreach ($paar in @('KFertig', ($quests -and -not $eintrag.wiederholung)), @('KHeute', ($einmalig -and $eintrag.datum -ne $heuteText)), @('KVerfolgen', $offeneQuest),
+        @('KPlanen', $einmalig), @('KNotizbuch', ($einmalig -and $eintrag.datum)), @('FZeitFeld', ($quests -and $eintrag.datum))) {
+        $bu[$paar[0]].Visibility = if ($paar[1]) { 'Visible' } else { 'Collapsed' }
+    }
+    if ($quests) {
+        $bu.KFertig.Content = if ($eintrag.erledigtAm) { 'Wieder öffnen' } else { 'Erledigt' }
+        $bu.KVerfolgen.Content = if ($eintrag.id -eq $script:einst.verfolgt) { 'Nicht mehr verfolgen' } else { 'Auf der Minimap verfolgen' }
+        $serie = @{ taeglich = 'täglich seit'; werktags = 'werktags seit'; woechentlich = 'wöchentlich seit'; monatlich = 'monatlich seit' }[[string]$eintrag.wiederholung]
+        $bu.FTag.Text = if ($eintrag.datum) { "$serie $((ConvertFrom-Tag $eintrag.datum).ToString('ddd, d. MMM yyyy', $script:De))".Trim() } else { 'Ohne Tag' }
+    }
+    if (-not $script:geaendert) {
         # Nur bei echtem Unterschied setzen, sonst springt beim Schreiben der Cursor.
         $script:laedt = $true
-        if ($bu.NotizTitel.Text -cne $offen.titel) { $bu.NotizTitel.Text = $offen.titel }
-        if ($bu.NotizText.Text -cne [string]$offen.notiz) { $bu.NotizText.Text = [string]$offen.notiz }
+        $werte = @{ FTitel = $eintrag.titel }
+        if ($quests) { $werte.FText = $eintrag.notiz; $werte.FZeit = $eintrag.zeit; $werte.FOrt = $eintrag.ort } else { $werte.FText = $eintrag.text; $werte.FKategorie = $eintrag.kategorie }
+        foreach ($n in $werte.Keys) { if ($bu[$n].Text -cne [string]$werte[$n]) { $bu[$n].Text = [string]$werte[$n] } }
         $script:laedt = $false
     }
 }
 
-function Open-Notiz([string]$id) {
-    Save-Notiz
-    $script:notizId = $id; $bu.NotizStand.Text = ''
+function Open-Eintrag([string]$id) {
+    Save-Eintrag
+    $script:offen[$script:seite] = $id; $bu.FStand.Text = ''
     Update-Buch
 }
 
-function Save-Notiz {
-    $notizuhr.Stop()
-    if (-not $script:notizGeaendert -or -not $script:notizId) { return }
-    $id = $script:notizId; $titel = $bu.NotizTitel.Text.Trim(); $text = $bu.NotizText.Text
+function Save-Eintrag {
+    $eintragsuhr.Stop()
+    if (-not $script:buch -or -not $script:geaendert -or $script:seite -notin 'Quests', 'Glossar' -or -not $script:offen[$script:seite]) { return }
+    $id = $script:offen[$script:seite]; $quests = $script:seite -eq 'Quests'
+    $titel = $bu.FTitel.Text.Trim(); $text = $bu.FText.Text; $ort = $bu.FOrt.Text.Trim(); $kategorie = $bu.FKategorie.Text.Trim()
+    $zeit = $bu.FZeit.Text.Trim(); $zeitOk = $true
+    if ($zeit) { if ($zeit -match '^([01]?\d|2[0-3])[:.]([0-5]\d)$') { $zeit = '{0:00}:{1}' -f [int]$Matches[1], $Matches[2] } else { $zeitOk = $false } }
     try {
         Edit-Quests {
-            param($l)
-            $q = $l | Where-Object { $_.id -eq $id }
-            if ($q) { if ($titel) { $q.titel = $titel }; $q.notiz = $text }
+            param($ql, $gl)
+            $x = $(if ($quests) { $ql } else { $gl }) | Where-Object { $_.id -eq $id }
+            if (-not $x) { return }
+            if ($titel) { $x.titel = $titel }
+            if ($quests) { $x.notiz = $text; $x.ort = $ort; if ($zeitOk -and $x.datum) { $x.zeit = $zeit } }
+            else { $x.text = $text; if ($kategorie) { $x.kategorie = $kategorie } }
         }
-        $script:notizGeaendert = $false
-        $bu.NotizStand.Text = 'Gespeichert'
-    } catch { Show-Meldung "Notiz nicht gespeichert: $($_.Exception.Message)" }
+        $script:geaendert = -not $zeitOk
+        $bu.FStand.Text = if ($zeitOk) { 'Gespeichert' } else { 'Uhrzeit bitte so schreiben: 14:30' }
+    } catch { Show-Meldung "Nicht gespeichert: $($_.Exception.Message)" }
 }
-$notizuhr = New-Object Windows.Threading.DispatcherTimer
-$notizuhr.Interval = [timespan]::FromSeconds(1)
-$notizuhr.Add_Tick({ Save-Notiz })
-
-# --- Design -----------------------------------------------------------------------------------------
+$eintragsuhr = New-Object Windows.Threading.DispatcherTimer
+$eintragsuhr.Interval = [timespan]::FromSeconds(1)
+$eintragsuhr.Add_Tick({ Save-Eintrag })
+# --- Optionen ---------------------------------------------------------------------------------------
 function Set-Design([hashtable]$neu) {
     foreach ($k in $neu.Keys) { $script:einst[$k] = $neu[$k] }
-    Update-Farben; Save-Einstellungen; Update-DesignSeite
+    Update-Farben; Save-Einstellungen; Update-Karte
+    if ($script:buch) { Update-DesignSeite }
 }
 
 function Update-DesignSeite {
+    $bu.KarteAn.Content = if ($script:einst.karte) { 'Minimap ausblenden' } else { 'Minimap anzeigen' }
+    if (-not $bu.Startort.IsKeyboardFocused) { $bu.Startort.Text = $script:einst.startort }
     $bu.DesignListe.Children.Clear()
     foreach ($name in $script:Designs.Keys) {
         $d = $script:Designs[$name]
@@ -352,17 +457,19 @@ function Update-DesignSeite {
 
 # --- Klicks -----------------------------------------------------------------------------------------
 function Register-BuchKlicks {
-    $script:buch.Add_Closing({ Save-Notiz })
+    $script:buch.Add_Closing({ Save-Eintrag })
     $script:buch.Add_Closed({ $script:buch = $null; $script:bu.Clear() })
     $bu.Kopf.Add_MouseLeftButtonDown({ $script:buch.DragMove() })
     $bu.Zu.Add_Click({ $script:buch.Close() })
     $bu.RKalender.Add_Click({ Set-Seite 'Kalender' })
-    $bu.RNotizbuch.Add_Click({ Set-Seite 'Notizbuch' })
-    $bu.RDesign.Add_Click({ Set-Seite 'Design' })
+    $bu.RQuests.Add_Click({ Set-Seite 'Quests' })
+    $bu.RGlossar.Add_Click({ Set-Seite 'Glossar' })
+    $bu.ROptionen.Add_Click({ Set-Seite 'Optionen' })
+    $bu.BuchMikro.Add_Click({ Switch-Mikro })
 
-    $bu.Frueher.Add_Click({ $script:ersterTag = $script:ersterTag.AddDays(-28); Update-Buch })
-    $bu.Spaeter.Add_Click({ $script:ersterTag = $script:ersterTag.AddDays(28); Update-Buch })
-    $bu.Jetzt.Add_Click({ $script:auswahl = $script:heute; Set-ErsteWoche $script:heute; Update-Buch })
+    $bu.Frueher.Add_Click({ $script:monat = $script:monat.AddMonths(-1); Update-Buch })
+    $bu.Spaeter.Add_Click({ $script:monat = $script:monat.AddMonths(1); Update-Buch })
+    $bu.Jetzt.Add_Click({ $script:auswahl = $script:heute; Set-Monat $script:heute; Update-Buch })
     $bu.PlanungAus.Add_Click({ $script:planId = ''; Update-Buch })
     $bu.TagEingabe.Add_KeyDown({
         if ($_.Key -ne 'Return' -or -not $bu.TagEingabe.Text.Trim()) { return }
@@ -373,31 +480,46 @@ function Register-BuchKlicks {
         }
     })
 
-    $bu.NotizNeu.Add_KeyDown({
-        if ($_.Key -ne 'Return' -or -not $bu.NotizNeu.Text.Trim()) { return }
-        Save-Notiz
+    $bu.Neu.Add_KeyDown({
+        if ($_.Key -ne 'Return' -or -not $bu.Neu.Text.Trim()) { return }
+        Save-Eintrag
         Invoke-Aktion {
-            $neu = New-Quest -Titel $bu.NotizNeu.Text.Trim()
-            Edit-Quests { param($l) $l.Add($neu) }
-            $bu.NotizNeu.Text = ''
-            $script:notizId = $neu.id; $bu.NotizStand.Text = ''
+            $quests = $script:seite -eq 'Quests'
+            $neu = if ($quests) { New-Quest -Titel $bu.Neu.Text.Trim() } else { New-GlossarEintrag $bu.Neu.Text.Trim() '' '' }
+            Edit-Quests { param($ql, $gl) if ($quests) { $ql.Add($neu) } else { $gl.Add($neu) } }
+            $bu.Neu.Text = ''
+            $script:offen[$script:seite] = $neu.id; $script:eingeklappt[$(if ($quests) { 'Notizbuch' } else { 'Allgemein' })] = $false; $bu.FStand.Text = ''
         }
-        [void]$bu.NotizText.Focus()
+        [void]$bu.FText.Focus()
     })
     $geschrieben = {
         if ($script:laedt) { return }
-        $script:notizGeaendert = $true; $bu.NotizStand.Text = ''
-        $notizuhr.Stop(); $notizuhr.Start()
+        $script:geaendert = $true; $bu.FStand.Text = ''
+        $eintragsuhr.Stop(); $eintragsuhr.Start()
     }
-    $bu.NotizTitel.Add_TextChanged($geschrieben); $bu.NotizText.Add_TextChanged($geschrieben)
-    $bu.NotizHeute.Add_Click({
-        Save-Notiz
-        $id = $script:notizId; $neu = ConvertTo-Tag $script:heute
-        Invoke-Aktion { Set-QuestDatum $id $neu }
+    foreach ($n in 'FTitel', 'FText', 'FZeit', 'FOrt', 'FKategorie') { $bu[$n].Add_TextChanged($geschrieben) }
+    $bu.KFertig.Add_Click({
+        Save-Eintrag
+        $id = $script:offen.Quests
+        Invoke-Aktion { $q = Get-Quests | Where-Object { $_.id -eq $id }; Set-QuestFertig $id (-not $q.erledigtAm) $script:heute }
     })
-    $bu.NotizPlanen.Add_Click({ $id = $script:notizId; Start-Planung $id })
-    $bu.NotizLoeschen.Add_Click({ Remove-MitFrage $script:notizId $bu.NotizTitel.Text })
-
+    $bu.KHeute.Add_Click({
+        Save-Eintrag
+        $id = $script:offen.Quests; $neu = ConvertTo-Tag $script:heute
+        Invoke-Aktion {
+            Set-QuestDatum $id $neu
+            # Mit Ort gleich auf der Minimap anzeigen
+            if ((Get-Quests | Where-Object { $_.id -eq $id }).ort) { Set-Verfolgt $id }
+        }
+    })
+    $bu.KVerfolgen.Add_Click({ Save-Eintrag; Set-Verfolgt $(if ($script:einst.verfolgt -eq $script:offen.Quests) { '' } else { $script:offen.Quests }); Update-Leiste })
+    $bu.KPlanen.Add_Click({ $id = $script:offen.Quests; Start-Planung $id })
+    $bu.KNotizbuch.Add_Click({ Save-Eintrag; $id = $script:offen.Quests; Invoke-Aktion { Set-QuestDatum $id '' } })
+    $bu.KLoeschen.Add_Click({ $script:geaendert = $false; Remove-MitFrage $script:offen[$script:seite] $bu.FTitel.Text })
+    $bu.KarteAn.Add_Click({ $script:einst.karte = -not $script:einst.karte; Save-Einstellungen; Update-DesignSeite; Update-Karte })
+    $startortSetzen = { Set-Startort $bu.Startort.Text; Update-Karte }
+    $bu.StartortOk.Add_Click($startortSetzen)
+    $bu.Startort.Add_KeyDown({ if ($_.Key -eq 'Return') { Set-Startort $bu.Startort.Text; Update-Karte } })
     $bu.Deckkraft.Add_ValueChanged({
         if ($script:laedt) { return }
         $script:einst.deckkraft = [int]$bu.Deckkraft.Value
