@@ -15,6 +15,8 @@ zum Abhaken, mit Spracheingabe. Läuft mit dem in Windows enthaltenen PowerShell
 - Chronik: alles Erledigte nach Tagen sortiert und durchsuchbar
 - Glossar für Personen, Orte und Dinge
 - Monatskalender: Tag anklicken, Quests ansehen, abhaken und eintragen
+- Wetter am Startort: Temperatur, Luftfeuchte, Wind und passende Kleidung. Hinweise erscheinen, wenn sie zählen: Regen oder
+  Temperatursturz am selben Tag, Sturm bis zu sechs Tage vorher, dazu amtliche Warnungen des Deutschen Wetterdienstes.
 - Minimap mit Route zur verfolgten Quest. Gebiete werden als Fläche gezeigt, die Karte dreht sich in Richtung der Route.
 - Sieben Designs, Hintergrundmuster, eigene Farben und einstellbare Deckkraft
 - Anpinnen hält die Leiste im Vordergrund und sperrt sie gegen Verschieben
@@ -38,7 +40,13 @@ von Windows. Ohne Claude trägt die Leiste nur einfache Sätze wie „morgen 14:
 - Gesprochenes wandelt Microsoft in Text um.
 - Befehle gehen zusammen mit Quests und Glossar an Claude und verbrauchen das Kontingent des eigenen Kontos.
 - Startort und Orte der Quests gehen für Karte, Ortssuche und Routen an Dienste von OpenStreetMap, aber nie Titel oder Notizen.
-  Ohne Startort bleibt die Minimap aus und fragt nichts ab.
+  Ohne Startort bleiben Minimap und Wetter aus und fragen nichts ab.
+- Fürs Wetter geht der auf etwa einen Kilometer gerundete Startort an Open-Meteo und Bright Sky. Bei Sprachbefehlen bekommt Claude
+  auch die Wetterwerte, aber nicht den Startort.
+
+Wetterdaten von [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0, kostenlos für nicht kommerzielle Nutzung), Warnungen vom
+Deutschen Wetterdienst über [Bright Sky](https://brightsky.dev/). Karten © OpenStreetMap-Mitwirkende.
+
 ## Befehle
 
 ```powershell
@@ -55,6 +63,7 @@ von Windows. Ohne Claude trägt die Leiste nur einfache Sätze wie „morgen 14:
 | `Questbuch.ps1` | Fenster mit Quests, Kalender, Glossar und Optionen |
 | `Sprachbefehl.ps1`, `sprachbefehl.txt` | Befehle mit Claude verstehen und ausführen |
 | `Karte.ps1` | Minimap, Ortssuche und Routen |
+| `Wetter.ps1` | Wetterwerte, Kleidung und Hinweise |
 | `Design.ps1` | Farben, Designs, Muster und Einstellungen |
 | `quest.ps1` | Befehle zum Eintragen und Ändern |
 | `questlib.ps1` | Speicher, Tageslogik und Satzerkennung |

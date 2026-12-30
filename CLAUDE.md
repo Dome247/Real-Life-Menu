@@ -35,5 +35,7 @@ Persönliche Daten liegen in `~\Questleiste-Daten`, nie im Repo. Keine echten Qu
 Gesprochene Befehle deutet `claude -p` ohne Werkzeuge nach `sprachbefehl.txt`; ausgeführt werden sie in `Sprachbefehl.ps1`.
 Neue Aktionen müssen in beiden Dateien und im JSON-Schema stehen.
 
+Wetterregeln stehen in `Wetter.ps1`: Schwellen für heute in `Get-TagesHinweise`, für die nächsten Tage in `Get-AusblickHinweise`.
+
 Nicht Abgehaktes wandert automatisch auf den nächsten Tag („Noch offen“). Verpasste Wiederholungen nicht.
 Die `.ps1`-Dateien müssen UTF-8 **mit BOM** sein, sonst zerstört Windows PowerShell 5.1 die Umlaute.

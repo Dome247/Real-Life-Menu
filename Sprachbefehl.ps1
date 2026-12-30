@@ -37,6 +37,7 @@ TAGE: $($tage -join ', ')
 ANGEZEIGTER TAG: $(ConvertTo-Tag $script:tag)
 QUESTS: $(ConvertTo-Json -InputObject $quests -Compress)
 GLOSSAR: $(ConvertTo-Json -InputObject $glossar -Compress)
+WETTER AM STARTORT: $(Get-WetterKontext)
 LETZTER BEFEHL: $(if ($script:letzterBefehl) { $script:letzterBefehl } else { 'keiner' })
 
 BEFEHL: $befehl

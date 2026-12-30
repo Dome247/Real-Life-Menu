@@ -5,6 +5,7 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
 . (Join-Path $PSScriptRoot 'questlib.ps1')
 . (Join-Path $PSScriptRoot 'Design.ps1')
 . (Join-Path $PSScriptRoot 'Karte.ps1')
+. (Join-Path $PSScriptRoot 'Wetter.ps1')
 . (Join-Path $PSScriptRoot 'Questbuch.ps1')
 . (Join-Path $PSScriptRoot 'Sprachbefehl.ps1')
 
@@ -95,6 +96,18 @@ if (-not $neuErstellt -and -not $Bild) { [void]$signal.Set(); return }
         <Button x:Name="Rueck" DockPanel.Dock="Right" Style="{StaticResource Knopf}" Content="&#xE7A7;" FontSize="13" VerticalAlignment="Top" Margin="6,4,3,0" ToolTip="Rückgängig" AutomationProperties.Name="Rückgängig" Visibility="Collapsed"/>
         <TextBlock x:Name="Meldung" Foreground="{DynamicResource Fehler}" FontSize="12.5" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="Collapsed"/>
       </DockPanel>
+      <StackPanel x:Name="Wetter" DockPanel.Dock="Top" Margin="6,8,6,0" Visibility="Collapsed">
+        <DockPanel x:Name="WetterKopf" Background="Transparent">
+          <TextBlock x:Name="WetterBild" FontFamily="Segoe UI Symbol" FontSize="25" Foreground="{DynamicResource Akzent}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+          <TextBlock x:Name="WetterGrad" FontFamily="{DynamicResource Zier}" FontSize="25" VerticalAlignment="Center" Margin="0,0,12,0"/>
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock x:Name="WetterText" FontSize="13" TextWrapping="Wrap"/>
+            <TextBlock x:Name="WetterWerte" FontSize="12.5" TextWrapping="Wrap" Foreground="{DynamicResource Leise}"/>
+          </StackPanel>
+        </DockPanel>
+        <TextBlock x:Name="WetterAnziehen" FontSize="12.5" TextWrapping="Wrap" Margin="0,6,0,0" ToolTip="Kleidung für die nächsten acht Stunden"/>
+        <StackPanel x:Name="WetterHinweise"/>
+      </StackPanel>
       <StackPanel x:Name="Karte" DockPanel.Dock="Top" Margin="6,10,6,0">
         <Grid x:Name="KarteFeld" HorizontalAlignment="Center">
           <Grid.ColumnDefinitions><ColumnDefinition Width="34"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="34"/></Grid.ColumnDefinitions>
@@ -140,7 +153,7 @@ Read-Einstellungen
 Update-Farben
 $fenster.Resources.MergedDictionaries.Add($script:farben)
 $ui = @{}
-foreach ($n in 'Kopf', 'TagName', 'TagDatum', 'Zurueck', 'Heute', 'Vor', 'Kalender', 'Quests', 'Rueck', 'Karte', 'KarteFeld', 'KarteBild', 'KarteNord', 'KarteInfo', 'KarteEinrichten', 'Naeher', 'Weiter', 'Pin', 'Zu', 'Balken', 'Stand', 'Meldung', 'Eingabe', 'Hinweis', 'Liste', 'Mikro') { $ui[$n] = $fenster.FindName($n) }
+foreach ($n in 'Kopf', 'TagName', 'TagDatum', 'Zurueck', 'Heute', 'Vor', 'Kalender', 'Quests', 'Rueck', 'Wetter', 'WetterKopf', 'WetterBild', 'WetterGrad', 'WetterText', 'WetterWerte', 'WetterAnziehen', 'WetterHinweise', 'Karte', 'KarteFeld', 'KarteBild', 'KarteNord', 'KarteInfo', 'KarteEinrichten', 'Naeher', 'Weiter', 'Pin', 'Zu', 'Balken', 'Stand', 'Meldung', 'Eingabe', 'Hinweis', 'Liste', 'Mikro') { $ui[$n] = $fenster.FindName($n) }
 
 $script:heute = (Get-Date).Date
 $script:tag = $script:heute
@@ -328,6 +341,7 @@ function Update-Leiste {
     $script:kartenQuests = @($alle | Where-Object { $_.ort -and $_.id -eq $script:einst.verfolgt -and -not $_.erledigtAm -and -not $_.beendet }) +
         @($eintraege | Where-Object { $_.quest.ort -and -not $_.fertig -and $_.quest.id -ne $script:einst.verfolgt } | ForEach-Object { $_.quest })
     Update-Karte
+    Update-Wetter
 
     # Ausblick: die nächsten drei Termine nach dem angezeigten Tag
     if ($abstand -eq 0) {

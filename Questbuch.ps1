@@ -148,14 +148,15 @@ $script:BuchXaml = @'
         </Grid>
         <ScrollViewer x:Name="SOptionen" VerticalScrollBarVisibility="Auto">
           <StackPanel MaxWidth="760" HorizontalAlignment="Left">
-            <TextBlock Text="Minimap" FontWeight="SemiBold" Margin="0,4,0,8"/>
+            <TextBlock Text="Minimap und Wetter" FontWeight="SemiBold" Margin="0,4,0,8"/>
             <StackPanel Orientation="Horizontal">
               <Button x:Name="KarteAn" Style="{StaticResource Flach}"/>
+              <Button x:Name="WetterAn" Style="{StaticResource Flach}"/>
               <TextBlock Text="Startort" Foreground="{DynamicResource Leise}" VerticalAlignment="Center" Margin="10,0,6,0"/>
-              <TextBox x:Name="Startort" Width="280" AutomationProperties.Name="Startort"/>
+              <TextBox x:Name="Startort" Width="240" AutomationProperties.Name="Startort"/>
               <Button x:Name="StartortOk" Style="{StaticResource Flach}" Content="Übernehmen" Margin="8,0,0,0"/>
             </StackPanel>
-            <TextBlock Foreground="{DynamicResource Leise}" FontSize="12.5" TextWrapping="Wrap" Margin="0,6,0,0" Text="Ort oder Adresse, von der aus Karte und Routen gerechnet werden. Startort und Orte deiner Quests gehen dafür an die Dienste von OpenStreetMap."/>
+            <TextBlock Foreground="{DynamicResource Leise}" FontSize="12.5" TextWrapping="Wrap" Margin="0,6,0,0" Text="Ort oder Adresse für Karte, Routen und Wetter. Startort und Orte deiner Quests gehen dafür an die Dienste von OpenStreetMap. Das Wetter kommt von Open-Meteo.com, Warnungen vom Deutschen Wetterdienst über Bright Sky. Dorthin geht nur der auf etwa einen Kilometer gerundete Startort."/>
             <TextBlock Text="Fertige Designs" FontWeight="SemiBold" Margin="0,18,0,8"/>
             <WrapPanel x:Name="DesignListe"/>
             <TextBlock Text="Hintergrundmuster" FontWeight="SemiBold" Margin="0,18,0,8"/>
@@ -438,6 +439,7 @@ function Set-Design([hashtable]$neu) {
 
 function Update-DesignSeite {
     $bu.KarteAn.Content = if ($script:einst.karte) { 'Minimap ausblenden' } else { 'Minimap anzeigen' }
+    $bu.WetterAn.Content = if ($script:einst.wetter) { 'Wetter ausblenden' } else { 'Wetter anzeigen' }
     if (-not $bu.Startort.IsKeyboardFocused) { $bu.Startort.Text = $script:einst.startort }
     $bu.DesignListe.Children.Clear()
     foreach ($name in $script:Designs.Keys) {
@@ -555,9 +557,10 @@ function Register-BuchKlicks {
     $bu.KNotizbuch.Add_Click({ Save-Eintrag; $id = $script:offen[$script:seite]; Invoke-Aktion { Set-QuestDatum $id '' } })
     $bu.KLoeschen.Add_Click({ $script:geaendert = $false; Remove-MitFrage $script:offen[$script:seite] $bu.FTitel.Text })
     $bu.KarteAn.Add_Click({ $script:einst.karte = -not $script:einst.karte; Save-Einstellungen; Update-DesignSeite; Update-Karte })
-    $startortSetzen = { Set-Startort $bu.Startort.Text; Update-Karte }
-    $bu.StartortOk.Add_Click($startortSetzen)
-    $bu.Startort.Add_KeyDown({ if ($_.Key -eq 'Return') { Set-Startort $bu.Startort.Text; Update-Karte } })
+    $bu.WetterAn.Add_Click({ $script:einst.wetter = -not $script:einst.wetter; Save-Einstellungen; Update-DesignSeite; Update-Wetter })
+    $script:startortSetzen = { Set-Startort $bu.Startort.Text; Update-Karte; Update-Wetter }
+    $bu.StartortOk.Add_Click($script:startortSetzen)
+    $bu.Startort.Add_KeyDown({ if ($_.Key -eq 'Return') { & $script:startortSetzen } })
     $bu.Deckkraft.Add_ValueChanged({
         if ($script:laedt) { return }
         $script:einst.deckkraft = [int]$bu.Deckkraft.Value

@@ -162,6 +162,7 @@ $kartenuhr.Add_Tick({
                 }
                 'ort' { Complete-Ortsuche $a.daten $a.aufgabe.Result }
                 'route' { Complete-Route $a.daten $a.aufgabe.Result }
+                { $_ -in 'wetter', 'warnung' } { Complete-Wetter $a.daten $a.art $a.aufgabe.Result }
             }
         } catch { $script:sperre[$k] = (Get-Date).AddMinutes(5) }
     }
@@ -171,7 +172,7 @@ $kartenuhr.Add_Tick({
         Start-Ortsuche $script:ortSchlange.Dequeue()
     }
     if (-not $script:abrufe.Count -and -not $script:ortSchlange.Count) { $kartenuhr.Stop() }
-    if ($neu) { Update-Karte }
+    if ($neu) { Update-Karte; Update-Wetter }
 })
 
 # --- Zeichnen ---------------------------------------------------------------------------------------
