@@ -637,7 +637,8 @@
     "Noch nichts im Glossar.": "Glosariusz jest jeszcze pusty.",
     "Quest": "Quest",
     "Schließ das Handy per Kabel an den PC an, dann kommen deine Quests herüber. Eintragen kannst du schon jetzt.": "Podłącz telefon kablem do komputera, a twoje questy pojawią się tutaj. Nowe możesz dodawać już teraz.",
-    "Zuletzt mit dem PC abgeglichen: {0}": "Ostatnia synchronizacja z komputerem: {0}"
+    "Zuletzt mit dem PC abgeglichen: {0}": "Ostatnia synchronizacja z komputerem: {0}",
+    "Ein anderes Programm benutzt das Handy gerade, zum Beispiel ASUS GlideX oder Android Studio. Beende es und versuch es nochmal.": "Inny program używa teraz telefonu, na przykład ASUS GlideX lub Android Studio. Zamknij go i spróbuj ponownie."
   },
   "lebensmittel": {
     "Äpfel": "Jabłka",

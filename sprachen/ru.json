@@ -637,7 +637,8 @@
     "Noch nichts im Glossar.": "В глоссарии пока пусто.",
     "Quest": "Квест",
     "Schließ das Handy per Kabel an den PC an, dann kommen deine Quests herüber. Eintragen kannst du schon jetzt.": "Подключи телефон к ПК кабелем, и твои квесты появятся здесь. Добавлять записи можно уже сейчас.",
-    "Zuletzt mit dem PC abgeglichen: {0}": "Последняя синхронизация с ПК: {0}"
+    "Zuletzt mit dem PC abgeglichen: {0}": "Последняя синхронизация с ПК: {0}",
+    "Ein anderes Programm benutzt das Handy gerade, zum Beispiel ASUS GlideX oder Android Studio. Beende es und versuch es nochmal.": "Телефон сейчас занят другой программой, например ASUS GlideX или Android Studio. Закрой её и попробуй ещё раз."
   },
   "lebensmittel": {
     "Äpfel": "Яблоки",

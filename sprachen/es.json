@@ -637,7 +637,8 @@
     "Noch nichts im Glossar.": "Aún no hay nada en el glosario.",
     "Quest": "Misión",
     "Schließ das Handy per Kabel an den PC an, dann kommen deine Quests herüber. Eintragen kannst du schon jetzt.": "Conecta el móvil al PC por cable y tus misiones se pasarán aquí. Ya puedes ir añadiendo cosas.",
-    "Zuletzt mit dem PC abgeglichen: {0}": "Última sincronización con el PC: {0}"
+    "Zuletzt mit dem PC abgeglichen: {0}": "Última sincronización con el PC: {0}",
+    "Ein anderes Programm benutzt das Handy gerade, zum Beispiel ASUS GlideX oder Android Studio. Beende es und versuch es nochmal.": "Otro programa está usando el móvil ahora mismo, por ejemplo ASUS GlideX o Android Studio. Ciérralo e inténtalo de nuevo."
   },
   "lebensmittel": {
     "Äpfel": "Manzanas",

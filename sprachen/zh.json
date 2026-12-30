@@ -637,7 +637,8 @@
     "Noch nichts im Glossar.": "百科里还没有内容。",
     "Quest": "任务",
     "Schließ das Handy per Kabel an den PC an, dann kommen deine Quests herüber. Eintragen kannst du schon jetzt.": "用数据线把手机连上电脑,你的任务就会传过来。现在就可以开始添加。",
-    "Zuletzt mit dem PC abgeglichen: {0}": "上次与电脑同步:{0}"
+    "Zuletzt mit dem PC abgeglichen: {0}": "上次与电脑同步:{0}",
+    "Ein anderes Programm benutzt das Handy gerade, zum Beispiel ASUS GlideX oder Android Studio. Beende es und versuch es nochmal.": "手机正被其他程序占用，例如 ASUS GlideX 或 Android Studio。请关闭该程序后再试一次。"
   },
   "lebensmittel": {
     "Äpfel": "苹果",

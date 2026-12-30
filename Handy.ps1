@@ -268,10 +268,12 @@ $handyuhr.Add_Tick({
     try { [void]$l.ps.EndInvoke($l.lauf) } catch { }; $l.ps.Dispose()
     try { Complete-Handy $st $l } catch { Show-HandyErgebnis (L "Handy nicht abgeglichen: {0}" $_.Exception.Message) 'Fehler' (-not $l.vonHand) }
 })
+# Nur ein Programm auf einmal bekommt die Verbindung. Andere benutzen adb am üblichen Anschluss 5037.
+function Test-HandyBelegt { [bool]@([Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners() | Where-Object Port -eq 5037).Count }
 function Complete-Handy($st, $lauf) {
     $vonHand = $lauf.vonHand
     switch ($st.ergebnis) {
-        'keins' { if ($vonHand) { Set-HandyStatus (L 'Kein Handy gefunden. Ist es entsperrt, per Kabel verbunden und das USB-Debugging an?') 'Fehler' }; return }
+        'keins' { if ($vonHand -and (Test-HandyBelegt)) { Set-HandyStatus (L 'Ein anderes Programm benutzt das Handy gerade, zum Beispiel ASUS GlideX oder Android Studio. Beende es und versuch es nochmal.') 'Fehler' } elseif ($vonHand) { Set-HandyStatus (L 'Kein Handy gefunden. Ist es entsperrt, per Kabel verbunden und das USB-Debugging an?') 'Fehler' }; return }
         'verweigert' { Show-HandyErgebnis (L 'Das Handy hat den Zugriff nicht erlaubt.') 'Fehler' (-not $vonHand); return }
         'gesperrt' { Show-HandyErgebnis (L 'Dieses Handy gibt seinen Kalender nicht frei.') 'Fehler' (-not $vonHand); return }
         { $_ -in 'fertig', 'abgelehnt' } { }

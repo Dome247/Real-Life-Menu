@@ -637,7 +637,8 @@
     "Noch nichts im Glossar.": "Nothing in the glossary yet.",
     "Quest": "Quest",
     "Schließ das Handy per Kabel an den PC an, dann kommen deine Quests herüber. Eintragen kannst du schon jetzt.": "Connect your phone to the PC by cable to bring your quests over. You can start adding entries right away.",
-    "Zuletzt mit dem PC abgeglichen: {0}": "Last synced with PC: {0}"
+    "Zuletzt mit dem PC abgeglichen: {0}": "Last synced with PC: {0}",
+    "Ein anderes Programm benutzt das Handy gerade, zum Beispiel ASUS GlideX oder Android Studio. Beende es und versuch es nochmal.": "Another program is using your phone right now, such as ASUS GlideX or Android Studio. Close it and try again."
   },
   "lebensmittel": {
     "Äpfel": "Apples",
