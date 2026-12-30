@@ -210,9 +210,9 @@ function Update-Karte {
 
     # Verfolgte Quest zuerst, dann die Quests des gezeigten Tages
     $ziele = @(foreach ($q in $script:kartenQuests) {
-        $b = Find-BesondererOrt $q.ort
-        if (-not $b -and ($q.ort -match '(?i)^\s*(online|telefon)\s*$' -or (Get-Ortskennung $q.ort) -eq 'zuhause')) { continue }
-        $o = if ($b) { Get-Ort $b.ort $heim -genau } else { Get-Ort $q.ort $heim }
+        $wohin = Get-Zielort $q; $b = Find-BesondererOrt $wohin
+        if (-not $b -and ($wohin -match '(?i)^\s*(online|telefon)\s*$' -or (Get-Ortskennung $wohin) -eq 'zuhause')) { continue }
+        $o = if ($b) { Get-Ort $b.ort $heim -genau } else { Get-Ort $wohin $heim }
         if ($o -and -not $o.fehlt) { @{ quest = $q; ort = $o; verfolgt = $q.id -eq $script:einst.verfolgt } }
         elseif ($q.id -eq $script:einst.verfolgt) { @{ quest = $q; ort = $null; verfolgt = $true; fehlt = [bool]$o.fehlt } }
     })
@@ -317,7 +317,7 @@ function Update-Karte {
     $ui.KarteInfo.Text = if ($route) { "$($aktiv.quest.titel): $(Format-Strecke $route.meter), $(if ($route.minuten -ge 60) { "$([Math]::Floor($route.minuten / 60)) Std. $($route.minuten % 60) Min." } else { "$($route.minuten) Min." }) $(if ($route.art -eq 'foot') { 'zu Fuß' } else { 'mit dem Auto' })" }
     elseif ($aktiv.ort -and (Get-Entfernung $heim.lat $heim.lon $aktiv.ort.lat $aktiv.ort.lon) -lt 40) { "$($aktiv.quest.titel): direkt am Startort" }
     elseif ($aktiv.ort) { "$($aktiv.quest.titel): $(Format-Strecke (Get-Entfernung $heim.lat $heim.lon $aktiv.ort.lat $aktiv.ort.lon)) Luftlinie" }
-    elseif ($aktiv.fehlt) { "Ort »$($aktiv.quest.ort)« nicht gefunden" }
+    elseif ($aktiv.fehlt) { "Ort »$(Get-Zielort $aktiv.quest)« nicht gefunden" }
     elseif ($aktiv) { 'Ort wird gesucht …' }
     else { Get-KurzName $heim.name $script:einst.startort }
     $ui.KarteInfo.Visibility = if ($ui.KarteInfo.Text) { 'Visible' } else { 'Collapsed' }

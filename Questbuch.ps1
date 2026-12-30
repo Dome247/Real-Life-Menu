@@ -9,6 +9,8 @@ $script:planId = ''            # Quest, für die gerade ein Tag gesucht wird
 $script:offen = @{ Quests = ''; Glossar = ''; Chronik = '' }   # geöffneter Eintrag je Seite
 $script:eingeklappt = @{}
 $script:chronikSuche = ''
+$script:felder = [ordered]@{}      # Eingabefelder der geöffneten Quest: Schlüssel -> Textfeld
+$script:felderStand = ''; $script:felderId = ''
 $script:neuKategorie = ''        # Kategorie für den nächsten neuen Glossareintrag
 $script:geaendert = $false
 $script:laedt = $false
@@ -121,26 +123,19 @@ $script:BuchXaml = @'
                 <TextBlock Text="Uhrzeit" Foreground="{DynamicResource Leise}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                 <TextBox x:Name="FZeit" Width="64" AutomationProperties.Name="Uhrzeit"/>
               </StackPanel>
-              <StackPanel Orientation="Horizontal" Margin="0,0,18,8">
-                <TextBlock Text="Wo" Foreground="{DynamicResource Leise}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                <TextBox x:Name="FOrt" Width="200" AutomationProperties.Name="Ort"/>
-                <Button x:Name="FOrtWahl" Style="{StaticResource Flach}" FontFamily="Segoe MDL2 Assets" FontSize="10" Padding="8" Content="&#xE70D;" Margin="4,0,0,0" ToolTip="Besondere Orte" AutomationProperties.Name="Besonderen Ort wählen"/>
-              </StackPanel>
-              <StackPanel Orientation="Horizontal" Margin="0,0,18,8">
-                <TextBlock Text="Wer" Foreground="{DynamicResource Leise}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                <TextBox x:Name="FWer" Width="180" AutomationProperties.Name="Wer" ToolTip="Mehrere Namen mit Komma trennen"/>
-                <Button x:Name="FWerWahl" Style="{StaticResource Flach}" FontFamily="Segoe MDL2 Assets" FontSize="10" Padding="8" Content="&#xE70D;" Margin="4,0,0,0" ToolTip="Besondere Personen" AutomationProperties.Name="Person wählen"/>
-              </StackPanel>
-              <StackPanel x:Name="FWiederFeld" Orientation="Horizontal" Margin="0,0,0,8">
+              <StackPanel x:Name="FWiederFeld" Orientation="Horizontal" Margin="0,0,18,8">
                 <TextBlock Text="Wiederholung" Foreground="{DynamicResource Leise}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                 <Button x:Name="FWieder" Style="{StaticResource Flach}" Margin="0" AutomationProperties.Name="Wiederholung ändern"/>
               </StackPanel>
+              <Button x:Name="FFelder" Style="{StaticResource Flach}" Content="Felder …" Margin="0,0,0,8" ToolTip="Felder dieser Quest ein- und ausblenden" AutomationProperties.Name="Felder wählen"/>
             </WrapPanel>
             <StackPanel x:Name="FGlossar" DockPanel.Dock="Top" Margin="0,0,0,10">
               <WrapPanel>
                 <StackPanel Orientation="Horizontal" Margin="0,0,18,8">
                   <TextBlock Text="Kategorie" Foreground="{DynamicResource Leise}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                   <TextBox x:Name="FKategorie" Width="170" AutomationProperties.Name="Kategorie"/>
+                  <Button x:Name="FKategorieWahl" Style="{StaticResource Flach}" FontFamily="Segoe MDL2 Assets" FontSize="10" Padding="8" Content="&#xE70D;" Margin="4,0,6,0" AutomationProperties.Name="Kategorie wählen"/>
+                  <Button x:Name="GFrage" Style="{StaticResource Flach}" Margin="0" ToolTip="Festlegen, wie die Kategorie in Quests heißt"/>
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                   <TextBlock Text="Adresse" Foreground="{DynamicResource Leise}" VerticalAlignment="Center" Margin="0,0,6,0"/>
@@ -214,7 +209,7 @@ function Show-Buch([string]$seite) {
         $script:buch.Resources.MergedDictionaries.Add($script:farben)
         $script:buch.Resources['Knopf'] = $fenster.FindResource('Knopf').PSObject.BaseObject
         foreach ($m in [regex]::Matches($script:BuchXaml, 'x:Name="(\w+)"')) { $n = $m.Groups[1].Value; $script:bu[$n] = $script:buch.FindName($n) }
-        $script:offen = @{ Quests = ''; Glossar = ''; Chronik = '' }; $script:geaendert = $false; $script:planId = ''; $script:buchStand = ''
+        $script:offen = @{ Quests = ''; Glossar = ''; Chronik = '' }; $script:geaendert = $false; $script:planId = ''; $script:buchStand = ''; $script:felder = [ordered]@{}; $script:felderStand = ''; $script:felderId = ''
         $script:auswahl = $script:heute
         Set-Monat $script:heute
         foreach ($t in 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So') { $x = New-Text $t 'Leise' 12.5; $x.Margin = '8,0,0,0'; [void]$bu.Wochentage.Children.Add($x) }
@@ -351,17 +346,17 @@ function Update-Liste {
     $eintrag = $alle | Where-Object { $id -and $_.id -eq $id } | Select-Object -First 1
     if (-not $eintrag) { $script:offen[$script:seite] = ''; $script:geaendert = $false }
 
-    $bu.NeuText.Text = if ($istChronik) { 'In der Chronik suchen' } elseif ($quests) { 'Neue Quest im Notizbuch' } elseif ($script:neuKategorie) { 'Neuer besonderer Ort, z. B. Zuhause' } else { 'Neuer Glossareintrag' }
+    $bu.NeuText.Text = if ($istChronik) { 'In der Chronik suchen' } elseif ($quests) { 'Neue Quest im Notizbuch' } elseif ($script:neuKategorie -eq 'Besondere Orte') { 'Neuer besonderer Ort, z. B. Zuhause' } elseif ($script:neuKategorie) { "Neu in »$($script:neuKategorie)«" } else { 'Neuer Glossareintrag' }
     [Windows.Automation.AutomationProperties]::SetName($bu.Neu, $bu.NeuText.Text)
     $chronik = @(); $mehr = 0
     if ($istChronik) {
         $suche = $script:chronikSuche.Trim()
-        $chronik = @(Get-Chronik $alle | Where-Object { -not $suche -or "$($_.quest.titel) $($_.quest.ort) $($_.quest.wer) $($_.quest.notiz) $((ConvertFrom-Tag $_.tag).ToString('dddd d. MMMM yyyy', $script:De))".IndexOf($suche, [StringComparison]::CurrentCultureIgnoreCase) -ge 0 })
+        $chronik = @(Get-Chronik $alle | Where-Object { -not $suche -or "$($_.quest.titel) $(Get-AngabenTexte $_.quest) $($_.quest.notiz) $((ConvertFrom-Tag $_.tag).ToString('dddd d. MMMM yyyy', $script:De))".IndexOf($suche, [StringComparison]::CurrentCultureIgnoreCase) -ge 0 })
         $mehr = [Math]::Max(0, $chronik.Count - 200); $chronik = @($chronik | Select-Object -First 200)
     }
     $gruppen = if ($istChronik) { @($chronik | ForEach-Object tag | Select-Object -Unique) }
     elseif ($quests) { 'Aktive Quests', 'Bonusquests', 'Geplant', 'Wiederkehrend', 'Notizbuch' }
-    else { @($alle | ForEach-Object { [string]$_.kategorie } | Sort-Object -Unique) }
+    else { @(@($alle | ForEach-Object { [string]$_.kategorie }) + @(Get-Kategorien | Where-Object { -not $script:Standardfragen.Contains($_.name) } | ForEach-Object name) | Sort-Object -Unique) }
     $bu.Eintraege.Children.Clear()
     foreach ($gruppe in $gruppen) {
         $ueberschrift = $gruppe
@@ -371,7 +366,7 @@ function Update-Liste {
         }
         $mitglieder = @(if ($istChronik) { $chronik | Where-Object { $_.tag -eq $gruppe } | ForEach-Object quest }
         elseif ($quests) { $alle | Where-Object { (Get-Gruppe $_) -eq $gruppe } | Sort-Object datum, zeit } else { $alle | Where-Object { [string]$_.kategorie -eq $gruppe } | Sort-Object titel })
-        if (-not $mitglieder.Count) { continue }
+        if (-not $mitglieder.Count -and ($quests -or -not $gruppe)) { continue }   # Leere Kategorien bleiben im Glossar sichtbar
         $zu = [bool]$script:eingeklappt[$gruppe]
         $k = New-FlachKnopf '' $gruppe { $script:eingeklappt[$this.Tag] = -not $script:eingeklappt[$this.Tag]; Update-Buch }
         $k.Background = [Windows.Media.Brushes]::Transparent; $k.BorderThickness = '0,0,0,1'; $k.HorizontalContentAlignment = 'Stretch'; $k.Padding = '2,5'; $k.Margin = '0,10,0,4'
@@ -393,13 +388,13 @@ function Update-Liste {
             $s = New-Object Windows.Controls.StackPanel
             $titel = New-Text $m.titel $(if ($m.bonus) { 'Bonus' } else { 'Schrift' })
             [void]$s.Children.Add($titel)
-            $unten = if ($istChronik) { @($m.zeit, $m.ort, $m.wer, (Get-ErsteZeile ([string]$m.notiz))) | Where-Object { $_ } }
+            $unten = if ($istChronik) { @($m.zeit) + @(Get-AngabenTexte $m) + @((Get-ErsteZeile ([string]$m.notiz))) | Where-Object { $_ } }
             elseif ($gruppe -eq 'Wiederkehrend') {
                 $n = if ($m.wiederholung -eq 'nachErledigung') { ConvertFrom-Tag $m.datum } elseif ($m.wiederholung -in 'monatlich', 'jaehrlich' -or $m.abstand -gt 1) { Get-NaechsterTermin $m $script:heute }
                 @($(if ($n) { $n.ToString('ddd, d. MMM', $script:De) }), $m.zeit, (Get-WiederholText $m)) | Where-Object { $_ }
             }
             elseif ($quests) {
-                @($(if ($m.id -eq $script:einst.verfolgt) { 'Verfolgt' }), $(if ($m.datum) { Get-TagText $m }), $m.ort, $m.wer, $(if (-not $m.datum) { Get-ErsteZeile ([string]$m.notiz) })) | Where-Object { $_ }
+                @($(if ($m.id -eq $script:einst.verfolgt) { 'Verfolgt' }), $(if ($m.datum) { Get-TagText $m })) + @(Get-AngabenTexte $m) + @($(if (-not $m.datum) { Get-ErsteZeile ([string]$m.notiz) })) | Where-Object { $_ }
             } elseif ($m.text) { Get-ErsteZeile ([string]$m.text) } else { $m.ort }
             if ($unten) { $u = New-Text ($unten -join ' · ') 'Leise' 12.5; $u.TextWrapping = 'NoWrap'; $u.TextTrimming = 'CharacterEllipsis'; [void]$s.Children.Add($u) }
             $k.Content = $s
@@ -438,27 +433,113 @@ function Update-Liste {
             elseif ($eintrag.beendet) { 'Gelöscht' } elseif (-not $am) { 'Ohne Tag' }
             elseif ($eintrag.wiederholung -eq 'nachErledigung') { "Wieder dran: $am" } else { $am }) + $(if ($male) { " · $male-mal erledigt" })
     }
+    if ($quests) { Update-Felder $eintrag }
+    else {
+        $frage = Get-Frage $eintrag.kategorie @(Get-Kategorien)
+        $bu.GFrage.Content = if ($frage) { "In Quests: $frage …" } else { 'Kein Feld in Quests …' }
+    }
     if (-not $script:geaendert) {
         # Nur bei echtem Unterschied setzen, sonst springt beim Schreiben der Cursor.
         $script:laedt = $true
         $werte = @{ FTitel = $eintrag.titel }
-        if ($quests) { $werte.FText = $eintrag.notiz; $werte.FZeit = $eintrag.zeit; $werte.FOrt = $eintrag.ort; $werte.FWer = $eintrag.wer } else { $werte.FText = $eintrag.text; $werte.FKategorie = $eintrag.kategorie; $werte.GOrt = $eintrag.ort }
+        if ($quests) { $werte.FText = $eintrag.notiz; $werte.FZeit = $eintrag.zeit } else { $werte.FText = $eintrag.text; $werte.FKategorie = $eintrag.kategorie; $werte.GOrt = $eintrag.ort }
         foreach ($n in $werte.Keys) { if ($bu[$n].Text -cne [string]$werte[$n]) { $bu[$n].Text = [string]$werte[$n] } }
+        if ($quests) { foreach ($s in @($script:felder.Keys)) { $wert = Get-Feldwert $eintrag $s; if ($script:felder[$s].Text -cne $wert) { $script:felder[$s].Text = $wert } } }
         $script:laedt = $false
     }
     Update-Bezug $eintrag $quests
     Update-OrtInfo
 }
 
-# Verknüpfungen: bei Quests die Einträge zu Personen und Ort, im Glossar die Quests, in denen der Eintrag vorkommt.
+# Baut die Eingabefelder der Quest auf. Nur bei anderer Quest oder anderen Feldern, sonst verlöre das Schreiben den Cursor.
+function Update-Felder($q) {
+    $zeigen = @(Get-QuestFelder $q @(Get-Felder @(Get-Glossar) @(Get-Kategorien)))
+    $stand = "$($q.id)|$(($zeigen | ForEach-Object { "$($_.schluessel)=$($_.frage)" }) -join '|')"
+    if ($stand -eq $script:felderStand -or ($script:geaendert -and $script:felderId -eq $q.id)) { return }
+    $script:laedt = $true
+    Close-Vorschlag
+    foreach ($s in @($script:felder.Keys)) { $bu.FQuest.Children.Remove($script:felder[$s].Parent) }
+    $script:felder = [ordered]@{}
+    $platz = $bu.FQuest.Children.IndexOf($bu.FZeitFeld) + 1; $nr = 0
+    foreach ($f in $zeigen) {
+        $nr++; $name = switch ($f.schluessel) { 'ort' { 'FOrt' } 'wer' { 'FWer' } default { "FFeld$nr" } }
+        $s = New-Object Windows.Controls.StackPanel; $s.Orientation = 'Horizontal'; $s.Margin = '0,0,18,8'
+        $t = New-Text $f.frage 'Leise'; $t.VerticalAlignment = 'Center'; $t.Margin = '0,0,6,0'; [void]$s.Children.Add($t)
+        $box = New-Object Windows.Controls.TextBox; $box.Name = $name; $box.Width = $(if ($f.schluessel -eq 'ort') { 200 } else { 180 }); $box.Tag = $f; $box.Text = Get-Feldwert $q $f.schluessel
+        if ($f.schluessel -ne 'ort') { $box.ToolTip = 'Mehrere mit Komma trennen' }
+        [Windows.Automation.AutomationProperties]::SetName($box, $f.frage); [void]$s.Children.Add($box)
+        $k = New-FlachKnopf ([string][char]0xE70D) $f.schluessel { Show-Auswahl $this.Tag }
+        $k.Name = "${name}Wahl"; $k.FontFamily = 'Segoe MDL2 Assets'; $k.FontSize = 10; $k.Padding = '8'; $k.Margin = '4,0,0,0'; $k.ToolTip = 'Aus dem Glossar wählen'
+        [Windows.Automation.AutomationProperties]::SetName($k, "$($f.frage) wählen"); [void]$s.Children.Add($k)
+        $box.Add_TextChanged({ if (-not $script:laedt) { & $script:geschrieben; Update-Vorschlag $this } })
+        $box.Add_LostFocus({ if (-not $script:laedt) { Close-Vorschlag; Save-FeldEintraege } })
+        $box.Add_PreviewKeyDown({ Invoke-FeldTaste $this $_ })
+        $bu.FQuest.Children.Insert($platz, $s); $platz++
+        $script:felder[$f.schluessel] = $box
+    }
+    $script:felderStand = $stand; $script:felderId = $q.id
+    $script:laedt = $false
+}
+
+# --- Vorschläge beim Schreiben ---
+$script:vorschlag = $null    # @{ popup; box; knoepfe; nr }
+function Close-Vorschlag { if ($script:vorschlag) { $script:vorschlag.popup.IsOpen = $false; $script:vorschlag = $null } }
+function Get-LetztesWort($box) { if ($box.Tag.schluessel -eq 'ort') { $box.Text.Trim() } else { ($box.Text -split $(if ($box.Tag.schluessel -eq 'wer') { '[,;&]|\s+und\s+' } else { '[,;]' }))[-1].Trim() } }
+function Update-Vorschlag($box) {
+    Close-Vorschlag
+    $wort = Get-LetztesWort $box
+    if (-not $wort -or -not $box.IsKeyboardFocused) { return }
+    $da = @(Get-Werte $box.Tag.schluessel $box.Text)
+    $treffer = @(Get-Glossar | Where-Object { $_.kategorie -in $box.Tag.kategorien -and $_.titel -notin $da -and $_.titel.IndexOf($wort, [StringComparison]::CurrentCultureIgnoreCase) -ge 0 } |
+        Sort-Object @{ e = { -not $_.titel.StartsWith($wort, [StringComparison]::CurrentCultureIgnoreCase) } }, titel | Select-Object -First 6)
+    if (-not $treffer.Count) { return }
+    $p = New-Object Windows.Controls.Primitives.Popup; $p.PlacementTarget = $box; $p.Placement = 'Bottom'; $p.VerticalOffset = 2; $p.AllowsTransparency = $true
+    $rand = New-Object Windows.Controls.Border; $rand.BorderThickness = 1; $rand.CornerRadius = 4; $rand.Padding = 4; $rand.MinWidth = $box.ActualWidth
+    $rand.Resources.MergedDictionaries.Add($script:farben)
+    $rand.SetResourceReference([Windows.Controls.Border]::BackgroundProperty, 'HinterFest'); $rand.SetResourceReference([Windows.Controls.Border]::BorderBrushProperty, 'Rand')
+    $s = New-Object Windows.Controls.StackPanel; $rand.Child = $s; $p.Child = $rand
+    $knoepfe = @(foreach ($g in $treffer) {
+        $k = New-FlachKnopf $g.titel $g.titel { Select-Vorschlag $this.Tag }
+        $k.Focusable = $false; $k.HorizontalContentAlignment = 'Left'; $k.Margin = 0; $k.Padding = '8,4'; $k.BorderBrush = [Windows.Media.Brushes]::Transparent
+        [Windows.Automation.AutomationProperties]::SetName($k, "$($g.titel) übernehmen")
+        [void]$s.Children.Add($k); $k
+    })
+    $script:vorschlag = @{ popup = $p; box = $box; knoepfe = $knoepfe; nr = -1 }
+    $p.IsOpen = $true
+}
+function Add-Feldtext($box, [string]$titel, [bool]$letztesErsetzen) {
+    $box.Text = if ($box.Tag.schluessel -eq 'ort') { $titel } else {
+        $werte = @(Get-Werte $box.Tag.schluessel $box.Text)
+        if ($letztesErsetzen) { $werte = @($werte | Select-Object -SkipLast 1) }
+        @($werte + $titel | Select-Object -Unique) -join ', '
+    }
+    Close-Vorschlag
+    $box.CaretIndex = $box.Text.Length
+    Save-Eintrag; $script:buchStand = ''; Update-Leiste
+}
+function Select-Vorschlag([string]$titel) { if ($script:vorschlag) { Add-Feldtext $script:vorschlag.box $titel $true } }
+function Invoke-FeldTaste($box, $e) {
+    $v = $script:vorschlag; $taste = [string]$e.Key
+    if ($v -and $taste -in 'Down', 'Up') {
+        $v.nr = ($v.nr + $(if ($taste -eq 'Down') { 1 } elseif ($v.nr -lt 1) { $v.knoepfe.Count - [Math]::Max(0, $v.nr) - 1 } else { -1 })) % $v.knoepfe.Count
+        if ($v.nr -lt 0) { $v.nr = $v.knoepfe.Count - 1 }
+        for ($i = 0; $i -lt $v.knoepfe.Count; $i++) { if ($i -eq $v.nr) { Set-Rahmen $v.knoepfe[$i] $true } else { $v.knoepfe[$i].BorderBrush = [Windows.Media.Brushes]::Transparent } }
+        $e.Handled = $true
+    }
+    elseif ($v -and $taste -eq 'Escape') { Close-Vorschlag; $e.Handled = $true }
+    elseif ($taste -eq 'Return') {
+        if ($v -and $v.nr -ge 0) { Select-Vorschlag $v.knoepfe[$v.nr].Tag } else { Close-Vorschlag; Save-FeldEintraege }
+        $e.Handled = $true
+    }
+}
+
+# Verknüpfungen: bei Quests die Einträge zu ihren Feldern, im Glossar die Quests, in denen der Eintrag vorkommt.
 function Update-Bezug($eintrag, [bool]$istQuest) {
     $bu.FBezug.Children.Clear()
     $links = @(if ($istQuest) {
-        $namen = @(Get-Namen $eintrag.wer); $platz = Find-BesondererOrt ([string]$eintrag.ort)
-        foreach ($g in @(Get-Glossar)) { if ($g.titel -in $namen -or ($platz -and $g.id -eq $platz.id)) { [pscustomobject]@{ id = $g.id; text = $g.titel } } }
+        foreach ($g in @(Get-Glossar)) { if (Test-Bezug $eintrag $g.titel) { [pscustomobject]@{ id = $g.id; text = $g.titel } } }
     } else {
-        $kennung = if ($eintrag.ort) { Get-Ortskennung $eintrag.titel }
-        $treffer = @(Get-Quests | Where-Object { (Get-Namen $_.wer) -contains $eintrag.titel -or ($kennung -and $_.ort -and (Get-Ortskennung $_.ort) -eq $kennung) })
+        $treffer = @(Get-Quests | Where-Object { Test-Bezug $_ $eintrag.titel })
         # Offenes zuerst, dann das zuletzt Erledigte
         foreach ($q in ($treffer | Sort-Object @{ e = { [bool]($_.erledigtAm -or $_.beendet) } }, @{ e = { $_.datum }; Descending = $true } | Select-Object -First 8)) {
             [pscustomobject]@{ id = $q.id; text = $q.titel + $(if ($q.erledigtAm) { ' (erledigt)' } elseif ($q.datum) { ', ' + (ConvertFrom-Tag $q.datum).ToString('d. MMM', $script:De) }) }
@@ -480,7 +561,7 @@ function Update-OrtInfo {
     $text = $bu.GOrt.Text.Trim(); $farbe = 'Leise'
     $g = Get-Glossar | Where-Object { $_.id -eq $script:offen.Glossar }
     $bu.GOrtInfo.Text = if ($text -ne [string]$g.ort) { 'Mit Enter übernehmen' }
-    elseif (-not $text) { 'Mit Adresse, Ortsnamen oder Koordinaten wird daraus ein besonderer Ort. Bei Quests reicht dann der Name.' }
+    elseif (-not $text) { $(if ((Get-FeldSchluessel (Get-Frage $g.kategorie @(Get-Kategorien)) @(Get-Kategorien)) -eq 'wer') { 'Mit einer Adresse führt dich die Karte zu dieser Person, wenn in der Quest kein Ort steht.' } else { 'Mit Adresse, Ortsnamen oder Koordinaten erscheint der Eintrag auf der Karte. Bei Quests reicht dann der Name.' }) }
     else {
         $heim = if ($script:einst.startort) { Get-Ort $script:einst.startort $null }
         if ($script:einst.startort -and -not $heim) { 'Wird gesucht …' }
@@ -495,31 +576,60 @@ function Update-OrtInfo {
     Set-Farbe $bu.GOrtInfo $farbe
 }
 
-# Auswahl neben Wo und Wer
-function Show-Auswahl([string]$feld) {
+# Auswahl neben einem Feld: Glossareinträge aus den Kategorien, die zu ihm gehören
+function Show-Auswahl([string]$s) {
+    Close-Vorschlag
+    $box = $script:felder[$s]; $f = $box.Tag
     $menue = New-Object Windows.Controls.ContextMenu
-    $liste = @(Get-Glossar | Where-Object { if ($feld -eq 'FOrt') { $_.ort } else { $_.kategorie -match 'Person' } } | Sort-Object titel)
-    foreach ($g in $liste) {
-        New-Menuepunkt $menue $g.titel @($feld, $g.titel) {
-            $f = $bu[$this.Tag[0]]
-            $f.Text = if ($this.Tag[0] -eq 'FOrt') { $this.Tag[1] } else { @(@(Get-Namen $f.Text) + $this.Tag[1] | Select-Object -Unique) -join ', ' }
-            Save-Eintrag; $script:buchStand = ''; Update-Leiste
-        }
+    foreach ($g in @(Get-Glossar | Where-Object { $_.kategorie -in $f.kategorien } | Sort-Object titel)) {
+        New-Menuepunkt $menue $g.titel @($s, $g.titel) { Add-Feldtext $script:felder[$this.Tag[0]] $this.Tag[1] $false; Save-FeldEintraege }
     }
-    if ($feld -eq 'FOrt') {
-        New-Menuepunkt $menue 'Neuer besonderer Ort …' '' { Set-Seite 'Glossar'; $script:neuKategorie = 'Besondere Orte'; $script:buchStand = ''; Update-Buch; [void]$bu.Neu.Focus() }
-    } elseif (-not $liste) { New-Menuepunkt $menue 'Noch niemand da. Schreib einfach einen Namen ins Feld.' '' { } }
-    $menue.PlacementTarget = $bu["${feld}Wahl"]; $menue.Placement = 'Bottom'; $menue.IsOpen = $true
+    foreach ($n in $f.kategorien) {
+        $text = if ($n -eq 'Besondere Orte') { 'Neuer besonderer Ort …' } else { "Neu in »$n« …" }
+        New-Menuepunkt $menue $text $n { $n = $this.Tag; Set-Seite 'Glossar'; $script:neuKategorie = $n; $script:buchStand = ''; Update-Buch; [void]$bu.Neu.Focus() }
+    }
+    $menue.PlacementTarget = $box.Parent.Children[2]; $menue.Placement = 'Bottom'; $menue.IsOpen = $true
 }
 
-# Neue Namen aus dem Feld Wer ins Glossar übernehmen. Erst beim Verlassen des Felds, sonst entstünden halbe Namen.
-function Save-Personen {
+# Welche Felder zeigt diese Quest?
+function Show-FeldWahl {
+    Save-Eintrag
+    $q = Get-Quests | Where-Object { $_.id -eq $script:offen[$script:seite] }
+    if (-not $q) { return }
+    $menue = New-Object Windows.Controls.ContextMenu
+    $felder = @(Get-Felder @(Get-Glossar) @(Get-Kategorien)); $sichtbar = @(Get-QuestFelder $q $felder)
+    foreach ($f in $felder + @($sichtbar | Where-Object { $_.schluessel -notin @($felder | ForEach-Object schluessel) })) {
+        New-Menuepunkt $menue $f.frage @($q.id, $f.schluessel, $f.frage) {
+            $id = $this.Tag[0]; $s = $this.Tag[1]; $an = -not $this.IsChecked
+            $wert = Get-Feldwert (Get-Quests | Where-Object { $_.id -eq $id }) $s
+            if (-not $an -and $wert -and [Windows.MessageBox]::Show("»$($this.Tag[2])« aus dieser Quest entfernen? Dort steht: $wert", 'Questleiste', 'YesNo', 'Question') -ne 'Yes') { return }
+            Invoke-Aktion { Edit-Quests { param($ql, $gl, $kl) Set-FeldSichtbar ($ql | Where-Object { $_.id -eq $id }) $s $an @(Get-Felder $gl $kl) } }
+            if ($an -and $script:felder[$s]) { [void]$script:felder[$s].Focus() }
+        }
+        $menue.Items[$menue.Items.Count - 1].IsChecked = $f.schluessel -in @($sichtbar | ForEach-Object schluessel)
+    }
+    New-Menuepunkt $menue 'Neue Kategorie …' '' { Show-Kategorien -neu }
+    New-Menuepunkt $menue 'Kategorien verwalten …' '' { Show-Kategorien }
+    $menue.PlacementTarget = $bu.FFelder; $menue.Placement = 'Bottom'; $menue.IsOpen = $true
+}
+
+function Show-KategorieWahl {
+    $menue = New-Object Windows.Controls.ContextMenu
+    foreach ($n in (Get-KategorieNamen @(Get-Glossar) @(Get-Kategorien))) { New-Menuepunkt $menue $n $n { $bu.FKategorie.Text = $this.Tag; & $script:adresseFertig } }
+    New-Menuepunkt $menue 'Neue Kategorie …' '' { Show-Kategorien -neu }
+    $menue.PlacementTarget = $bu.FKategorieWahl; $menue.Placement = 'Bottom'; $menue.IsOpen = $true
+}
+
+# Neue Namen aus den Feldern ins Glossar übernehmen. Erst beim Verlassen des Felds, sonst entstünden halbe Namen.
+function Save-FeldEintraege {
     if (-not $script:buch -or $script:seite -notin 'Quests', 'Chronik') { return }
     Save-Eintrag
-    $namen = Get-Namen $bu.FWer.Text; $da = @(Get-Glossar | ForEach-Object titel)
-    if (-not ($namen | Where-Object { $_ -notin $da })) { return }
+    $id = $script:felderId; $q = Get-Quests | Where-Object { $_.id -eq $id }
+    if (-not $q) { return }
+    $probe = New-Object 'System.Collections.Generic.List[object]'; foreach ($g in @(Get-Glossar)) { $probe.Add($g) }
+    if (-not @(Add-FeldEintraege $probe @(Get-Kategorien) $q).Count) { return }
     $fertig = @{ n = @() }
-    Invoke-Aktion { $wer = $namen -join ', '; Edit-Quests { param($ql, $gl) $fertig.n = @(Add-Personen $gl $wer) } }
+    Invoke-Aktion { Edit-Quests { param($ql, $gl, $kl) $fertig.n = @(Add-FeldEintraege $gl $kl ($ql | Where-Object { $_.id -eq $id })) } }
     if ($fertig.n) { Show-Meldung "Neu im Glossar: $($fertig.n -join ', ')" 'Fertig' }
 }
 
@@ -533,21 +643,24 @@ function Save-Eintrag {
     $eintragsuhr.Stop()
     if (-not $script:buch -or -not $script:geaendert -or $script:seite -notin 'Quests', 'Glossar', 'Chronik' -or -not $script:offen[$script:seite]) { return }
     $id = $script:offen[$script:seite]; $quests = $script:seite -ne 'Glossar'
-    $titel = $bu.FTitel.Text.Trim(); $text = $bu.FText.Text; $ort = $bu.FOrt.Text.Trim(); $kategorie = $bu.FKategorie.Text.Trim(); $wer = $bu.FWer.Text.Trim(); $adresse = $bu.GOrt.Text.Trim()
+    $titel = $bu.FTitel.Text.Trim(); $text = $bu.FText.Text; $kategorie = $bu.FKategorie.Text.Trim(); $adresse = $bu.GOrt.Text.Trim()
     $zeit = $bu.FZeit.Text.Trim(); $zeitOk = $true
     if ($zeit) { if ($zeit -match '^([01]?\d|2[0-3])[:.]([0-5]\d)$') { $zeit = '{0:00}:{1}' -f [int]$Matches[1], $Matches[2] } else { $zeitOk = $false } }
+    $werte = @{}
+    if ($quests -and $script:felderId -eq $id) { foreach ($s in $script:felder.Keys) { $werte[$s] = $script:felder[$s].Text.Trim() } }
     try {
         Edit-Quests {
-            param($ql, $gl)
+            param($ql, $gl, $kl)
             $x = $(if ($quests) { $ql } else { $gl }) | Where-Object { $_.id -eq $id }
             if (-not $x) { return }
-            $alt = $x.titel
+            $alt = $x.titel; $katAlt = $x.kategorie
             if ($titel) { $x.titel = $titel }
-            if ($quests) { $x.notiz = $text; $x.ort = $ort; $x | Add-Member wer $wer -Force; if ($zeitOk -and $x.datum) { $x.zeit = $zeit } }
-            else { $x.text = $text; if ($kategorie) { $x.kategorie = $kategorie }
+            if ($quests) { $x.notiz = $text; foreach ($s in $werte.Keys) { Set-Feldwert $x $s $werte[$s] }; if ($zeitOk -and $x.datum) { $x.zeit = $zeit } }
+            else { $x.text = $text
                 if ($adresse -and -not $x.ort -and $x.kategorie -eq 'Allgemein') { $x.kategorie = 'Besondere Orte' }
                 $x | Add-Member ort $adresse -Force
                 Rename-Bezug $ql $x $alt
+                if ($kategorie -ne $katAlt) { Set-EintragKategorie $ql $gl $kl $x $kategorie }
             }
         }
         $script:geaendert = -not $zeitOk
@@ -615,7 +728,7 @@ function Update-DesignSeite {
 
 # --- Klicks -----------------------------------------------------------------------------------------
 function Register-BuchKlicks {
-    $script:buch.Add_Closing({ if ($bu.FWer.IsKeyboardFocused) { Save-Personen }; Save-Eintrag })
+    $script:buch.Add_Closing({ Close-Vorschlag; Save-FeldEintraege; Save-Eintrag })
     $script:buch.Add_Closed({ $script:buch = $null; $script:bu.Clear() })
     $bu.Kopf.Add_MouseLeftButtonDown({ $script:buch.DragMove() })
     $bu.Zu.Add_Click({ $script:buch.Close() })
@@ -657,25 +770,28 @@ function Register-BuchKlicks {
             $bu.Neu.Text = ''
             $script:offen[$script:seite] = $neu.id; $script:eingeklappt[$(if ($quests) { 'Notizbuch' } else { $neu.kategorie })] = $false; $bu.FStand.Text = ''
         }
-        $feld = if ($script:neuKategorie) { $bu.GOrt } else { $bu.FText }
+        $feld = if ($script:neuKategorie -eq 'Besondere Orte') { $bu.GOrt } else { $bu.FText }
         $script:neuKategorie = ''
         [void]$feld.Focus()
     })
-    $geschrieben = {
+    $script:geschrieben = {
         if ($script:laedt) { return }
         $script:geaendert = $true; $bu.FStand.Text = ''
         $eintragsuhr.Stop(); $eintragsuhr.Start()
     }
-    foreach ($n in 'FTitel', 'FText', 'FZeit', 'FOrt', 'FWer', 'FKategorie') { $bu[$n].Add_TextChanged($geschrieben) }
+    foreach ($n in 'FTitel', 'FText', 'FZeit') { $bu[$n].Add_TextChanged($script:geschrieben) }
     # Adressen erst mit Enter oder beim Verlassen übernehmen, sonst würde nach halben Adressen gesucht.
     $bu.GOrt.Add_TextChanged({ if (-not $script:laedt) { $script:geaendert = $true; Update-OrtInfo } })
     $script:adresseFertig = { if ($script:buch -and $script:geaendert) { Save-Eintrag; $script:buchStand = ''; Update-Leiste } }
     $bu.GOrt.Add_LostFocus($script:adresseFertig)
     $bu.GOrt.Add_KeyDown({ if ($_.Key -eq 'Return') { & $script:adresseFertig } })
-    $bu.FWer.Add_LostFocus({ Save-Personen })
-    $bu.FWer.Add_KeyDown({ if ($_.Key -eq 'Return') { Save-Personen } })
-    $bu.FOrtWahl.Add_Click({ Show-Auswahl 'FOrt' })
-    $bu.FWerWahl.Add_Click({ Show-Auswahl 'FWer' })
+    # Kategorie ebenso, sonst entstünde aus jedem halben Wort eine.
+    $bu.FKategorie.Add_TextChanged({ if (-not $script:laedt) { $script:geaendert = $true } })
+    $bu.FKategorie.Add_LostFocus($script:adresseFertig)
+    $bu.FKategorie.Add_KeyDown({ if ($_.Key -eq 'Return') { & $script:adresseFertig } })
+    $bu.FKategorieWahl.Add_Click({ Show-KategorieWahl })
+    $bu.GFrage.Add_Click({ Show-Kategorien })
+    $bu.FFelder.Add_Click({ Show-FeldWahl })
     $bu.KStartort.Add_Click({ Save-Eintrag; Set-Startort $bu.GOrt.Text; $script:buchStand = ''; Update-Leiste })
     $bu.KFertig.Add_Click({
         Save-Eintrag
@@ -688,7 +804,7 @@ function Register-BuchKlicks {
         Invoke-Aktion {
             Set-QuestDatum $id $neu
             # Mit Ort gleich auf der Minimap anzeigen
-            if ((Get-Quests | Where-Object { $_.id -eq $id }).ort) { Set-Verfolgt $id }
+            if (Get-Zielort (Get-Quests | Where-Object { $_.id -eq $id })) { Set-Verfolgt $id }
         }
     })
     $bu.KVerfolgen.Add_Click({ Save-Eintrag; Set-Verfolgt $(if ($script:einst.verfolgt -eq $script:offen[$script:seite]) { '' } else { $script:offen[$script:seite] }); Update-Leiste })

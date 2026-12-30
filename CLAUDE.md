@@ -28,6 +28,7 @@ Persönliche Daten liegen in `~\Questleiste-Daten`, nie im Repo. Keine echten Qu
 - `-Ort` füllt die Minimap: nur echte Orte, Adressen, Gebiete oder der Name eines besonderen Orts aus dem Glossar.
 - Besonderer Ort: `glossar -Titel 'Zuhause' -Kategorie 'Besondere Orte' -Ort 'Lindenstraße 5, Göttingen'`.
 - `-Wer 'Lisa, Jonas'` nennt beteiligte Personen; neue kommen von selbst ins Glossar unter „Besondere Personen“.
+- Eigene Kategorie als Feld: `glossar -Kategorie 'Werkzeug' -Frage 'Womit'`, danach bei Quests `-Feld Womit -Wert 'Bohrer, Leiter'`.
 - Vor dem Eintragen das heutige Datum prüfen und `liste` ansehen, um Doppeltes zu vermeiden.
 - Aus einer Erzählung jede Aufgabe einzeln eintragen, kurze Titel. Uhrzeiten nicht erfinden.
   Ist bei einem Termin Tag oder Uhrzeit unklar, das Klare eintragen und kurz nachfragen.

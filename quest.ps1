@@ -7,7 +7,10 @@ param(
     [string]$Ort,     # bei glossar: Adresse oder Koordinaten eines besonderen Orts
     [string]$Wer,     # Personen, durch Komma getrennt
     [string]$Notiz,
+    [string]$Feld,    # weiteres Feld einer Quest, z. B. Womit, zusammen mit -Wert
+    [string]$Wert,
     [string]$Kategorie, # nur für glossar
+    [string]$Frage,   # nur für glossar mit -Kategorie: so heißt das Feld in Quests, leer = kein Feld
     [ValidateSet('', 'taeglich', 'werktags', 'woechentlich', 'monatlich', 'jaehrlich', 'nachErledigung')][string]$Wiederholung,
     [int]$Abstand,    # nachErledigung: Tage bis zum nächsten Mal. Sonst: jede wievielte Woche, jeder wievielte Monat, ...
     [switch]$Bonus,   # bei aendern auch -Bonus:$false
@@ -22,23 +25,25 @@ if ($Zeit -and $Zeit -notmatch '^([01]\d|2[0-3]):[0-5]\d$') { throw "Zeit bitte 
 switch ($Befehl) {
     'liste' {
         Get-Quests | Where-Object { -not $_.erledigtAm -and -not $_.beendet } | Sort-Object datum, zeit |
-            Format-Table id, datum, zeit, titel, ort, wer, notiz, wiederholung, abstand, bis, bonus -AutoSize | Out-String -Width 250
+            Format-Table id, datum, zeit, titel, ort, wer, @{ n = 'weitere'; e = { @(Get-AngabenTexte $_ | Select-Object -Skip 2) -join '; ' } }, notiz, wiederholung, abstand, bis, bonus -AutoSize | Out-String -Width 250
     }
     'neu' {
         if (-not $Titel) { throw 'Titel fehlt.' }
         if ($Wiederholung -and -not $Datum) { throw 'Eine Wiederholung braucht ein Startdatum.' }
         if ($Wiederholung -eq 'nachErledigung' -and $Abstand -lt 1) { throw 'nachErledigung braucht -Abstand in Tagen.' }
         $q = New-Quest -Titel $Titel -Datum $Datum -Zeit $Zeit -Ort $Ort -Notiz $Notiz -Wiederholung $Wiederholung -Bis $Bis -Bonus $Bonus -Abstand $Abstand -Wer $Wer
-        Edit-Quests { param($liste, $gl) $liste.Add($q); [void]@(Add-Personen $gl $Wer) }
+        Edit-Quests { param($liste, $gl, $kl) if ($Feld) { Set-Feldwert $q (Find-Feld $Feld $gl $kl).schluessel $Wert }; $liste.Add($q); [void]@(Add-FeldEintraege $gl $kl $q) }
         "Eingetragen: $($q.id)  $Datum $Zeit $Titel"
     }
     'aendern' {
         $neu = $PSBoundParameters
         Edit-Quests {
-            param($liste, $gl)
+            param($liste, $gl, $kl)
             $q = $liste | Where-Object { $_.id -eq $Id }
             if (-not $q) { throw "Keine Quest mit der ID $Id gefunden." }
-            if ($neu.ContainsKey('Wer')) { $q | Add-Member wer $Wer -Force; [void]@(Add-Personen $gl $Wer) }
+            if ($neu.ContainsKey('Wer')) { Set-Feldwert $q 'wer' $Wer }
+            if ($Feld) { Set-Feldwert $q (Find-Feld $Feld $gl $kl).schluessel $Wert }
+            if ($Feld -or $Wer) { [void]@(Add-FeldEintraege $gl $kl $q) }
             foreach ($f in 'Titel', 'Datum', 'Zeit', 'Ort', 'Notiz', 'Bis') {
                 if ($neu.ContainsKey($f)) { $q.($f.ToLower()) = $neu[$f] }
             }
@@ -55,12 +60,17 @@ switch ($Befehl) {
     }
     'chronik' { Get-Chronik @(Get-Quests) | ForEach-Object { "$($_.tag)  $($_.quest.titel)" } }
     'glossar' {
+        if ($Kategorie -and $PSBoundParameters.ContainsKey('Frage')) {
+            Edit-Quests { param($ql, $gl, $kl) Set-Frage $ql $gl $kl $Kategorie $Frage }
+            "Kategorie ${Kategorie}: Feld »$Frage«"
+            if (-not $Titel) { break }
+        }
         # Ohne Titel: anzeigen. Mit Titel: anlegen oder vorhandenen Eintrag ergänzen.
         if (-not $Titel) { Get-Glossar | Sort-Object kategorie, titel | Format-Table id, kategorie, titel, ort, text -AutoSize -Wrap | Out-String -Width 200; break }
         Edit-Quests {
-            param($ql, $gl)
+            param($ql, $gl, $kl)
             $g = $gl | Where-Object { $_.titel -eq $Titel } | Select-Object -First 1
-            if ($g) { $g.text = "$($g.text)`r`n$Notiz".Trim(); if ($Kategorie) { $g.kategorie = $Kategorie }; if ($Ort) { $g | Add-Member ort $Ort -Force } }
+            if ($g) { $g.text = "$($g.text)`r`n$Notiz".Trim(); Set-EintragKategorie $ql $gl $kl $g $Kategorie; if ($Ort) { $g | Add-Member ort $Ort -Force } }
             else { $gl.Add((New-GlossarEintrag $Titel $(if ($Kategorie) { $Kategorie } elseif ($Ort) { 'Besondere Orte' }) $Notiz $Ort)) }
         }
         "Im Glossar: $Titel"

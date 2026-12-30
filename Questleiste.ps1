@@ -8,6 +8,7 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
 . (Join-Path $PSScriptRoot 'Wetter.ps1')
 . (Join-Path $PSScriptRoot 'Questbuch.ps1')
 . (Join-Path $PSScriptRoot 'Wiederholung.ps1')
+. (Join-Path $PSScriptRoot 'Kategorien.ps1')
 . (Join-Path $PSScriptRoot 'Sprachbefehl.ps1')
 
 # Nur eine Leiste gleichzeitig: ein zweiter Start holt die laufende nach vorn.
@@ -273,8 +274,7 @@ function New-Zeile($e, [bool]$naechster, [datetime]$zeilenTag) {
     if ($naechster) { $unten += Get-Dauertext ((Get-Date).Date + [timespan]$q.zeit - (Get-Date)) }
     if ($q.wiederholung -eq 'nachErledigung' -and $e.fertig -and [string]::CompareOrdinal($q.datum, (ConvertTo-Tag $script:heute)) -gt 0) { $unten += 'wieder am ' + (ConvertFrom-Tag $q.datum).ToString('ddd, d. MMM', $script:De) }
     if (-not $e.fertig -and -not $q.wiederholung -and $q.datum -and [string]::CompareOrdinal($q.datum, (ConvertTo-Tag $script:heute)) -lt 0) { $unten += 'von ' + (ConvertFrom-Tag $q.datum).ToString('ddd, d. MMM', $script:De) }
-    if ($q.ort) { $unten += $q.ort }
-    if ($q.wer) { $unten += $q.wer }
+    $unten += @(Get-AngabenTexte $q | Where-Object { $_ })
     if ($q.notiz) { $unten += Get-ErsteZeile $q.notiz }
     if ($unten) { [void]$inhalt.Children.Add((New-Text ($unten -join ' · ') 'Leise' 12.5)) }
     # Nur das Symbol hakt ab, der Text öffnet die Quest im Questbuch.
@@ -358,8 +358,8 @@ function Update-Leiste {
     $naechster = if ($abstand -eq 0) { $eintraege | Where-Object { $_.bereich -eq 'Termine' -and -not $_.fertig -and $_.quest.zeit -gt $uhr } | Select-Object -First 1 }
     Add-TagesListe $ui.Liste $eintraege $script:tag $naechster.quest.id
 
-    $script:kartenQuests = @($alle | Where-Object { $_.ort -and $_.id -eq $script:einst.verfolgt -and -not $_.erledigtAm -and -not $_.beendet }) +
-        @($eintraege | Where-Object { $_.quest.ort -and -not $_.fertig -and $_.quest.id -ne $script:einst.verfolgt } | ForEach-Object { $_.quest })
+    $script:kartenQuests = @($alle | Where-Object { $_.id -eq $script:einst.verfolgt -and -not $_.erledigtAm -and -not $_.beendet -and (Get-Zielort $_) }) +
+        @($eintraege | Where-Object { -not $_.fertig -and $_.quest.id -ne $script:einst.verfolgt -and (Get-Zielort $_.quest) } | ForEach-Object { $_.quest })
     Update-Karte
     Update-Wetter
 

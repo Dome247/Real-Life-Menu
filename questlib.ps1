@@ -19,6 +19,8 @@ function Get-DatenText {
 }
 function Get-Quests { $t = Get-DatenText; if ($t) { foreach ($q in (ConvertFrom-Json $t).quests) { $q } } }
 function Get-Glossar { $t = Get-DatenText; if ($t) { foreach ($g in (ConvertFrom-Json $t).glossar) { if ($g) { $g } } } }
+# Selbst festgelegte Kategorien: name und frage (so heißt das Feld in Quests)
+function Get-Kategorien { $t = Get-DatenText; if ($t) { foreach ($k in (ConvertFrom-Json $t).kategorien) { if ($k) { $k } } } }
 # Führt einen Block unter einer Sperre aus, damit Fenster und Befehle sich nicht überschreiben.
 function Invoke-Gesperrt([scriptblock]$Block) {
     $sperre = New-Object System.Threading.Mutex($false, 'Local\QuestleisteDaten')
@@ -39,15 +41,17 @@ function Write-Daten([string]$json) {
     else { [IO.File]::Move($tmp, $script:QuestDatei) }
 }
 
-# Lädt, ändert und speichert. Der Block bekommt Quests und Glossar als List[object] und ändert sie direkt.
+# Lädt, ändert und speichert. Der Block bekommt Quests, Glossar und Kategorien als List[object] und ändert sie direkt.
 function Edit-Quests([scriptblock]$Aenderung) {
     Invoke-Gesperrt {
         $questListe = New-Object 'System.Collections.Generic.List[object]'
         $glossarListe = New-Object 'System.Collections.Generic.List[object]'
         foreach ($eintrag in @(Get-Quests)) { $questListe.Add($eintrag) }
         foreach ($eintrag in @(Get-Glossar)) { $glossarListe.Add($eintrag) }
-        & $Aenderung $questListe $glossarListe
-        Write-Daten (ConvertTo-Json -InputObject ([pscustomobject]@{ quests = $questListe.ToArray(); glossar = $glossarListe.ToArray() }) -Depth 6)
+        $kategorieListe = New-Object 'System.Collections.Generic.List[object]'
+        foreach ($eintrag in @(Get-Kategorien)) { $kategorieListe.Add($eintrag) }
+        & $Aenderung $questListe $glossarListe $kategorieListe
+        Write-Daten (ConvertTo-Json -InputObject ([pscustomobject]@{ quests = $questListe.ToArray(); glossar = $glossarListe.ToArray(); kategorien = $kategorieListe.ToArray() }) -Depth 6)
     }
 }
 
@@ -63,15 +67,130 @@ function New-GlossarEintrag([string]$Titel, [string]$Kategorie, [string]$Text, [
     [pscustomobject]@{ id = [guid]::NewGuid().ToString('N').Substring(0, 6); titel = $Titel; kategorie = $(if ($Kategorie) { $Kategorie } else { 'Allgemein' }); text = $Text; ort = $Ort }
 }
 
-# --- Personen und Orte aus dem Glossar ---
+# --- Kategorien und Felder ---
+# Jede Glossar-Kategorie kann in Quests ein Feld sein, benannt nach ihrer Frage. Kategorien mit gleicher Frage teilen sich eins.
+# Wo und Wer stehen in der Quest als ort und wer, alle anderen Felder unter "angaben".
+$script:Standardfragen = [ordered]@{ 'Besondere Orte' = 'Wo'; 'Besondere Personen' = 'Wer'; 'Orte' = 'Wo'; 'Personen' = 'Wer'; 'Allgemein' = '' }
+function Get-Frage([string]$kategorie, $kl) {
+    $k = $kl | Where-Object { $_.name -eq $kategorie } | Select-Object -First 1
+    if ($k) { [string]$k.frage } elseif ($script:Standardfragen.Contains($kategorie)) { $script:Standardfragen[$kategorie] } else { $kategorie }
+}
+function Get-FeldSchluessel([string]$frage, $kl) {
+    if (-not $frage) { '' } elseif ($frage -eq (Get-Frage 'Besondere Orte' $kl)) { 'ort' } elseif ($frage -eq (Get-Frage 'Besondere Personen' $kl)) { 'wer' } else { $frage }
+}
+function Get-KategorieNamen($gl, $kl) {
+    @('Besondere Orte', 'Besondere Personen') + @(@($gl | ForEach-Object { [string]$_.kategorie }) + @($kl | ForEach-Object { [string]$_.name }) | Where-Object { $_ -and $_ -notin 'Besondere Orte', 'Besondere Personen' } | Sort-Object -Unique)
+}
+# Alle Felder, die eine Quest haben kann: schluessel, frage, kategorien
+function Get-Felder($gl, $kl) {
+    $felder = [ordered]@{}
+    foreach ($n in (Get-KategorieNamen $gl $kl)) {
+        $frage = Get-Frage $n $kl
+        if (-not $frage) { continue }
+        $s = Get-FeldSchluessel $frage $kl
+        if (-not $felder.Contains($s)) { $felder[$s] = [pscustomobject]@{ schluessel = $s; frage = $frage; kategorien = @() } }
+        $felder[$s].kategorien += $n
+    }
+    $felder.Values
+}
+function Find-Feld([string]$text, $gl, $kl) {
+    $t = $text.Trim().TrimEnd('?', ':')
+    $f = Get-Felder $gl $kl | Where-Object { $_.frage -eq $t -or $_.schluessel -eq $t -or $_.kategorien -contains $t } | Select-Object -First 1
+    if (-not $f) { throw "Das Feld »$t« gibt es noch nicht. Leg erst eine Kategorie dafür an." }
+    $f
+}
+function Get-Feldwert($q, [string]$s) { if ($s -in 'ort', 'wer') { [string]$q.$s } elseif ($q.angaben) { [string]$q.angaben.$s } else { '' } }
+function Set-Feldwert($q, [string]$s, [string]$wert) {
+    if ($s -in 'ort', 'wer') { $q | Add-Member -NotePropertyName $s.ToLower() -NotePropertyValue $wert -Force; return }
+    if (-not $q.angaben) { if (-not $wert) { return }; $q | Add-Member -NotePropertyName angaben -NotePropertyValue ([pscustomobject]@{}) -Force }
+    if ($wert) { $q.angaben | Add-Member -NotePropertyName $s -NotePropertyValue $wert -Force } else { $q.angaben.PSObject.Properties.Remove($s) }
+}
 # "Lisa, Jonas und Tom" -> einzelne Namen
 function Get-Namen([string]$wer) { @($wer -split '\s*[,;&]\s*|\s+und\s+' | ForEach-Object { $_.Trim() } | Where-Object { $_ } | Select-Object -Unique) }
-# Legt fehlende Personen an und liefert die neuen Namen. Gibt es den Namen schon, egal in welcher Kategorie, bleibt er.
-function Add-Personen($gl, [string]$wer) {
-    foreach ($n in (Get-Namen $wer)) {
-        if (-not ($gl | Where-Object { $_.titel -eq $n })) { $gl.Add((New-GlossarEintrag $n 'Besondere Personen' '')); $n }
+# Einzelne Werte eines Felds. Ein Ort ist immer nur einer, Dinge trennt nur das Komma ("Hammer und Meißel" bleibt ganz).
+function Get-Werte([string]$s, [string]$text) {
+    if ($s -eq 'wer') { Get-Namen $text }
+    else { @($(if ($s -eq 'ort') { $text } else { $text -split '[,;]' }) | ForEach-Object { $_.Trim() } | Where-Object { $_ } | Select-Object -Unique) }
+}
+function Get-AngabenNamen($q) { if ($q.angaben) { $q.angaben.PSObject.Properties | Where-Object { $_.Value } | ForEach-Object Name } }
+# Wo, Wer und weitere Angaben als kurze Texte
+function Get-AngabenTexte($q) { $q.ort; $q.wer; foreach ($n in (Get-AngabenNamen $q)) { "${n}: $($q.angaben.$n)" } }
+# Felder, die eine Quest zeigt: die für sie gewählten (sonst Wo und Wer) und alle ausgefüllten
+function Get-QuestFelder($q, $felder) {
+    $wahl = if ($q.PSObject.Properties['zeigen']) { @($q.zeigen) } else { 'ort', 'wer' }
+    foreach ($f in $felder) { if ($f.schluessel -in $wahl -or (Get-Feldwert $q $f.schluessel)) { $f } }
+    foreach ($n in (Get-AngabenNamen $q)) { if ($n -notin @($felder | ForEach-Object schluessel)) { [pscustomobject]@{ schluessel = $n; frage = $n; kategorien = @() } } }
+}
+function Set-FeldSichtbar($q, [string]$s, [bool]$an, $felder) {
+    $wahl = @(Get-QuestFelder $q $felder | ForEach-Object schluessel | Where-Object { $_ -ne $s })
+    if ($an) { $wahl += $s } else { Set-Feldwert $q $s '' }
+    $q | Add-Member -NotePropertyName zeigen -NotePropertyValue ([string[]]$wahl) -Force
+}
+# Verschiebt Werte in ein anderes Feld, wenn sich Kategorie oder Frage ändern. $titel: nur diese Einträge, $null: alles.
+function Move-Feldwerte($ql, [string]$von, [string]$nach, $titel) {
+    if (-not $von -or -not $nach -or $von -eq $nach) { return }
+    foreach ($q in $ql) {
+        if ($null -eq $titel -and @($q.zeigen) -contains $von) { $q.zeigen = [string[]]@(@($q.zeigen | Where-Object { $_ -ne $von }) + $nach | Select-Object -Unique) }
+        $werte = @(Get-Werte $von (Get-Feldwert $q $von))
+        $mit = @($werte | Where-Object { $w = $_; $null -eq $titel -or $w -in $titel -or ($von -eq 'ort' -and ($titel | Where-Object { (Get-Ortskennung $_) -eq (Get-Ortskennung $w) })) })
+        if (-not $mit.Count) { continue }
+        $ziel = Get-Feldwert $q $nach
+        if ($nach -eq 'ort' -and ($ziel -or $mit.Count -gt 1)) { continue }   # Es gibt nur einen Ort, der Wert bleibt dann, wo er ist.
+        Set-Feldwert $q $nach (@(@(Get-Werte $nach $ziel) + $mit | Select-Object -Unique) -join ', ')
+        Set-Feldwert $q $von (@($werte | Where-Object { $_ -notin $mit }) -join ', ')
     }
 }
+function Set-EintragKategorie($ql, $gl, $kl, $g, [string]$kategorie) {
+    if (-not $kategorie -or $g.kategorie -ceq $kategorie) { return }
+    $von = Get-FeldSchluessel (Get-Frage $g.kategorie $kl) $kl
+    $g.kategorie = $kategorie
+    Move-Feldwerte $ql $von (Get-FeldSchluessel (Get-Frage $kategorie $kl) $kl) @($g.titel)
+}
+# Welche anderen Kategorien stehen im selben Feld?
+function Get-Mitnutzer($gl, $kl, [string]$kategorie, [string]$s) { @(Get-KategorieNamen $gl $kl | Where-Object { $_ -ne $kategorie -and (Get-FeldSchluessel (Get-Frage $_ $kl) $kl) -eq $s }) }
+function Set-Frage($ql, $gl, $kl, [string]$kategorie, [string]$frage) {
+    $frage = $frage.Trim().TrimEnd('?', ':', ' ')
+    if ($frage) { $frage = $frage.Substring(0, 1).ToUpper() + $frage.Substring(1) }
+    if ($frage -in 'Titel', 'Wann', 'Uhrzeit', 'Wiederholung') { throw "»$frage« gibt es in jeder Quest schon." }
+    $setze = {
+        param($name, $wert)
+        $k = $kl | Where-Object { $_.name -eq $name } | Select-Object -First 1
+        if ($k) { $k.frage = $wert } else { $kl.Add([pscustomobject]@{ name = $name; frage = $wert }) }
+    }
+    $s = Get-FeldSchluessel (Get-Frage $kategorie $kl) $kl
+    $mit = @(if ($s) { Get-Mitnutzer $gl $kl $kategorie $s })
+    if ($kategorie -in 'Besondere Orte', 'Besondere Personen') {
+        if (-not $frage) { $frage = $script:Standardfragen[$kategorie] }
+        $belegt = Get-KategorieNamen $gl $kl | Where-Object { $_ -ne $kategorie -and $_ -notin $mit -and (Get-Frage $_ $kl) -eq $frage } | Select-Object -First 1
+        if ($belegt) { throw "»$frage« heißt schon das Feld von »$belegt«." }
+        # Wer sich das Feld teilt, zieht mit um.
+        foreach ($n in @($kategorie) + $mit) { & $setze $n $frage }
+        return
+    }
+    & $setze $kategorie $frage
+    Move-Feldwerte $ql $s (Get-FeldSchluessel $frage $kl) $(if ($mit.Count -or $s -in 'ort', 'wer') { , @($gl | Where-Object { $_.kategorie -eq $kategorie } | ForEach-Object titel) })
+}
+function Rename-Kategorie($ql, $gl, $kl, [string]$alt, [string]$neu) {
+    if ($script:Standardfragen.Contains($alt)) { throw "»$alt« lässt sich nicht umbenennen." }
+    $s = Get-FeldSchluessel (Get-Frage $alt $kl) $kl
+    $mit = @(if ($s) { Get-Mitnutzer $gl $kl $alt $s })
+    $titel = @($gl | Where-Object { $_.kategorie -eq $alt } | ForEach-Object titel)
+    foreach ($g in $gl) { if ($g.kategorie -eq $alt) { $g.kategorie = $neu } }
+    $k = $kl | Where-Object { $_.name -eq $alt } | Select-Object -First 1
+    if ($k) { if ($neu -ne $alt -and ($kl | Where-Object { $_.name -eq $neu })) { [void]$kl.Remove($k) } else { $k.name = $neu } }
+    Move-Feldwerte $ql $s (Get-FeldSchluessel (Get-Frage $neu $kl) $kl) $(if ($mit.Count) { , $titel })
+}
+# Legt für neue Namen aus den Feldern Glossareinträge an und liefert sie. Orte kommen nicht von selbst dazu, sie sind oft nur eine Adresse.
+function Add-FeldEintraege($gl, $kl, $q) {
+    foreach ($f in @(Get-Felder $gl $kl)) {
+        if ($f.schluessel -eq 'ort') { continue }
+        foreach ($n in (Get-Werte $f.schluessel (Get-Feldwert $q $f.schluessel))) {
+            if (-not ($gl | Where-Object { $_.titel -eq $n })) { $gl.Add((New-GlossarEintrag $n $f.kategorien[0] '')); $n }
+        }
+    }
+}
+
+# --- Orte ---
 # Vergleichsform eines Ortsnamens: "zu Hause", "daheim" und "Zuhause" sind dasselbe, ebenso "bei Lisa" und "Lisa".
 function Get-Ortskennung([string]$text) {
     $t = $text.Trim().ToLower() -replace '^(?:nach|zu|zum|zur|bei|beim|im|in|am|an)\s+', '' -replace '^(?:meinem|mein|meiner|meine|der|dem|den)\s+', '' -replace '[^\w]', ''
@@ -85,12 +204,28 @@ function Find-BesondererOrt([string]$text) {
     $k = Get-Ortskennung $text
     $script:besondereOrte | Where-Object { (Get-Ortskennung $_.titel) -eq $k } | Select-Object -First 1
 }
+# Wohin die Karte führt: der eingetragene Ort, sonst die erste beteiligte Person mit Adresse.
+function Get-Zielort($q) {
+    if ($q.ort) { return [string]$q.ort }
+    foreach ($n in (Get-Namen $q.wer)) { $b = Find-BesondererOrt $n; if ($b) { return [string]$b.titel } }
+}
+# Kommt ein Glossareintrag in der Quest vor?
+function Test-Bezug($q, [string]$titel) {
+    if ($q.ort -and (Get-Ortskennung $q.ort) -eq (Get-Ortskennung $titel)) { return $true }
+    if ((Get-Namen $q.wer) -contains $titel) { return $true }
+    foreach ($n in (Get-AngabenNamen $q)) { if ((Get-Werte $n $q.angaben.$n) -contains $titel) { return $true } }
+    $false
+}
 # Wird ein Eintrag umbenannt, ziehen die Quests mit.
 function Rename-Bezug($ql, $eintrag, [string]$alt) {
     if ($eintrag.titel -ceq $alt) { return }
     foreach ($q in $ql) {
-        if ($q.wer -and (Get-Namen $q.wer) -contains $alt) { $q.wer = (@(Get-Namen $q.wer | ForEach-Object { if ($_ -eq $alt) { $eintrag.titel } else { $_ } }) -join ', ') }
-        if ($eintrag.ort -and $q.ort -and (Get-Ortskennung $q.ort) -eq (Get-Ortskennung $alt)) { $q.ort = $eintrag.titel }
+        if (-not (Test-Bezug $q $alt)) { continue }
+        if ($q.ort -and (Get-Ortskennung $q.ort) -eq (Get-Ortskennung $alt)) { $q.ort = $eintrag.titel }
+        foreach ($s in @('wer') + @(Get-AngabenNamen $q)) {
+            $werte = @(Get-Werte $s (Get-Feldwert $q $s))
+            if ($werte -contains $alt) { Set-Feldwert $q $s (@($werte | ForEach-Object { if ($_ -eq $alt) { $eintrag.titel } else { $_ } }) -join ', ') }
+        }
     }
 }
 function New-Quest {
