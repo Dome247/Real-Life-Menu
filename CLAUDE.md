@@ -52,6 +52,7 @@ Bilder fürs Gourmet-Event: `saison\bilder\<name>.jpg`, 200 x 200, Grund `#180F0
 
 Die App soll veröffentlicht werden: Nichts auf einen Nutzer, Ort oder ein Land festlegen. Was sich unterscheiden kann, wird im Fenster eingestellt.
 Noch in Entwicklung: Die sichtbare Version bleibt unter 1 (0.15, 0.16 …), bis der Nutzer die App für fertig erklärt. Verglichen wird nur `versionCode`, der steigt immer weiter. Zur fertigen Version gehört auch ein englisches README.
+Lizenz: PolyForm Noncommercial (seit 0.22, davor MIT). Geld verdienen dürfen andere nur nach Absprache mit dem Nutzer. Fremder Code oder fremde Bilder dürfen nur dazu, wenn ihre Lizenz das erlaubt.
 Aufteilung: Das Handy kann alles, was man im Alltag schnell nebenbei macht. Was mehr Aufwand oder Nachschlagen braucht, gibt es nur am PC, zum Beispiel eigene Lebensmittel. Das Ergebnis kommt beim Abgleich trotzdem aufs Handy.
 Anfragen an die KI laufen alle über `Start-KiLauf` in `Ki.ps1`. Es gibt drei Anbieter (Claude, ChatGPT, DeepSeek), Neues muss mit allen gehen.
 Texte im Fenster nennen den gewählten Anbieter (`Get-KiName`). Schlüssel nie anzeigen, protokollieren oder ins Repo legen.

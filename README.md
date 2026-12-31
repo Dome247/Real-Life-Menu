@@ -146,7 +146,12 @@ Für eine weitere Sprache eine Datei nach diesem Muster anlegen, das Kürzel in 
 
 ## Lizenz
 
-Der Programmcode steht unter der [MIT-Lizenz](LICENSE): Jeder darf ihn nutzen, ändern und weitergeben, solange der Lizenztext dabeibleibt.
+Real Life Menu steht unter der [PolyForm Noncommercial License 1.0.0](LICENSE). Kurz gesagt:
+
+- **Privat und für alles, womit niemand Geld verdient:** kostenlos nutzen, ändern und weitergeben, solange Lizenztext und Urhebervermerk dabeibleiben.
+- **Geld damit verdienen oder geschäftlich einsetzen:** nur nach Absprache. Schreib vorher ein [Issue](https://github.com/Dome247/Real-Life-Menu/issues), dann vereinbaren wir die Bedingungen, zum Beispiel einen fairen Anteil.
+
+Verbindlich ist der Text in [LICENSE](LICENSE). Versionen bis 0.21 sind unter der MIT-Lizenz erschienen.
 Es gibt keine Gewährleistung.
 
 Die Bilder der Lebensmittel und die Quest-Symbole wurden mit ChatGPT erstellt und dürfen genauso verwendet werden.
