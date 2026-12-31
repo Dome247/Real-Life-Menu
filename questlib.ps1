@@ -324,11 +324,33 @@ function Get-WiederholText($q) {
         default { (L 'einmalig') }
     }
 }
+# Jährliches, dessen Datum wandert, trägt in "regel", wie es berechnet wird:
+#   ostern+39 = Tage ab Ostersonntag, advent-14 = Tage ab dem ersten Advent, 5.2.0 = zweiter Sonntag im Mai (Monat.wievielter.Wochentag, 0 = Sonntag)
+# Wie "regelTag" in logik.js, Änderungen immer in beiden.
+function Get-Regeltag([string]$regel, [int]$jahr) {
+    if ($regel -match '^(0?[1-9]|1[0-2])\.([1-5])\.([0-6])$') {
+        $monat = [int]$Matches[1]; $wievielter = [int]$Matches[2]; $wochentag = [int]$Matches[3]; $erster = [datetime]::new($jahr, $monat, 1)
+        return $erster.AddDays(($wochentag - [int]$erster.DayOfWeek + 7) % 7 + 7 * ($wievielter - 1))
+    }
+    if ($regel -notmatch '^(ostern|advent)([+-]\d{1,3})?$') { return }
+    $tage = [int]$Matches[2]
+    if ($Matches[1] -eq 'advent') { $t = [datetime]::new($jahr, 11, 27); return $t.AddDays((7 - [int]$t.DayOfWeek) % 7 + $tage) }
+    # Ostersonntag nach dem gregorianischen Kalender
+    $r = { param($x, $y) [int][Math]::Floor($x / $y) }
+    $a = $jahr % 19; $b = & $r $jahr 100; $c = $jahr % 100; $h = (19 * $a + $b - (& $r $b 4) - (& $r ($b - (& $r ($b + 8) 25) + 1) 3) + 15) % 30
+    $l = (32 + 2 * ($b % 4) + 2 * (& $r $c 4) - $h - $c % 4) % 7; $m = & $r ($a + 11 * $h + 22 * $l) 451; $s = $h + $l - 7 * $m + 114
+    [datetime]::new($jahr, (& $r $s 31), $s % 31 + 1).AddDays($tage)
+}
+# Gilt nur, solange das Startdatum selbst zur Regel passt. Wer den Tag von Hand ändert, bekommt ein festes Datum.
+function Test-Regel($q) { [bool]($q.regel -and $q.wiederholung -eq 'jaehrlich' -and (Get-Regeltag $q.regel ([int]$q.datum.Substring(0, 4))) -eq (ConvertFrom-Tag $q.datum)) }
 # Erster Tag einer festen Serie ab $ab, oder nichts, wenn sie vorher endet.
 function Get-NaechsterTermin($q, [datetime]$ab) {
     $start = ConvertFrom-Tag $q.datum; $n = [Math]::Max(1, [int]$q.abstand); $ab = $ab.Date
     $tag = $start
-    if ($start -lt $ab) {
+    if ($start -lt $ab -and (Test-Regel $q)) {
+        $jahr = $start.Year + [int][Math]::Floor(($ab.Year - $start.Year) / $n) * $n
+        do { $tag = Get-Regeltag $q.regel $jahr; $jahr += $n } while ($tag -lt $ab)
+    } elseif ($start -lt $ab) {
         switch ($q.wiederholung) {
             { $_ -in 'taeglich', 'woechentlich' } { $s = $n * $(if ($_ -eq 'taeglich') { 1 } else { 7 }); $tag = $start.AddDays([Math]::Ceiling(($ab - $start).Days / $s) * $s) }
             { $_ -in 'monatlich', 'jaehrlich' } {
@@ -348,6 +370,7 @@ function Set-Wiederholung($q, [string]$art, [int]$abstand, [string]$ab) {
     if ($art -eq 'nachErledigung' -and $abstand -lt 1) { throw (L 'Nach wie vielen Tagen soll die Quest wiederkommen?') }
     if ($art -in '', 'werktags' -or ($abstand -eq 1 -and $art -ne 'nachErledigung')) { $abstand = 0 }
     $heute = (Get-Date).Date; $h = ConvertTo-Tag $heute
+    if (-not $q.PSObject.Properties['erledigtTage']) { $q | Add-Member erledigtTage @() }   # Einträge vom Handy haben das Feld manchmal nicht
     if ($q.erledigtAm) { $q.erledigtTage = @(@($q.erledigtTage) | Where-Object { $_ -and $_ -ne $q.erledigtAm }) + $q.erledigtAm; $q.erledigtAm = '' }
     if ($ab) { $q.datum = $ab }
     elseif (-not $q.datum) { $q.datum = $h }
@@ -385,7 +408,7 @@ function Test-SerieAmTag($q, [datetime]$tag) {
         'werktags'     { return ($tag.DayOfWeek -notin 'Saturday', 'Sunday') }
         'woechentlich' { return ($tag - $start).Days % (7 * $n) -eq 0 }
         'monatlich'    { return ($monate % $n -eq 0 -and $tag.Day -eq [Math]::Min($start.Day, [datetime]::DaysInMonth($tag.Year, $tag.Month))) }
-        'jaehrlich'    { return ($monate % (12 * $n) -eq 0 -and $tag.Day -eq [Math]::Min($start.Day, [datetime]::DaysInMonth($tag.Year, $tag.Month))) }
+        'jaehrlich'    { if ($q.regel -and (Test-Regel $q)) { return (($tag.Year - $start.Year) % $n -eq 0 -and $tag.Date -eq (Get-Regeltag $q.regel $tag.Year)) }; return ($monate % (12 * $n) -eq 0 -and $tag.Day -eq [Math]::Min($start.Day, [datetime]::DaysInMonth($tag.Year, $tag.Month))) }
     }
     return $false
 }
@@ -480,7 +503,7 @@ function Set-FertigFeld($q, [bool]$Fertig, [datetime]$Tag) {
         $t = ConvertTo-Tag $Tag
         $tage = @(@($q.erledigtTage) | Where-Object { $_ -and $_ -ne $t })
         if ($Fertig) { $tage += $t }
-        $q.erledigtTage = $tage
+        $q | Add-Member erledigtTage $tage -Force
         if ($q.wiederholung -eq 'nachErledigung') { $q.datum = ConvertTo-Tag $(if ($Fertig) { $Tag.AddDays([Math]::Max(1, $q.abstand)) } else { $Tag }) }
     } else {
         # Ein vergangener Termin war an seinem Tag, eine Aufgabe ist heute erledigt.

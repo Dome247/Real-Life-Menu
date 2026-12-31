@@ -207,7 +207,7 @@ final class Umwandler {
             else if (!gibtEs(quests, e)) {
                 String frueher = e.abo ? vorgaenger(gemerkt, quests, e) : ""; Map<String, Object> v = frueher.isEmpty() ? null : suche(quests, frueher);
                 if (!frueher.isEmpty() && v == null) ziel = frueher;   // letztes Jahr gelöscht, kommt nicht wieder
-                else { Map<String, Object> q = neueQuest(e, neueId.get()); if (e.abo) wieFrueher(q, v); quests.add(q); ziel = feld(q, "id"); }
+                else if (v == null || feld(v, "wiederholung").isEmpty()) { Map<String, Object> q = neueQuest(e, neueId.get()); if (e.abo) wieFrueher(q, v); quests.add(q); ziel = feld(q, "id"); }   // sonst kommt es schon von selbst jedes Jahr
             }
             gemerkt.remove(schluessel); gemerkt.put(e.id, new String[] {ziel, stand, e.sync}); anders = true;
         }

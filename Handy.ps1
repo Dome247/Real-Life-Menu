@@ -135,7 +135,7 @@ function Get-HandyNeues($eintraege, $gemerkt, $quests, $glossar) {
         if ($alt -and $alt.sync -and $e.sync -and $alt.sync -ne $e.sync) { $alt = $null }
         $text = ConvertTo-Json $e.stand -Compress
         if ($alt -and $alt.stand -ceq $text) { continue }
-        if ($e.abo -and -not $alt -and ($v = Get-HandyVorgaenger $e $gemerkt $quests) -and -not $v.quest) { continue }   # letztes Jahr gelöscht
+        if ($e.abo -and -not $alt -and ($v = Get-HandyVorgaenger $e $gemerkt $quests) -and (-not $v.quest -or $v.quest.wiederholung)) { continue }   # letztes Jahr gelöscht oder kommt schon von selbst jedes Jahr
         $r = [pscustomobject]@{ eintrag = $e; alt = $alt; text = $text; ziel = $null; an = $true; hinweis = $e.hinweis }
         if ($alt -and $alt.ziel) { $r.ziel = @($(if ($e.art -eq 'quest') { $quests } else { $glossar }) | Where-Object { $_.id -eq $alt.ziel }) | Select-Object -First 1 }
         if ($r.ziel) { $r.hinweis = (L 'Am Handy geändert') }

@@ -22,6 +22,19 @@ const Logik = (() => {
   const setzeTermin = (q, an) => { q.termin = an !== istTerminAuto(q) ? an : null; };
   const istFest = q => !!(q.wiederholung && q.wiederholung !== 'nachErledigung');
 
+  // Jährliches, dessen Datum wandert: "ostern+39", "advent-14" oder "5.2.0" (zweiter Sonntag im Mai). Wie Get-Regeltag am PC.
+  function regelTag(regel, jahr) {
+    let r = /^(0?[1-9]|1[0-2])\.([1-5])\.([0-6])$/.exec(regel || '');
+    if (r) { const e = text(Date.UTC(jahr, r[1] - 1, 1)); return plus(e, (r[3] - wochentag(e) + 7) % 7 + 7 * (r[2] - 1)); }
+    r = /^(ostern|advent)([+-]\d{1,3})?$/.exec(regel || ''); if (!r) return null;
+    const tage = Number(r[2] || 0), g = Math.floor;
+    if (r[1] === 'advent') { const t = `${jahr}-11-27`; return plus(t, (7 - wochentag(t)) % 7 + tage); }
+    const a = jahr % 19, b = g(jahr / 100), c = jahr % 100, h = (19 * a + b - g(b / 4) - g((b - g((b + 8) / 25) + 1) / 3) + 15) % 30;
+    const l = (32 + 2 * (b % 4) + 2 * g(c / 4) - h - c % 4) % 7, m = g((a + 11 * h + 22 * l) / 451), s = h + l - 7 * m + 114;
+    return plus(text(Date.UTC(jahr, g(s / 31) - 1, s % 31 + 1)), tage);
+  }
+  // Gilt nur, solange das Startdatum selbst zur Regel passt. Wer den Tag von Hand ändert, bekommt ein festes Datum.
+  const hatRegel = q => !!(q.regel && q.wiederholung === 'jaehrlich' && regelTag(q.regel, Number(q.datum.slice(0, 4))) === q.datum);
   function serieAmTag(q, tag) {
     if (tag < q.datum || (q.bis && tag > q.bis)) return false;
     const n = Math.max(1, Number(q.abstand) || 0), [j, m, d] = tag.split('-').map(Number);
@@ -31,13 +44,16 @@ const Logik = (() => {
       case 'werktags': return ![0, 6].includes(wochentag(tag));
       case 'woechentlich': return abstandTage(q.datum, tag) % (7 * n) === 0;
       case 'monatlich': return monate(q.datum, tag) % n === 0 && imMonat();
-      case 'jaehrlich': return monate(q.datum, tag) % (12 * n) === 0 && imMonat();
+      case 'jaehrlich': if (hatRegel(q)) return (j - Number(q.datum.slice(0, 4))) % n === 0 && tag === regelTag(q.regel, j); return monate(q.datum, tag) % (12 * n) === 0 && imMonat();
     }
     return false;
   }
   function naechster(q, ab) {
     const n = Math.max(1, Number(q.abstand) || 0); let tag = q.datum;
-    if (q.datum < ab) {
+    if (q.datum < ab && hatRegel(q)) {
+      const von = Number(q.datum.slice(0, 4)); let jahr = von + Math.floor((Number(ab.slice(0, 4)) - von) / n) * n;
+      do { tag = regelTag(q.regel, jahr); jahr += n; } while (tag < ab);
+    } else if (q.datum < ab) {
       if (q.wiederholung === 'taeglich' || q.wiederholung === 'woechentlich') {
         const s = n * (q.wiederholung === 'taeglich' ? 1 : 7); tag = plus(q.datum, Math.ceil(abstandTage(q.datum, ab) / s) * s);
       } else if (q.wiederholung === 'monatlich' || q.wiederholung === 'jaehrlich') {
@@ -244,7 +260,7 @@ const Logik = (() => {
     }
     return bester;
   }
-  return { heute, plus, plusMonate, wochentag, monatsTage, abstandTage, istTermin, istTerminAuto, setzeTermin, istFest, serieAmTag, naechster, tagesQuests, setzeFertig, setzeWiederholung, tageVon, gruppe, chronik, GRUPPEN,
+  return { heute, regelTag, plus, plusMonate, wochentag, monatsTage, abstandTage, istTermin, istTerminAuto, setzeTermin, istFest, serieAmTag, naechster, tagesQuests, setzeFertig, setzeWiederholung, tageVon, gruppe, chronik, GRUPPEN,
     ESSGRUPPEN, saison, monatGegessen, essPunkte, eintragspunkte, punktestand, stufe, medaillenziel, medaille, setzeGegessen,
     kategorien, ober, teilbaum, kategoriebaum, felder, feldwert, setzeFeld, questFelder, setzeUnd, namen, ortskennung, bezug, nennt, benenneUm, feldEintraege, glossarRang, aktuelle, schluessel, frage, suchform, findeSymbol, BEREICHE };
 })();

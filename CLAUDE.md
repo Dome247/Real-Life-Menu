@@ -23,6 +23,7 @@ Persönliche Daten liegen in `~\Questleiste-Daten`, nie im Repo. Keine echten Qu
   Mit `-Abstand 3` nur jedes dritte Mal ab `-Datum`: `woechentlich -Abstand 3` heißt alle 3 Wochen.
   `nachErledigung` mit `-Abstand 3`: kommt 3 Tage nach dem Abhaken wieder. `chronik` zeigt alles Erledigte.
 - Bonusquests (Freiwilliges, Belohnungen) mit `-Bonus`; sie haben eine eigene Rubrik und zählen nicht im Fortschritt.
+- Jährliches mit wanderndem Datum: `-Wiederholung jaehrlich -Regel ostern+39` (Tage ab Ostersonntag), `advent-14` (Tage ab dem ersten Advent), `5.2.0` (zweiter Sonntag im Mai). `-Datum` muss dazu passen. Gerechnet wird mit `Get-Regeltag` in `questlib.ps1` und `regelTag` in `logik.js`, Änderungen immer in beiden.
 - `-Feiertag` setzt den goldenen Stern für gesetzliche Feiertage (immer ein Termin).
 - Ohne `-Datum` landet die Aufgabe im Notizbuch (langfristig, nicht aktiv). Längere Notizen kommen in `-Notiz`.
 - `glossar` mit Titel legt einen Eintrag an oder ergänzt ihn, ohne Titel zeigt es alle. Wissen gehört ins Glossar, Aufgaben sind Quests.
@@ -82,7 +83,7 @@ PowerShell unterscheidet bei Funktionsnamen keine Großbuchstaben. Zwei Dateien 
 
 Solange das Handy angesteckt ist, hört `Handy.ps1` per `logcat` mit (Lauf `horchen`): Die App schreibt nach jedem Speichern nur Standnummer und Anfang der Kennung ins Protokoll, nie Inhalte, dann wird sofort abgeglichen. Sobald ein anderes adb läuft (Anschluss 5037), wird das Handy losgelassen.
 
-Abonnierte Kalender (Zugriff unter 500, zum Beispiel Feiertage): Einträge werden Termine. Was gelöscht wurde, kommt unter demselben Titel auch im nächsten Jahr nicht wieder, sonst erbt der neue Eintrag Titel, Stern (`feiertag`) und Bild (`wie` = Kennung der früheren Quest). `Get-HandyVorgaenger` und `Set-WieFrueher` in `Handy.ps1`, `vorgaenger` und `wieFrueher` in `Umwandler.java`, Änderungen immer in beiden.
+Abonnierte Kalender (Zugriff unter 500, zum Beispiel Feiertage): Einträge werden Termine. Was gelöscht wurde, kommt unter demselben Titel auch im nächsten Jahr nicht wieder, wiederholt sich die frühere Quest schon, auch nicht, sonst erbt der neue Eintrag Titel, Stern (`feiertag`) und Bild (`wie` = Kennung der früheren Quest). `Get-HandyVorgaenger` und `Set-WieFrueher` in `Handy.ps1`, `vorgaenger` und `wieFrueher` in `Umwandler.java`, Änderungen immer in beiden.
 
 Handy-Kalender: `Handy.ps1` liest per adb, am Handy wird nie etwas geändert. Filter laufen auf dem PC, nie in der Shell des Handys. adb wird beim Nutzer geladen und nur mit Unterschrift von Google benutzt; es gehört nicht ins Repo.
 
