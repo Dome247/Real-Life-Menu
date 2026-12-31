@@ -345,7 +345,7 @@ function Update-Karte {
     # Spielerpfeil in der Mitte, N am Rand
     $pfeil = New-Object Windows.Shapes.Polygon
     foreach ($p in @(0, -9), @(6.5, 7), @(0, 3.5), @(-6.5, 7)) { $pfeil.Points.Add((New-Object Windows.Point ($r + $p[0]), ($r + $p[1]))) }
-    $pfeil.StrokeThickness = 1.5; $pfeil.ToolTip = $heim.name
+    $pfeil.StrokeThickness = 1.5
     $pfeil.SetResourceReference([Windows.Shapes.Shape]::FillProperty, 'Schrift'); $pfeil.SetResourceReference([Windows.Shapes.Shape]::StrokeProperty, 'HinterFest')
     [void]$ui.KarteBild.Children.Add($pfeil)
     $n = $dreher.Transform((New-Object Windows.Point $r, 1))
@@ -356,7 +356,7 @@ function Update-Karte {
     elseif ($aktiv.ort) { (L "{0}: {1} Luftlinie" $($aktiv.quest.titel) $(Format-Strecke (Get-Entfernung $heim.lat $heim.lon $aktiv.ort.lat $aktiv.ort.lon))) }
     elseif ($aktiv.fehlt) { (L "Ort »{0}« nicht gefunden" $(Get-Zielort $aktiv.quest)) }
     elseif ($aktiv) { (L 'Ort wird gesucht …') }
-    else { Get-KurzName $heim.name $script:einst.startort }
+    # Ohne Ziel steht hier nichts. Die eigene Adresse wird nie gezeigt, auch nicht für Aufnahmen vom Bildschirm.
     $ui.KarteInfo.Visibility = if ($ui.KarteInfo.Text) { 'Visible' } else { 'Collapsed' }
 }
 

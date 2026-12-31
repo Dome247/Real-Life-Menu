@@ -271,7 +271,7 @@ function karteFeld() {
   const k = kartenDaten(), mitte = start(), selbst = mitte && (speicher.kartenStand() || netzAn()); drehe = null; if (tag !== heute) return [];
   // Ohne Karte vom PC bleibt das Bild mit seiner Zeile darunter.
   const q = k.quest && k.quest === zielId() && daten.quests.find(x => x.id === k.quest && !x.erledigtAm && !x.beendet), ziel = kartenZiele(true).find(e => e.verfolgt) || (q && { id: q.id, art: 'quest', titel: q.titel, eintrag: q }), weg = wegZu(ziel, true), auf = () => zeigeKarte(ziel ? ziel.id : '');
-  const text = ziel ? weg.text ? `${ziel.titel}: ${weg.text}` : ziel.id === k.quest ? k.info : ziel.titel : !k.quest && k.info;
+  const text = ziel ? weg.text ? `${ziel.titel}: ${weg.text}` : ziel.id === k.quest ? k.info : ziel.titel : '';   // ohne Ziel nichts, die eigene Adresse wird nie gezeigt
   const info = text && el(ziel ? 'button' : 'p', { klasse: 'karteninfo', text, onclick: ziel ? () => ziel.art === 'quest' ? questBlatt(ziel.eintrag) : glossarBlatt(ziel.eintrag) : null });
   const n = el('i', { text: 'N' }), scheibe = el('div', { klasse: 'scheibe' }), feld = el('button', { klasse: 'minimap', 'aria-label': L('Große Karte öffnen'), onclick: auf }, scheibe, n);
   let nord = 0, ziele = [];
