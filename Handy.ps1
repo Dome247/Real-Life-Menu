@@ -294,6 +294,7 @@ try {
     $st.status = 'lesen'; $st.geraet = $nummer
     $app = Adb "-s $nummer exec-out content read --uri $quelle" 20000 -nurAus
     $st.app = if ($app.TrimStart().StartsWith('{')) { $app } else { '' }
+    if ($st.app -match '"kalenderAn":true') { $st.kalender = ''; $st.termine = ''; $st.folgen = ''; $st.ergebnis = 'fertig'; return }   # den Kalender übernimmt die App selbst
     $st.kalender = Adb "-s $nummer shell `"content query --uri content://com.android.calendar/calendars --projection _id:calendar_displayName`"" 20000
     if ($st.kalender -match 'SecurityException|Error while accessing') { $st.ergebnis = 'gesperrt'; return }
     $st.belegt = Adb "-s $nummer shell `"content query --uri content://com.android.calendar/events --projection calendar_id:deleted`"" 40000

@@ -203,7 +203,7 @@ function Merge-HandyApp([string]$text, [scriptblock]$fragen) {
     $quests = @(Get-Quests); $glossar = @(Get-Glossar); $gegessen = @(Get-Gegessen); $p = Get-Palette
     $wartet = Merge-Bildwahl $app.bildwahl; $aktionen = @(Merge-Bildaktionen $app.bildaktionen); $sammlung = Get-Sammlung
     $bilder = @{}; $logos = @{}; $eigene = Get-QuestBilder; foreach ($q in $quests + $glossar) { $b = $eigene[[string]$q.id]; if ($b -and $script:Symbole.Contains($b)) { $bilder[$q.id] = $b } elseif ($b -and ($l = Get-HandyLogo $b)) { $bilder[$q.id] = $b; $logos[$b] = $l } }
-    $karte = Get-HandyKarte; if (-not $karte) { $karte = @{} }; $kd = Get-HandyKartendaten; foreach ($x in $kd.Keys) { $karte[$x] = $kd[$x] }
+    $orteOffen = Merge-Ortwahl $app.ortwahl; $karte = Get-HandyKarte; if (-not $karte) { $karte = @{} }; $kd = Get-HandyKartendaten; foreach ($x in $kd.Keys) { $karte[$x] = $kd[$x] }
     foreach ($o in @($karte.orte.Values) + @($karte.gruppen.Values | ForEach-Object { @{ bild = $_ } })) { if (-not $script:Symbole.Contains($o.bild) -and -not $logos[$o.bild] -and ($l = Get-HandyLogo $o.bild)) { $logos[$o.bild] = $l } }
     $zeichnet = @{}; $auftraege = Merge-Zeichenauftraege $app.zeichnen
     foreach ($id in $auftraege.Keys) {
@@ -215,7 +215,7 @@ function Merge-HandyApp([string]$text, [scriptblock]$fragen) {
     foreach ($id in @($bilder.Keys)) { if (-not $zeichnet[$id] -and $bilder[$id] -like 'eigen-*') { $zeichnet[$id] = @{ stand = ''; text = ''; bilder = @($bilder[$id]) } } }
     $allgemein = @(foreach ($n in $sammlung.bilder) { if (-not $logos[$n]) { $l = Get-HandyLogo $n; if (-not $l) { continue }; $logos[$n] = $l }; $n })
     $neu = [pscustomobject]@{
-        kennung = $app.kennung; version = $app.version; quests = $quests; glossar = $glossar; kategorien = @(Get-Kategorien); gegessen = $gegessen; bildwahl = $wartet; zeichnen = @{}; bildaktionen = $aktionen; gourmet = Get-HandyGourmet; abgeglichen = (Get-Date).ToString('s')
+        kennung = $app.kennung; version = $app.version; quests = $quests; glossar = $glossar; kategorien = @(Get-Kategorien); gegessen = $gegessen; bildwahl = $wartet; zeichnen = @{}; ortwahl = $orteOffen; bildaktionen = $aktionen; gourmet = Get-HandyGourmet; abgeglichen = (Get-Date).ToString('s')
         aussehen = @{ sprache = $script:sprache; hinten = @($p.hinten); schrift = $p.schrift; akzent = $p.akzent; zier = [bool]$script:Designs[[string]$script:einst.design].zier; bilder = $bilder; logos = $logos; zeichnet = $zeichnet; allgemein = $allgemein; ohne = @($sammlung.ohne); verfolgt = [string]$script:einst.verfolgt; wetter = Get-HandyWetter; karte = $karte }
     }
     $json = ConvertTo-Json $neu -Depth 7 -Compress

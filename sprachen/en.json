@@ -776,11 +776,18 @@
     "Ich habe sie gelöscht, überall entfernen": "I deleted them, remove them everywhere",
     "Am Handy hat sich noch etwas geändert. Es wird gleich nochmal abgeglichen.": "Something else changed on the phone. It will sync again in a moment.",
     "Weitere Möglichkeiten": "More options",
-    "Adressen aus deinen Kontakten sucht der PC erst, wenn eine Quest sie nennt.": "The PC only looks up addresses from your contacts once a quest mentions them.",
     "Auf der Karte anzeigen": "Show on the map",
     "Auf diesem Handy": "On this phone",
     "Der Kompass ist gerade ungenau. Beweg das Handy ein paar Mal in Form einer Acht.": "The compass is inaccurate right now. Move the phone in a figure eight a few times.",
-    "Noch nicht auf der Karte. Am Kabel sucht dein PC den Ort, das dauert ein paar Sekunden.": "Not on the map yet. When connected by cable, your PC looks up the place, which takes a few seconds."
+    "Noch nicht auf der Karte. Am Kabel sucht dein PC den Ort, das dauert ein paar Sekunden.": "Not on the map yet. When connected by cable, your PC looks up the place, which takes a few seconds.",
+    "Adressen aus deinen Kontakten werden erst gesucht, wenn du es möchtest oder eine Quest sie nennt.": "Addresses from your contacts are only looked up when you ask for it or a quest mentions them.",
+    "Andere Treffer": "Other matches",
+    "Die Ortssuche ist gerade nicht erreichbar. Sobald du wieder Netz hast, geht es von selbst weiter.": "The place search is unavailable right now. It continues by itself once you are back online.",
+    "Falscher Ort? Andere Treffer suchen": "Wrong place? Look for other matches",
+    "Fragt OpenStreetMap nach eingetragenen Orten. Dabei gehen nur der Ort und grob die Gegend deines Startorts hinaus. Alles andere bleibt auf dem Handy.": "Asks OpenStreetMap about the places you enter. Only the place and the rough area of your starting point are sent. Everything else stays on the phone.",
+    "Jetzt suchen": "Search now",
+    "Ort gefunden": "Place found",
+    "Orte im Internet suchen": "Look up places online"
   },
   "lebensmittel": {
     "Äpfel": "Apples",

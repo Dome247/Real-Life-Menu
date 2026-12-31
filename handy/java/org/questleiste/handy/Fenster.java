@@ -31,6 +31,7 @@ public final class Fenster extends Activity {
     /** Zu welchem Eintrag das Foto gehört, und das fertige als "eintrag name". Ohne Namen ließ es sich nicht öffnen. */
     private String fotoFuer = "";
     private static volatile String fotoDa = "";
+    private static final java.util.concurrent.ExecutorService SUCHE = java.util.concurrent.Executors.newSingleThreadExecutor();
 
     @Override protected void onCreate(Bundle stand) {
         super.onCreate(stand);
@@ -43,6 +44,7 @@ public final class Fenster extends Activity {
         e.setJavaScriptEnabled(true);
         e.setAllowFileAccess(false);
         e.setAllowContentAccess(false);
+        e.setBlockNetworkLoads(true);   // Die Oberfläche selbst lädt nie etwas nach, ins Internet geht nur Ortssuche.java.
         web.addJavascriptInterface(new Bruecke(), "Handy");
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return true; }
@@ -123,6 +125,16 @@ public final class Fenster extends Activity {
                 } else i.setType("image/*").addCategory(Intent.CATEGORY_OPENABLE);
                 try { startActivityForResult(i, kamera ? KAMERA : GALERIE); }
                 catch (ActivityNotFoundException | SecurityException e) { web.evaluateJavascript("window.fotoGehtNicht && fotoGehtNicht()", null); }
+            });
+        }
+        /** Sucht einen Ort im Internet. Die Antwort kommt als ortErgebnis(text, geklappt, treffer). */
+        @JavascriptInterface public void ortSuchen(String text, String sprache, boolean heim, double lat, double lon) {
+            SUCHE.execute(() -> {
+                String treffer = "[]"; boolean ok = false;
+                try { treffer = Ortssuche.suche(text, sprache, heim, lat, lon).toString(); ok = true; }
+                catch (IOException | org.json.JSONException | RuntimeException e) { Log.w("Questleiste", "Ortssuche: " + e.getClass().getSimpleName()); }
+                String ruf = "window.ortErgebnis && ortErgebnis(" + org.json.JSONObject.quote(text) + "," + ok + "," + treffer.replace("\u2028", " ").replace("\u2029", " ") + ")";
+                runOnUiThread(() -> { if (!isDestroyed()) web.evaluateJavascript(ruf, null); });
             });
         }
         @JavascriptInterface public String fotoAbholen() { String f = fotoDa; fotoDa = ""; return f; }

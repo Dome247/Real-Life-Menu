@@ -776,11 +776,18 @@
     "Ich habe sie gelöscht, überall entfernen": "To ja je usunąłem/usunęłam, usuń wszędzie",
     "Am Handy hat sich noch etwas geändert. Es wird gleich nochmal abgeglichen.": "Na telefonie znów coś się zmieniło. Za chwilę nastąpi ponowna synchronizacja.",
     "Weitere Möglichkeiten": "Więcej opcji",
-    "Adressen aus deinen Kontakten sucht der PC erst, wenn eine Quest sie nennt.": "Adresów z kontaktów komputer szuka dopiero wtedy, gdy wymienia je zadanie.",
     "Auf der Karte anzeigen": "Pokaż na mapie",
     "Auf diesem Handy": "Na tym telefonie",
     "Der Kompass ist gerade ungenau. Beweg das Handy ein paar Mal in Form einer Acht.": "Kompas jest teraz niedokładny. Porusz telefonem kilka razy po kształcie ósemki.",
-    "Noch nicht auf der Karte. Am Kabel sucht dein PC den Ort, das dauert ein paar Sekunden.": "Jeszcze nie ma na mapie. Po podłączeniu kabla komputer wyszuka miejsce w kilka sekund."
+    "Noch nicht auf der Karte. Am Kabel sucht dein PC den Ort, das dauert ein paar Sekunden.": "Jeszcze nie ma na mapie. Po podłączeniu kabla komputer wyszuka miejsce w kilka sekund.",
+    "Adressen aus deinen Kontakten werden erst gesucht, wenn du es möchtest oder eine Quest sie nennt.": "Adresy z kontaktów są wyszukiwane tylko na twoje życzenie lub gdy wymienia je quest.",
+    "Andere Treffer": "Inne wyniki",
+    "Die Ortssuche ist gerade nicht erreichbar. Sobald du wieder Netz hast, geht es von selbst weiter.": "Wyszukiwanie miejsc jest teraz niedostępne. Ruszy samo, gdy znów będzie sieć.",
+    "Falscher Ort? Andere Treffer suchen": "Złe miejsce? Szukaj innych wyników",
+    "Fragt OpenStreetMap nach eingetragenen Orten. Dabei gehen nur der Ort und grob die Gegend deines Startorts hinaus. Alles andere bleibt auf dem Handy.": "Pyta OpenStreetMap o wpisane miejsca. Wysyłane są tylko miejsce i przybliżona okolica punktu startowego. Cała reszta zostaje na telefonie.",
+    "Jetzt suchen": "Szukaj teraz",
+    "Ort gefunden": "Znaleziono miejsce",
+    "Orte im Internet suchen": "Szukaj miejsc w internecie"
   },
   "lebensmittel": {
     "Äpfel": "Jabłka",

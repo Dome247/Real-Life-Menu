@@ -1,7 +1,7 @@
 // Oberfläche der Handy-App. Texte laufen wie am PC über L, der deutsche Text ist der Schlüssel.
 'use strict';
 const $ = id => document.getElementById(id);
-const speicher = window.Handy || { laden: () => window.TESTDATEN, speichern: t => { const d = JSON.parse(t); d.version++; window.TESTDATEN = JSON.stringify(d); return true; }, leiste: () => {}, darf: () => '', erlauben: () => {}, holen: () => {}, version: () => '', kachel: n => (window.TESTKACHELN || {})[n] || '', kartenStand: () => window.TESTKACHELN ? 'test' : '', kompass: () => {}, foto: n => (window.TESTFOTOS || {})[n] || '', fotoHolen: () => {}, fotoAbholen: () => '' };
+const speicher = window.Handy || { laden: () => window.TESTDATEN, speichern: t => { const d = JSON.parse(t); d.version++; window.TESTDATEN = JSON.stringify(d); return true; }, leiste: () => {}, darf: () => '', erlauben: () => {}, holen: () => {}, version: () => '', kachel: n => (window.TESTKACHELN || {})[n] || '', kartenStand: () => window.TESTKACHELN ? 'test' : '', kompass: () => {}, foto: n => (window.TESTFOTOS || {})[n] || '', fotoHolen: () => {}, fotoAbholen: () => '', ortSuchen: () => {} };
 let daten, sprache = 'de', seite = 'Leiste', tag = Logik.heute(), monat, auswahl, suche = '', questSuche = '', chronikSuche = '', zugeklappt = {}, heute = Logik.heute(), hinweisUhr;
 
 function L(text, ...werte) {
@@ -54,7 +54,7 @@ window.fotoAngekommen = () => {
 };
 window.fotoGehtNicht = () => zeigeHinweis(L('Dafür fehlt auf diesem Handy eine App.'));
 const fertigGezeichnet = () => { const z = (daten.aussehen || {}).zeichnet || {}; return Object.keys(z).filter(id => z[id].stand === 'fertig'); };
-window.neuerStand = () => { const vorher = daten && fertigGezeichnet(); const h = Logik.heute(); if (tag === heute) tag = h; heute = h; daten = laden(); gestalten(); if (kartenAlt !== speicher.kartenStand()) { kartenAlt = speicher.kartenStand(); Karte.vergiss(); } if (!tippt()) zeichnen(); fotoAngekommen(); if (fotoZiel) fotoZiel.zeige(); for (const id of fertigGezeichnet()) { const e = daten.quests.concat(daten.glossar).find(x => x.id === id); if (e && vorher && !vorher.includes(id)) zeigeHinweis(L('Neue Bildvorschläge für »{0}« sind fertig. Du findest sie unter »Bild ändern«.', e.titel)); } };
+window.neuerStand = () => { const vorher = daten && fertigGezeichnet(); const h = Logik.heute(); if (tag === heute) tag = h; heute = h; daten = laden(); gestalten(); if (kartenAlt !== speicher.kartenStand()) { kartenAlt = speicher.kartenStand(); Karte.vergiss(); } if (!tippt()) zeichnen(); for (const s in ortSuchen) if (ortSuchen[s].stand === 'offline') delete ortSuchen[s]; sucheOffene(); fotoAngekommen(); if (fotoZiel) fotoZiel.zeige(); for (const id of fertigGezeichnet()) { const e = daten.quests.concat(daten.glossar).find(x => x.id === id); if (e && vorher && !vorher.includes(id)) zeigeHinweis(L('Neue Bildvorschläge für »{0}« sind fertig. Du findest sie unter »Bild ändern«.', e.titel)); } };
 let kartenAlt = '';
 const tippt = () => { const e = document.activeElement; return e && $('seite').contains(e) && e.matches('input') && e.value; };
 
@@ -217,24 +217,79 @@ function karteFeld() {
   return [feld, el('p', { klasse: 'quelle', text: '© OpenMapTiles © OpenStreetMap' }), el('p', { id: 'kompasshinweis', klasse: 'leise kompass', hidden: !ungenau, text: L('Der Kompass ist gerade ungenau. Beweg das Handy ein paar Mal in Form einer Acht.') }), info];
 }
 const kategoriepfad = n => { const da = []; for (; n && !da.includes(n); n = Logik.ober(n, daten.kategorien)) da.unshift(n); return da.map(anzeige).join(' '); };
-// Wo liegt ein Eintrag? ort: gefunden, fehlt: Der PC hat gesucht und nichts gefunden, ohne: braucht keinen Punkt (online, zu Hause)
+// Wo liegt ein Eintrag? ort: gefunden, fehlt: gesucht und nichts gefunden, ohne: braucht keinen Punkt (online, zu Hause)
+// "ortwahl" enthält, was das Handy selbst gefunden hat (Suchtext -> Ort). Der PC übernimmt es beim Abgleich, siehe Merge-Ortwahl.
+const ortSchluessel = t => String(t || '').trim().toLowerCase();
 function ortZu(e, art, glossar) {
-  const k = kartenDaten(), orte = k.orte || {}, offen = k.offen || {}, text = art === 'quest' ? [e.ort || '', e.wer || ''].join('|') : e.ort || '', gleich = (o, t) => o && (o.text === undefined || o.text === t) ? o : null;
-  let ort = gleich(orte[e.id], text), wo = e.ort, stand = gleich(offen[e.id], text);
-  if (art === 'quest' && !ort) for (const n of e.ort ? [e.ort] : (e.wer || '').split(/[,;&]/)) {
-    const s = n.trim().toLowerCase(), g = glossar ? glossar.get(s) : daten.glossar.find(x => x.titel.trim().toLowerCase() === s);
-    if (g && g.ort) { ort = gleich(orte[g.id], g.ort); wo = wo || g.titel; stand = stand || gleich(offen[g.id], g.ort); if (ort) break; }
-  }
-  return { ort, wo, stand: ort ? '' : (stand || {}).stand || '' };
+  const k = kartenDaten(), orte = k.orte || {}, offen = k.offen || {}, wahl = daten.ortwahl || {}, text = art === 'quest' ? [e.ort || '', e.wer || ''].join('|') : e.ort || '', gleich = (o, t) => o && (o.text === undefined || o.text === t) ? o : null;
+  const da = art !== 'quest' ? [] : (e.ort ? [e.ort] : (e.wer || '').split(/[,;&]/)).map(n => { const s = ortSchluessel(n); return s && (glossar ? glossar.get(s) : daten.glossar.find(x => ortSchluessel(x.titel) === s)); }).filter(g => g && g.ort);
+  const fund = g => wahl[ortSchluessel(g.ort)] || gleich(orte[g.id], g.ort), ziel = da.find(fund) || da[0], such = ziel ? ziel.ort : e.ort || '';
+  const ort = wahl[ortSchluessel(such)] || gleich(orte[e.id], text) || (ziel && fund(ziel)) || null, stand = gleich(offen[e.id], text) || (ziel && gleich(offen[ziel.id], ziel.ort));
+  return { ort, wo: e.ort || (ziel && ziel.titel), such, stand: ort ? '' : ohneOrt(such) ? 'ohne' : (stand || {}).stand || '' };
 }
-// Unter »Wo« und »Adresse«: Hat die Karte den Ort gefunden? Dann führt ein Tipp dorthin.
+// --- Ortssuche im Internet, nur für eingetragene Orte. Ablauf wie Get-Ort und Complete-Ortsuche in Karte.ps1 ---
+const ohneOrt = t => /^\s*(online|telefon|phone|t[eé]l[eé]phone|en ligne|tel[eé]fono|онлайн|телефон|电话|在线|线上)\s*$/i.test(t) || Logik.ortskennung(t) === 'zuhause';
+const ortSuchen = {};   // Suchtext -> { stand: 'sucht' | 'da' | 'fehlt' | 'offline', treffer }
+let ortAnzeige = null;
+const sucheAn = () => daten.ortssuche !== false && !!speicher.ortSuchen;
+// Namen von Personen gehen nie hinaus, auch wenn jemand sie bei »Wo« einträgt.
+const istPerson = t => { const wer = (Logik.felder(daten.glossar, daten.kategorien).find(f => f.schluessel === 'wer') || { kategorien: [] }).kategorien; return daten.glossar.some(g => wer.includes(g.kategorie) && Logik.ortskennung(g.titel) === Logik.ortskennung(t)); };
+function sucheOrt(text, nochmal) {
+  const s = ortSchluessel(text), alt = ortSuchen[s]; if (!s || !sucheAn() || ohneOrt(s) || istPerson(text) || (alt && (alt.stand === 'sucht' || !nochmal))) return;
+  const m = s.match(/^(-?\d{1,2}[.,]\d+)\s*[,;\s]\s*(-?\d{1,3}[.,]\d+)$/);
+  if (m) { const lat = Number(m[1].replace(',', '.')), lon = Number(m[2].replace(',', '.')); ortSuchen[s] = { stand: 'da', treffer: [] }; merkeOrt(s, { lat, lon, name: text.trim(), flaeche: '', radius: 0 }); return; }
+  ortSuchen[s] = { stand: 'sucht', treffer: [] }; const h = kartenDaten().heim; speicher.ortSuchen(text.trim(), sprache, !!h, h ? h.lat : 0, h ? h.lon : 0);
+}
+function merkeOrt(s, ort) { aendern(d => { d.ortwahl = { ...(d.ortwahl || {}), [s]: ort }; }); }
+function ausTreffer(t) {
+  const a = t.address || {}, stadt = a.city || a.town || a.village || a.municipality || a.county, strasse = a.road && [a.road, a.house_number].filter(Boolean).join(' '), eigen = t.name && t.name !== a.road ? t.name : '';
+  const name = [...new Set((strasse || stadt !== eigen ? [eigen, strasse, stadt] : [eigen, a.state, a.country]).filter(Boolean))].join(', ') || String(t.display_name || '').split(',').slice(0, 3).join(',');
+  const lat = Number(t.lat), lon = Number(t.lon), [s, n, w, o] = (t.boundingbox || [lat, lat, lon, lon]).map(Number), groesse = Karte.meter({ lat: s, lon: w }, { lat: n, lon: o }), g = t.geojson || {}; let flaeche = '';
+  if (groesse > 250 && ['Polygon', 'MultiPolygon'].includes(g.type)) {
+    const p = g.type === 'Polygon' ? g.coordinates[0] : g.coordinates.map(x => x[0]).sort((x, y) => y.length - x.length)[0], schritt = Math.max(1, Math.ceil(p.length / 300));
+    flaeche = p.filter((_, i) => i % schritt === 0).map(x => x[0].toFixed(5) + ',' + x[1].toFixed(5)).join(' ');
+  }
+  return { lat, lon, name, flaeche, radius: groesse > 250 && t.category !== 'highway' && !flaeche ? Math.round(groesse / 2) : 0, art: t.category + '/' + t.type, eigen: t.name || '' };
+}
+window.ortErgebnis = (text, ok, liste) => {
+  const s = ortSchluessel(text), h = kartenDaten().heim, weit = o => h ? Karte.meter(h, o) : 0; let da = ok ? liste.map(ausTreffer).filter(o => isFinite(o.lat) && isFinite(o.lon)) : [];
+  // Heißt ein Ort genau so (Stadt, Stadtteil), gilt er. Sonst der erste Treffer, bei mehreren der gleichen Art, zum Beispiel Filialen, der nächste.
+  if (da.length > 1) {
+    const genau = da.find(o => /^(boundary|place)\//.test(o.art) && ortSchluessel(o.eigen) === s), art = da[0].art, nah = da.filter(o => o.art === art && o !== genau).sort((a, b) => weit(a) - weit(b));
+    da = [...(genau ? [genau] : []), ...nah.slice(0, 4), ...da.filter(o => o.art !== art && o !== genau), ...nah.slice(4)];
+  }
+  da = da.filter((o, i) => !da.slice(0, i).some(x => x.name === o.name && Karte.meter(x, o) < 100)).slice(0, 6).map(({ art, eigen, ...o }) => o);
+  ortSuchen[s] = { stand: !ok ? 'offline' : da.length ? 'da' : 'fehlt', treffer: da }; if (da.length) merkeOrt(s, da[0]);
+  if (ortAnzeige) ortAnzeige(); if ($('blatt').hidden && da.length && !tippt()) zeichnen();
+};
+// Was noch keinen Punkt hat, wird nachgeholt, zum Beispiel wenn unterwegs kein Netz war.
+function sucheOffene() {
+  if (!sucheAn()) return; const da = new Set();
+  for (const q of daten.quests) if (!q.erledigtAm && !q.beendet) { const o = ortZu(q, 'quest'); if (!o.ort && !o.stand && o.such) da.add(o.such); }
+  for (const g of daten.glossar) if (g.ort && g.quelle !== 'kontakt') { const o = ortZu(g, 'glossar'); if (!o.ort && !o.stand) da.add(g.ort); }
+  for (const t of [...da].filter(t => !ortSuchen[ortSchluessel(t)]).slice(0, 12)) sucheOrt(t);
+}
+// Unter »Wo« und »Adresse«: Hat die Karte den Ort gefunden? Dann führt ein Tipp dorthin. zeige.suche() startet die Suche.
 function ortZeile(e, art, wert) {
-  const feld = el('div', { klasse: 'ortzeile' }), zeige = () => {
-    const x = { ...e, ...wert() }, o = ortZu(x, art), wo = x.ort || (o.ort && o.wo);
-    feld.replaceChildren(...(!wo || o.stand === 'ohne' ? [] : o.ort ? [el('button', { type: 'button', klasse: 'gefunden', onclick: () => nachSichern(() => zeigeKarte(e.id, e.id)) }, zeichen('ziel'), el('span', {}, el('b', { text: L('Auf der Karte anzeigen') }), o.ort.name && el('small', { text: L('Gefunden: {0}', o.ort.name) })))]
-      : [el('p', { klasse: o.stand === 'fehlt' ? 'fehler' : 'leise', text: o.stand === 'fehlt' ? L('Nicht gefunden. Versuch es genauer, zum Beispiel mit Straße, Hausnummer und Stadt.') : x.quelle === 'kontakt' && x.ort === e.ort ? L('Adressen aus deinen Kontakten sucht der PC erst, wenn eine Quest sie nennt.') : L('Noch nicht auf der Karte. Am Kabel sucht dein PC den Ort, das dauert ein paar Sekunden.') })]));
+  const feld = el('div', { klasse: 'ortzeile' }), stand = () => { const x = { ...e, ...wert() }; return { x, ...ortZu(x, art) }; }, p = (t, k) => el('p', { klasse: k || 'leise', text: t }), knopf = (t, tun) => el('button', { type: 'button', klasse: 'nochmal', text: t, onclick: tun });
+  const kontakt = o => art === 'glossar' && o.x.quelle === 'kontakt' && o.x.ort === e.ort, suche = nochmal => { const o = stand(); if (o.such && (nochmal || (!o.ort && !kontakt(o)))) sucheOrt(o.such, nochmal); zeige(); };
+  const zeige = () => {
+    const o = stand(), s = ortSchluessel(o.such), lauf = ortSuchen[s] || { stand: '', treffer: [] }, h = kartenDaten().heim, name = o.ort && o.ort.name;
+    if (!(o.x.ort || (o.ort && o.wo)) || o.stand === 'ohne') { feld.replaceChildren(); return; }
+    if (lauf.stand === 'sucht') { feld.replaceChildren(p(L('Ort wird gesucht …'))); return; }
+    if (o.ort) {
+      const text = el('span', {}, el('b', { text: e.id ? L('Auf der Karte anzeigen') : L('Ort gefunden') }), name && el('small', { text: e.id ? L('Gefunden: {0}', name) : name })), andere = lauf.treffer.filter(t => t.lat !== o.ort.lat || t.lon !== o.ort.lon);
+      feld.replaceChildren(e.id ? el('button', { type: 'button', klasse: 'gefunden', onclick: () => nachSichern(() => zeigeKarte(e.id, e.id)) }, zeichen('ziel'), text) : el('div', { klasse: 'gefunden' }, zeichen('ziel'), text),
+        ...(andere.length ? [p(L('Andere Treffer')), ...andere.map(t => el('button', { type: 'button', klasse: 'treffer', onclick: () => { merkeOrt(s, t); zeige(); } }, el('span', { text: t.name }), h && el('small', { text: strecke(Karte.meter(h, t)) })))]
+          : sucheAn() && !lauf.stand && !istPerson(o.such) ? [knopf(L('Falscher Ort? Andere Treffer suchen'), () => suche(true))] : [])); return;
+    }
+    const geht = sucheAn() && !istPerson(o.such);
+    feld.replaceChildren(...(!geht ? [p(L('Noch nicht auf der Karte. Am Kabel sucht dein PC den Ort, das dauert ein paar Sekunden.'))]
+      : lauf.stand === 'offline' ? [p(L('Die Ortssuche ist gerade nicht erreichbar. Sobald du wieder Netz hast, geht es von selbst weiter.')), knopf(L('Jetzt suchen'), () => suche(true))]
+      : lauf.stand === 'fehlt' || o.stand === 'fehlt' ? [p(L('Nicht gefunden. Versuch es genauer, zum Beispiel mit Straße, Hausnummer und Stadt.'), 'fehler'), !lauf.stand && knopf(L('Jetzt suchen'), () => suche(true))]
+      : [kontakt(o) && p(L('Adressen aus deinen Kontakten werden erst gesucht, wenn du es möchtest oder eine Quest sie nennt.')), knopf(L('Jetzt suchen'), () => suche(true))]).filter(Boolean));
   };
-  feld.zeige = zeige; zeige(); return feld;
+  feld.zeige = zeige; feld.suche = () => suche(); ortAnzeige = zeige; zeige(); return feld;
 }
 // Alles Eingetragene mit Ort. Am Handy Geändertes bekommt seinen Punkt erst beim nächsten Abgleich, außer der Ort steht im Glossar.
 function kartenZiele(nurHeute) {
@@ -403,6 +458,7 @@ function seiteOptionen() {
     q.kalenderAn && [].concat(q.kalender || []).some(k => !k.leer) && el('div', { klasse: 'wahl', style: 'margin:4px 0 12px' }, q.kalender.filter(k => !k.leer).map(k => el('button', { klasse: 'knopf', text: /^[a-z_]*display_?name[a-z_]*$/i.test(k.name) ? L('Auf diesem Handy') : k.name, 'aria-pressed': String(k.an), onclick: () => setze(x => { const y = x.kalender.find(z => z.id === k.id); if (y) y.an = !k.an; }) }))),
     ...schalter('kontakte', q.kontakteAn, L('Kontakte'), L('Namen, Nummern und Adressen kommen ins Glossar, Geburtstage in den Kalender.')),
     el('p', { klasse: 'leise', text: L('Schaltest du etwas aus, bleibt das schon Übernommene stehen.') }),
+    el('h2', { text: L('Orte') }), el('button', { klasse: 'schalter', role: 'switch', 'aria-checked': String(daten.ortssuche !== false), onclick: () => { if (aendern(d => { d.ortssuche = d.ortssuche === false; })) { zeichnen(); sucheOffene(); } } }, el('span', {}, el('b', { text: L('Orte im Internet suchen') }), el('small', { text: L('Fragt OpenStreetMap nach eingetragenen Orten. Dabei gehen nur der Ort und grob die Gegend deines Startorts hinaus. Alles andere bleibt auf dem Handy.') })), el('i')),
     el('h2', { text: L('Abgleich mit dem PC') }), el('p', { klasse: 'leise', text: daten.abgeglichen ? L('Zuletzt mit dem PC abgeglichen: {0}', new Date(daten.abgeglichen).toLocaleString(kultur(), { ...KURZ, hour: '2-digit', minute: '2-digit' })) : L('Schließ das Handy per Kabel an den PC an, dann kommen deine Quests herüber. Eintragen kannst du schon jetzt.') }),
     el('p', { klasse: 'leise', text: L('Farben, Sprache, Wetter, Karte und der Saisonkalender kommen beim Abgleich vom PC. Ist eine Seite älter, bekommt sie dabei die neuere Version.') }),
     speicher.version() && el('p', { klasse: 'leise', text: L('Version {0}', speicher.version()) })];
@@ -600,7 +656,7 @@ function questTaten(q, ausChronik) {
     offen && knopf(zielId() === q.id ? L('Nicht mehr verfolgen') : L('Auf der Minimap verfolgen'), () => { if (setzeZiel(zielId() === q.id ? '' : q.id)) blattZu(); }),
     offen && !q.wiederholung && q.datum && knopf(L('Ins Notizbuch'), () => mach(x => { x.datum = ''; x.zeit = ''; })), knopf(L('Bild ändern …'), () => { blattStapel.push(() => oeffne(q.id)); bildBlatt(q, 'quest'); })];
 }
-function blattZu() { fotoZiel = null; while (blattStapel.length) if (blattStapel.pop()()) return; $('blatt').hidden = true; $('blatt').replaceChildren(); zeichnen(); }
+function blattZu() { fotoZiel = null; ortAnzeige = null; while (blattStapel.length) if (blattStapel.pop()()) return; $('blatt').hidden = true; $('blatt').replaceChildren(); zeichnen(); sucheOffene(); }
 window.zurueck = () => {
   if (!$('blatt').hidden) { const m = document.querySelector('.blattmenue'); if (m && !m.hidden) m.hidden = true; else blattZu(); return true; }
   if (seite === 'Karte' && kartenRueck) { const r = kartenRueck; gehe(r.seite); oeffne(r.id); return true; }
@@ -619,7 +675,7 @@ function mitVorschlag(feld, kategorien, mehrere) {
   const zeige = () => {
     const teile = mehrere ? feld.value.split(',') : [feld.value], tippt = teile[teile.length - 1].trim().toLowerCase(), da = teile.map(t => t.trim().toLowerCase());
     v.replaceChildren(...daten.glossar.filter(g => kategorien.includes(g.kategorie) && !da.includes(g.titel.toLowerCase()) && g.titel.toLowerCase().includes(tippt)).slice(0, 5)
-      .map(g => el('button', { text: g.titel, onclick: () => { feld.value = mehrere ? [...teile.slice(0, -1).map(t => t.trim()).filter(Boolean), g.titel].join(', ') : g.titel; feld.dispatchEvent(new Event('input', { bubbles: true })); } })));
+      .map(g => el('button', { text: g.titel, onclick: () => { feld.value = mehrere ? [...teile.slice(0, -1).map(t => t.trim()).filter(Boolean), g.titel].join(', ') : g.titel; feld.dispatchEvent(new Event('input', { bubbles: true })); feld.dispatchEvent(new Event('change', { bubbles: true })); } })));
   };
   feld.addEventListener('input', zeige); feld.addEventListener('focus', zeige);
   return el('div', {}, feld, v);
@@ -647,7 +703,7 @@ function questBlatt(q, tag, erledigt) {
   for (const f of [serie, abstand, zeit]) f.addEventListener('input', serieText);
   const bonus = wahl([['nein', L('Normale Quest')], ['ja', L('Bonusquest')]], alt.bonus ? 'ja' : 'nein');
   const eingaben = {}, wo = ortZeile(alt, 'quest', () => ({ ort: eingaben.ort ? eingaben.ort.value.trim() : alt.ort || '', wer: eingaben.wer ? eingaben.wer.value.trim() : alt.wer || '' }));
-  const alleFelder = Logik.felder(daten.glossar, daten.kategorien), alsFeld = f => { const e = eingaben[f.schluessel] = el('input', { value: Logik.feldwert(alt, f.schluessel) }); e.addEventListener('input', wo.zeige); const teil = beschriftet(anzeige(f.frage), mitVorschlag(e, f.kategorien, f.schluessel !== 'ort')); return { ...f, e, teil: f.schluessel === 'ort' && q ? el('div', {}, teil, wo) : teil }; };
+  const alleFelder = Logik.felder(daten.glossar, daten.kategorien), alsFeld = f => { const e = eingaben[f.schluessel] = el('input', { value: Logik.feldwert(alt, f.schluessel) }); e.addEventListener('input', wo.zeige); e.addEventListener('change', wo.suche); const teil = beschriftet(anzeige(f.frage), mitVorschlag(e, f.kategorien, f.schluessel !== 'ort')); return { ...f, e, teil: f.schluessel === 'ort' ? el('div', {}, teil, wo) : teil }; };
   // Weitere Felder aus eigenen Kategorien lassen sich dazuholen.
   const felder = Logik.questFelder(alt, alleFelder).map(alsFeld), felderTeil = el('div'), mehr = el('div', { klasse: 'taten' }); let felderNeu = false;
   const zeigeFelder = () => { felderTeil.replaceChildren(...felder.map(f => f.teil)); mehr.replaceChildren(...alleFelder.filter(f => !felder.some(x => x.schluessel === f.schluessel)).map(f => el('button', { klasse: 'knopf', text: '+ ' + anzeige(f.frage), onclick: () => { const n = alsFeld(f); felder.push(n); felderNeu = blattNeu = true; zeigeFelder(); n.e.focus(); } }))); };
@@ -715,7 +771,7 @@ function glossarBlatt(g) {
     fotoFeld.replaceChildren(...(b ? [el('img', { src: 'data:image/jpeg;base64,' + b, alt: L('Foto'), onclick: e => e.target.classList.toggle('ganz') })] : foto ? [el('p', { klasse: 'leise', text: L('Das Foto kommt beim nächsten Abgleich.') })] : []));
   };
   zeigeFoto();
-  const wo = g && ortZeile(g, 'glossar', () => ({ ort: ort.value.trim() })); if (wo) ort.addEventListener('input', wo.zeige);
+  const wo = ortZeile(alt, 'glossar', () => ({ ort: ort.value.trim() })); ort.addEventListener('input', wo.zeige); ort.addEventListener('change', wo.suche);
   const ziel = g && zielId() === g.id, menue = () => [g && g.ort && kartenDaten().heim && [ziel ? L('Route beenden') : L('Route hierhin'), () => nachSichern(() => { if (!setzeZiel(ziel ? '' : g.id)) return; if (ziel) blattZu(); else zeigeKarte(g.id); })],
     g && [L('Bild ändern …'), () => springe(g.id, () => bildBlatt(g, 'glossar'))], [L('Foto aufnehmen'), () => speicher.fotoHolen(true, fotoId)], [L('Foto auswählen'), () => speicher.fotoHolen(false, fotoId)], foto && [L('Foto entfernen'), () => { foto = ''; blattNeu = true; zeigeFoto(); }]];
   const loeschen = g && (() => {

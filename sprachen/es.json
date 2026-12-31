@@ -776,11 +776,18 @@
     "Ich habe sie gelöscht, überall entfernen": "Las he eliminado, quitarlas de todas partes",
     "Am Handy hat sich noch etwas geändert. Es wird gleich nochmal abgeglichen.": "Algo más ha cambiado en el móvil. Se sincronizará de nuevo enseguida.",
     "Weitere Möglichkeiten": "Más opciones",
-    "Adressen aus deinen Kontakten sucht der PC erst, wenn eine Quest sie nennt.": "El PC solo busca las direcciones de tus contactos cuando una misión las menciona.",
     "Auf der Karte anzeigen": "Mostrar en el mapa",
     "Auf diesem Handy": "En este móvil",
     "Der Kompass ist gerade ungenau. Beweg das Handy ein paar Mal in Form einer Acht.": "La brújula es imprecisa ahora mismo. Mueve el móvil varias veces en forma de ocho.",
-    "Noch nicht auf der Karte. Am Kabel sucht dein PC den Ort, das dauert ein paar Sekunden.": "Todavía no está en el mapa. Con el cable conectado, tu PC busca el lugar en unos segundos."
+    "Noch nicht auf der Karte. Am Kabel sucht dein PC den Ort, das dauert ein paar Sekunden.": "Todavía no está en el mapa. Con el cable conectado, tu PC busca el lugar en unos segundos.",
+    "Adressen aus deinen Kontakten werden erst gesucht, wenn du es möchtest oder eine Quest sie nennt.": "Las direcciones de tus contactos solo se buscan si lo pides o si una misión las menciona.",
+    "Andere Treffer": "Otros resultados",
+    "Die Ortssuche ist gerade nicht erreichbar. Sobald du wieder Netz hast, geht es von selbst weiter.": "La búsqueda de lugares no está disponible ahora mismo. Continuará por sí sola cuando vuelvas a tener red.",
+    "Falscher Ort? Andere Treffer suchen": "¿Lugar equivocado? Buscar otros resultados",
+    "Fragt OpenStreetMap nach eingetragenen Orten. Dabei gehen nur der Ort und grob die Gegend deines Startorts hinaus. Alles andere bleibt auf dem Handy.": "Consulta en OpenStreetMap los lugares introducidos. Solo se envían el lugar y la zona aproximada de tu punto de partida. Todo lo demás se queda en el móvil.",
+    "Jetzt suchen": "Buscar ahora",
+    "Ort gefunden": "Lugar encontrado",
+    "Orte im Internet suchen": "Buscar lugares en Internet"
   },
   "lebensmittel": {
     "Äpfel": "Manzanas",

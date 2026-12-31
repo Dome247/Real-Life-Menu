@@ -518,6 +518,20 @@ function Save-Kartenpaket($p) {
     $script:paketStand = @{ stand = $stand; kacheln = $namen; ohne = @($p.ohne) }
 }
 # Was die App zum Zeichnen braucht: Orte aller Einträge mit dem Weg dorthin, Startort und Route zum gewählten Ziel
+# Was das Handy unterwegs selbst gefunden hat (Suchtext -> Ort), gilt danach auch hier. Bleibt etwas übrig, weil der Startort noch gesucht wird, behält es das Handy.
+function Merge-Ortwahl($wahl) {
+    $offen = @{}; $liste = @(if ($wahl) { $wahl.PSObject.Properties }); if (-not $liste.Count) { return $offen }
+    $heim = Get-Heim; if (-not $script:orte) { Read-Orte }
+    foreach ($p in $liste) {
+        $o = $p.Value; $lat = $o.lat -as [double]; $lon = $o.lon -as [double]
+        if ($null -eq $o.lat -or $null -eq $o.lon -or $null -eq $lat -or $null -eq $lon -or [Math]::Abs($lat) -gt 90 -or [Math]::Abs($lon) -gt 180) { continue }
+        if ($script:einst.startort -and -not $heim -and -not (Get-Ort $script:einst.startort $null)) { $offen[$p.Name] = $o; continue }
+        $flaeche = [string]$o.flaeche; if ($flaeche -cnotmatch '^(-?[\d.]+,-?[\d.]+( |$))*$') { $flaeche = '' }
+        $k = Get-OrtSchluessel $p.Name $heim
+        foreach ($s in $k, "$k|genau") { $script:orte[$s] = [pscustomobject]@{ schluessel = $s; name = [string]$o.name; lat = $lat; lon = $lon; flaeche = $flaeche; radius = [int]($o.radius -as [double]) } }
+    }
+    Save-Orte; $script:weltStand = ''; $offen
+}
 function Get-HandyKartendaten {
     $heim = Get-Heim; $f = { param($w) [Math]::Round([double]$w, 5) }; $orte = @{}; $offen = @{}
     foreach ($e in Get-KartenEintraege) { if ($e.ort.fehlt) { $offen[$e.id] = @{ stand = $(if ($e.ort.ohne) { 'ohne' } else { 'fehlt' }); text = $e.text } }   # das Handy sagt dann, dass die Suche nichts fand

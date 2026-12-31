@@ -776,11 +776,18 @@
     "Ich habe sie gelöscht, überall entfernen": "Le ho eliminate, rimuoverle ovunque",
     "Am Handy hat sich noch etwas geändert. Es wird gleich nochmal abgeglichen.": "Sul telefono è cambiato ancora qualcosa. Tra poco verrà sincronizzato di nuovo.",
     "Weitere Möglichkeiten": "Altre opzioni",
-    "Adressen aus deinen Kontakten sucht der PC erst, wenn eine Quest sie nennt.": "Il PC cerca gli indirizzi dei tuoi contatti solo quando una missione li menziona.",
     "Auf der Karte anzeigen": "Mostra sulla mappa",
     "Auf diesem Handy": "Su questo telefono",
     "Der Kompass ist gerade ungenau. Beweg das Handy ein paar Mal in Form einer Acht.": "La bussola al momento è imprecisa. Muovi il telefono più volte disegnando un otto.",
-    "Noch nicht auf der Karte. Am Kabel sucht dein PC den Ort, das dauert ein paar Sekunden.": "Non ancora sulla mappa. Con il cavo collegato, il tuo PC cerca il luogo in pochi secondi."
+    "Noch nicht auf der Karte. Am Kabel sucht dein PC den Ort, das dauert ein paar Sekunden.": "Non ancora sulla mappa. Con il cavo collegato, il tuo PC cerca il luogo in pochi secondi.",
+    "Adressen aus deinen Kontakten werden erst gesucht, wenn du es möchtest oder eine Quest sie nennt.": "Gli indirizzi dei tuoi contatti vengono cercati solo se lo chiedi o se una quest li menziona.",
+    "Andere Treffer": "Altri risultati",
+    "Die Ortssuche ist gerade nicht erreichbar. Sobald du wieder Netz hast, geht es von selbst weiter.": "La ricerca dei luoghi al momento non è disponibile. Riprenderà da sola appena torni in rete.",
+    "Falscher Ort? Andere Treffer suchen": "Luogo sbagliato? Cerca altri risultati",
+    "Fragt OpenStreetMap nach eingetragenen Orten. Dabei gehen nur der Ort und grob die Gegend deines Startorts hinaus. Alles andere bleibt auf dem Handy.": "Chiede a OpenStreetMap i luoghi inseriti. Vengono inviati solo il luogo e la zona approssimativa del tuo punto di partenza. Tutto il resto rimane sul telefono.",
+    "Jetzt suchen": "Cerca ora",
+    "Ort gefunden": "Luogo trovato",
+    "Orte im Internet suchen": "Cerca i luoghi su Internet"
   },
   "lebensmittel": {
     "Äpfel": "Mele",

@@ -776,11 +776,18 @@
     "Ich habe sie gelöscht, überall entfernen": "Удаление намеренное, убрать везде",
     "Am Handy hat sich noch etwas geändert. Es wird gleich nochmal abgeglichen.": "На телефоне снова что-то изменилось. Скоро синхронизация повторится.",
     "Weitere Möglichkeiten": "Другие действия",
-    "Adressen aus deinen Kontakten sucht der PC erst, wenn eine Quest sie nennt.": "Адреса из контактов компьютер ищет, только когда их упоминает квест.",
     "Auf der Karte anzeigen": "Показать на карте",
     "Auf diesem Handy": "На этом телефоне",
     "Der Kompass ist gerade ungenau. Beweg das Handy ein paar Mal in Form einer Acht.": "Компас сейчас неточен. Несколько раз проведи телефоном в воздухе восьмёрку.",
-    "Noch nicht auf der Karte. Am Kabel sucht dein PC den Ort, das dauert ein paar Sekunden.": "Пока нет на карте. При подключении по кабелю компьютер найдёт место за несколько секунд."
+    "Noch nicht auf der Karte. Am Kabel sucht dein PC den Ort, das dauert ein paar Sekunden.": "Пока нет на карте. При подключении по кабелю компьютер найдёт место за несколько секунд.",
+    "Adressen aus deinen Kontakten werden erst gesucht, wenn du es möchtest oder eine Quest sie nennt.": "Адреса из контактов ищутся, только если ты этого захочешь или их упоминает квест.",
+    "Andere Treffer": "Другие результаты",
+    "Die Ortssuche ist gerade nicht erreichbar. Sobald du wieder Netz hast, geht es von selbst weiter.": "Поиск мест сейчас недоступен. Он продолжится сам, как только появится сеть.",
+    "Falscher Ort? Andere Treffer suchen": "Не то место? Искать другие варианты",
+    "Fragt OpenStreetMap nach eingetragenen Orten. Dabei gehen nur der Ort und grob die Gegend deines Startorts hinaus. Alles andere bleibt auf dem Handy.": "Запрашивает у OpenStreetMap указанные места. Передаются только само место и примерный район начальной точки. Всё остальное остаётся на телефоне.",
+    "Jetzt suchen": "Искать сейчас",
+    "Ort gefunden": "Место найдено",
+    "Orte im Internet suchen": "Искать места в интернете"
   },
   "lebensmittel": {
     "Äpfel": "Яблоки",

@@ -776,11 +776,18 @@
     "Ich habe sie gelöscht, überall entfernen": "Je les ai supprimées, les retirer partout",
     "Am Handy hat sich noch etwas geändert. Es wird gleich nochmal abgeglichen.": "Quelque chose a encore changé sur le téléphone. Une nouvelle synchronisation va suivre.",
     "Weitere Möglichkeiten": "Autres options",
-    "Adressen aus deinen Kontakten sucht der PC erst, wenn eine Quest sie nennt.": "Le PC ne recherche les adresses de tes contacts que lorsqu’une quête les mentionne.",
     "Auf der Karte anzeigen": "Afficher sur la carte",
     "Auf diesem Handy": "Sur ce téléphone",
     "Der Kompass ist gerade ungenau. Beweg das Handy ein paar Mal in Form einer Acht.": "La boussole est imprécise pour le moment. Décris plusieurs fois un huit avec le téléphone.",
-    "Noch nicht auf der Karte. Am Kabel sucht dein PC den Ort, das dauert ein paar Sekunden.": "Pas encore sur la carte. Une fois le câble branché, ton PC recherche le lieu en quelques secondes."
+    "Noch nicht auf der Karte. Am Kabel sucht dein PC den Ort, das dauert ein paar Sekunden.": "Pas encore sur la carte. Une fois le câble branché, ton PC recherche le lieu en quelques secondes.",
+    "Adressen aus deinen Kontakten werden erst gesucht, wenn du es möchtest oder eine Quest sie nennt.": "Les adresses de tes contacts ne sont recherchées que si tu le demandes ou si une quête les mentionne.",
+    "Andere Treffer": "Autres résultats",
+    "Die Ortssuche ist gerade nicht erreichbar. Sobald du wieder Netz hast, geht es von selbst weiter.": "La recherche de lieux est indisponible pour le moment. Elle reprendra d’elle-même dès que tu auras du réseau.",
+    "Falscher Ort? Andere Treffer suchen": "Mauvais lieu ? Chercher d’autres résultats",
+    "Fragt OpenStreetMap nach eingetragenen Orten. Dabei gehen nur der Ort und grob die Gegend deines Startorts hinaus. Alles andere bleibt auf dem Handy.": "Interroge OpenStreetMap sur les lieux saisis. Seuls le lieu et la zone approximative de ton point de départ sont envoyés. Tout le reste demeure sur le téléphone.",
+    "Jetzt suchen": "Rechercher",
+    "Ort gefunden": "Lieu trouvé",
+    "Orte im Internet suchen": "Rechercher les lieux sur Internet"
   },
   "lebensmittel": {
     "Äpfel": "Pommes",

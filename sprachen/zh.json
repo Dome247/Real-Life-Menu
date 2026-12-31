@@ -776,11 +776,18 @@
     "Ich habe sie gelöscht, überall entfernen": "是我删除的，全部移除",
     "Am Handy hat sich noch etwas geändert. Es wird gleich nochmal abgeglichen.": "手机上又有改动，马上会再次同步。",
     "Weitere Möglichkeiten": "更多选项",
-    "Adressen aus deinen Kontakten sucht der PC erst, wenn eine Quest sie nennt.": "只有当任务提到联系人地址时，电脑才会查找。",
     "Auf der Karte anzeigen": "在地图上显示",
     "Auf diesem Handy": "在此手机上",
     "Der Kompass ist gerade ungenau. Beweg das Handy ein paar Mal in Form einer Acht.": "指南针目前不准确。请拿着手机画几次“8”字。",
-    "Noch nicht auf der Karte. Am Kabel sucht dein PC den Ort, das dauert ein paar Sekunden.": "尚未显示在地图上。连接数据线后，电脑会在几秒内查找该地点。"
+    "Noch nicht auf der Karte. Am Kabel sucht dein PC den Ort, das dauert ein paar Sekunden.": "尚未显示在地图上。连接数据线后，电脑会在几秒内查找该地点。",
+    "Adressen aus deinen Kontakten werden erst gesucht, wenn du es möchtest oder eine Quest sie nennt.": "只有在你要求或任务提到时，才会查找联系人的地址。",
+    "Andere Treffer": "其他结果",
+    "Die Ortssuche ist gerade nicht erreichbar. Sobald du wieder Netz hast, geht es von selbst weiter.": "地点搜索暂时不可用。恢复联网后会自动继续。",
+    "Falscher Ort? Andere Treffer suchen": "地点不对？查找其他结果",
+    "Fragt OpenStreetMap nach eingetragenen Orten. Dabei gehen nur der Ort und grob die Gegend deines Startorts hinaus. Alles andere bleibt auf dem Handy.": "向 OpenStreetMap 查询你输入的地点。只会发送该地点和你起点的大致区域，其他内容都留在手机上。",
+    "Jetzt suchen": "立即搜索",
+    "Ort gefunden": "已找到地点",
+    "Orte im Internet suchen": "联网查找地点"
   },
   "lebensmittel": {
     "Äpfel": "苹果",
