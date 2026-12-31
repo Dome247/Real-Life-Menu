@@ -33,7 +33,7 @@ function ConvertFrom-HandyZeilen([string]$text, [string[]]$spalten) {
         $z
     }
 }
-$script:HandySpalten = '_id', '_sync_id', 'original_id', 'allDay', 'dtstart', 'dtend', 'eventStatus', 'lastDate', 'deleted', 'rrule', 'eventLocation', 'title', 'description'
+$script:HandySpalten = '_id', '_sync_id', 'original_id', 'allDay', 'dtstart', 'dtend', 'eventStatus', 'lastDate', 'deleted', 'rrule', 'calendar_access_level', 'eventLocation', 'title', 'description'
 
 function ConvertFrom-HandyZeit([string]$ms, [bool]$ganztags) {
     $t = [DateTimeOffset]::FromUnixTimeMilliseconds([long]$ms)
@@ -77,9 +77,10 @@ function ConvertTo-HandyEintraege($zeilen, $folgen, [string]$geraet, [datetime]$
     foreach ($z in $zeilen) {
         $titel = ($z.title -replace '\s+', ' ').Trim()
         if (-not $titel -or -not $z.dtstart -or $z.deleted -eq '1' -or $z.eventStatus -eq '2') { continue }
+        $abo = $z.calendar_access_level -and [int]$z.calendar_access_level -lt 500   # abonniert, zum Beispiel Feiertage
         $ort = ($z.eventLocation -replace '\s+', ' ').Trim(); $notiz = ConvertFrom-HandyNotiz $z.description
         $neu = { param($zusatz, $art, $stand, $datum, $hinweis)
-            [pscustomobject]@{ id = "${geraet}:$($z._id)$zusatz"; sync = $(if ($z._sync_id) { "$($z._sync_id)$zusatz" } else { '' }); art = $art; stand = $stand; datum = $datum; hinweis = $hinweis } }
+            [pscustomobject]@{ id = "${geraet}:$($z._id)$zusatz"; sync = $(if ($z._sync_id) { "$($z._sync_id)$zusatz" } else { '' }); art = $art; stand = $stand; datum = $datum; hinweis = $hinweis; abo = $abo } }
         $m = [regex]::Match($titel, '^([^:\uFF1A]{2,20})\s*[:\uFF1A]\s*(\S.*)$')
         $vorsilbe = if ($m.Success) { $vorsilben[$m.Groups[1].Value.Trim().ToLower()] }
         if ($vorsilbe) {
@@ -111,6 +112,19 @@ function ConvertTo-HandyEintraege($zeilen, $folgen, [string]$geraet, [datetime]$
     }
 }
 
+# Quest zum selben Titel aus einem abonnierten Kalender, zum Beispiel der Feiertag vom letzten Jahr. Wie "vorgaenger" in Umwandler.java.
+function Get-HandyVorgaenger($e, $gemerkt, $quests) {
+    $frueher = @($gemerkt | Where-Object { $_.ziel } | ForEach-Object { $s = ConvertFrom-Json $_.stand; if ($s.titel -ceq $e.stand.titel -and -not $s.kategorie) { @{ ziel = $_.ziel; datum = [string]$s.datum } } } | Sort-Object { $_.datum } -Descending)
+    foreach ($f in $frueher) { $q = $quests | Where-Object { $_.id -eq $f.ziel } | Select-Object -First 1; if ($q) { return @{ quest = $q } } }
+    if ($frueher.Count) { @{ quest = $null } }
+}
+# Einträge aus abonnierten Kalendern gelten nur an ihrem Tag. Eigener Titel, Stern und Bild vom letzten Mal bleiben.
+function Set-WieFrueher($q, $v) {
+    Set-Termin $q $true
+    if (-not $v) { return }
+    foreach ($f in 'titel', 'symbol', 'feiertag', 'termin') { if ($null -ne $v.$f -and '' -ne [string]$v.$f) { $q | Add-Member $f $v.$f -Force } }
+    $q | Add-Member wie $(if ($v.wie) { $v.wie } else { $v.id }) -Force
+}
 # Was davon ist neu oder geändert? Abgelehntes und hier Gelöschtes kommt nicht wieder, solange es am Handy gleich bleibt.
 function Get-HandyNeues($eintraege, $gemerkt, $quests, $glossar) {
     $nachId = @{}; $nachSync = @{}
@@ -121,6 +135,7 @@ function Get-HandyNeues($eintraege, $gemerkt, $quests, $glossar) {
         if ($alt -and $alt.sync -and $e.sync -and $alt.sync -ne $e.sync) { $alt = $null }
         $text = ConvertTo-Json $e.stand -Compress
         if ($alt -and $alt.stand -ceq $text) { continue }
+        if ($e.abo -and -not $alt -and ($v = Get-HandyVorgaenger $e $gemerkt $quests) -and -not $v.quest) { continue }   # letztes Jahr gelöscht
         $r = [pscustomobject]@{ eintrag = $e; alt = $alt; text = $text; ziel = $null; an = $true; hinweis = $e.hinweis }
         if ($alt -and $alt.ziel) { $r.ziel = @($(if ($e.art -eq 'quest') { $quests } else { $glossar }) | Where-Object { $_.id -eq $alt.ziel }) | Select-Object -First 1 }
         if ($r.ziel) { $r.hinweis = (L 'Am Handy geändert') }
@@ -147,7 +162,7 @@ function Set-HandyGlossar($g, $e, $altText) {
 }
 # $zeilen aus Get-HandyNeues: an = übernehmen, sonst merken, dass es nicht gewünscht ist.
 function Save-HandyAuswahl($zeilen) {
-    $zaehler = @{ quests = 0; glossar = 0 }
+    $zaehler = @{ quests = 0; glossar = 0 }; $merkListe = (Read-HandyStand).eintraege
     $vorher = Get-DatenText; $merkVorher = if (Test-Path -LiteralPath $script:HandyDatei) { [IO.File]::ReadAllText($script:HandyDatei, $script:Utf8) } else { '' }
     if (@($zeilen | Where-Object an).Count) {
         Edit-Quests {
@@ -156,7 +171,7 @@ function Save-HandyAuswahl($zeilen) {
                 $e = $r.eintrag; $s = $e.stand; $alt = if ($r.alt -and $r.alt.ziel -and $r.ziel) { $r.alt.stand } else { '' }
                 if ($e.art -eq 'quest') {
                     $q = if ($r.ziel) { $ql | Where-Object { $_.id -eq $r.ziel.id } | Select-Object -First 1 }
-                    if ($q) { Set-HandyQuest $q $e $alt } else { $q = New-Quest -Titel $s.titel -Datum $e.datum -Zeit $s.zeit -Ort $s.ort -Notiz $s.notiz -Wiederholung $s.wiederholung -Bis $s.bis -Abstand $s.abstand; $ql.Add($q) }
+                    if ($q) { Set-HandyQuest $q $e $alt } else { $q = New-Quest -Titel $s.titel -Datum $e.datum -Zeit $s.zeit -Ort $s.ort -Notiz $s.notiz -Wiederholung $s.wiederholung -Bis $s.bis -Abstand $s.abstand; if ($e.abo) { Set-WieFrueher $q (Get-HandyVorgaenger $e $merkListe $ql).quest }; $ql.Add($q) }
                     $r.ziel = $q; $zaehler.quests++
                 } else {
                     # Zwei Einträge zur selben Person landen in einem.

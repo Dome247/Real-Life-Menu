@@ -26,7 +26,7 @@ final class Umwandler {
 
     static final class Eintrag {
         String id, sync = "", naechster = "";
-        boolean glossar, kontakt;
+        boolean glossar, kontakt, abo;   // abo: aus einem abonnierten Kalender wie Feiertage
         final Map<String, String> w = new HashMap<>();
         Eintrag(String id) { this.id = id; for (String f : FELDER) w.put(f, ""); }
         String stand() { StringBuilder b = new StringBuilder(); for (String f : FELDER) b.append(f.equals(FELDER[0]) ? "" : "\u0001").append(w.get(f)); return b.toString(); }
@@ -101,13 +101,14 @@ final class Umwandler {
 
     /** folgen: Beginn der nächsten Termine je Eintrag. vorsilben: klein geschrieben, zum Beispiel "ort" -> "ort". */
     static List<Eintrag> kalender(List<Map<String, String>> zeilen, Map<String, List<Long>> folgen, LocalDate heute, ZoneId zone, Map<String, String> vorsilben, String bisText) {
-        List<Eintrag> aus = new ArrayList<>();
+        List<Eintrag> aus = new ArrayList<>(); java.util.Set<String> abos = new java.util.HashSet<>();
         Pattern muster = Pattern.compile("^([^:\\uFF1A]{2,20})\\s*[:\\uFF1A]\\s*(\\S.*)$");
         for (Map<String, String> z : zeilen) {
             String titel = eng(z.get("title"));
             if (titel.isEmpty() || !da(z.get("dtstart")) || "1".equals(z.get("deleted")) || "2".equals(z.get("eventStatus"))) continue;
             String ort = eng(z.get("eventLocation")), notiz = notiz(z.get("description")), id = "t:" + z.get("_id"), sync = da(z.get("_sync_id")) ? "s:" + z.get("_sync_id") : "";
             Matcher m = muster.matcher(titel);
+            if (da(z.get("calendar_access_level")) && Integer.parseInt(z.get("calendar_access_level")) < 500) abos.add(id);
             String vorsilbe = m.matches() ? vorsilben.get(m.group(1).trim().toLowerCase(Locale.ROOT)) : null;
             if (vorsilbe != null) {
                 Eintrag e = new Eintrag(id); e.sync = sync; e.glossar = true;
@@ -141,6 +142,7 @@ final class Umwandler {
             }
             aus.add(quest(id, sync, titel, tag, tag, uhr, ort, notiz, "", 0, ""));
         }
+        for (Eintrag e : aus) e.abo = abos.contains(e.id.split("/")[0]);
         return aus;
     }
     private static Eintrag quest(String id, String sync, String titel, LocalDate datum, LocalDate naechster, String zeit, String ort, String notiz, String art, int abstand, String bis) {
@@ -202,10 +204,31 @@ final class Umwandler {
                 Map<String, Object> x = suche(e.glossar ? glossar : quests, alt[0]); ziel = alt[0];
                 if (x != null) aendern(x, e, alt[1].split("\u0001", -1));
             } else if (e.glossar) ziel = insGlossar(glossar, namen, e, neueId);
-            else if (!gibtEs(quests, e)) { Map<String, Object> q = neueQuest(e, neueId.get()); quests.add(q); ziel = feld(q, "id"); }
+            else if (!gibtEs(quests, e)) {
+                String frueher = e.abo ? vorgaenger(gemerkt, quests, e) : ""; Map<String, Object> v = frueher.isEmpty() ? null : suche(quests, frueher);
+                if (!frueher.isEmpty() && v == null) ziel = frueher;   // letztes Jahr gelöscht, kommt nicht wieder
+                else { Map<String, Object> q = neueQuest(e, neueId.get()); if (e.abo) wieFrueher(q, v); quests.add(q); ziel = feld(q, "id"); }
+            }
             gemerkt.remove(schluessel); gemerkt.put(e.id, new String[] {ziel, stand, e.sync}); anders = true;
         }
         return anders;
+    }
+    /** Quest zum selben Titel aus einem abonnierten Kalender, zum Beispiel der Feiertag vom letzten Jahr. Sind alle gelöscht, die Kennung einer gelöschten. */
+    private static String vorgaenger(Map<String, String[]> gemerkt, List<Map<String, Object>> quests, Eintrag e) {
+        String weg = "", da = "", tag = "";
+        for (String[] g : gemerkt.values()) {
+            String[] s = g[1].split("\u0001", -1);
+            if (g[0].isEmpty() || !s[0].equals(e.w.get("titel")) || s.length > 9 && !s[9].isEmpty()) continue;
+            if (suche(quests, g[0]) == null) weg = g[0]; else if (s[1].compareTo(tag) >= 0) { da = g[0]; tag = s[1]; }
+        }
+        return da.isEmpty() ? weg : da;
+    }
+    /** Einträge aus abonnierten Kalendern gelten nur an ihrem Tag. Eigener Titel, Stern und Bild vom letzten Mal bleiben. */
+    private static void wieFrueher(Map<String, Object> q, Map<String, Object> v) {
+        if (feld(q, "zeit").isEmpty() && !feld(q, "wiederholung").equals("jaehrlich")) q.put("termin", true);
+        if (v == null) return;
+        for (String f : new String[] {"titel", "symbol", "feiertag", "termin"}) if (v.get(f) != null && !feld(v, f).isEmpty()) q.put(f, v.get(f));
+        q.put("wie", feld(v, "wie").isEmpty() ? feld(v, "id") : feld(v, "wie"));
     }
     private static boolean gibtEs(List<Map<String, Object>> quests, Eintrag e) {
         String art = e.w.get("wiederholung"), wer = e.w.get("wer");

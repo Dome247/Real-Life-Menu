@@ -76,7 +76,7 @@
   "fussball": ["fussball", "stadion", "turnier"],
   "tanzen": ["tanzen", "tanzkurs", "disco", "club"],
   "feuerwerk": ["silvester", "feuerwerk", "neujahr"],
-  "friedhof": ["friedhof", "grab", "beerdigung", "trauerfeier"],
+  "friedhof": ["friedhof", "grab", "beerdigung", "trauerfeier", "volkstrauertag", "totensonntag"],
   "freunde": ["treffen", "=besuch", "freunde", "verabredung", "kennenlernen"],
   "idee": ["idee", "ideen", "ueberlegen", "planen", "brainstorming"]
 }

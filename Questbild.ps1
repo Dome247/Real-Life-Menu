@@ -56,10 +56,18 @@ function Set-QuestBild([string]$id, [string]$bild) {
 # Reihenfolge: selbst gewählt, von der KI beim Eintragen vorgeschlagen, passend zum Titel, sonst allgemein
 function Get-BildName($q) {
     $eigen = (Get-QuestBilder)[[string]$q.id]
+    if (-not $eigen -and $q.wie) { $eigen = (Get-QuestBilder)[[string]$q.wie] }   # Feiertag: das Bild vom letzten Jahr
     if ($eigen -and (Get-SymbolDatei $eigen)) { return $eigen }
     if ($q.symbol -and $script:Symbole.Contains([string]$q.symbol)) { return [string]$q.symbol }
     $s = Find-Symbol $q.titel
     if ($s) { $s } elseif ($q.bonus) { 'bonus' } elseif (Test-Termin $q) { 'termin' } else { 'aufgabe' }
+}
+# Gesetzliche Feiertage tragen einen goldenen Stern in der Ecke.
+function New-Feiertagsstern([int]$groesse) {
+    $d = [Math]::Max(11, [Math]::Round($groesse * 0.36))
+    $r = New-Object Windows.Controls.Border; $r.Width = $d; $r.Height = $d; $r.CornerRadius = $d / 2; $r.HorizontalAlignment = 'Right'; $r.VerticalAlignment = 'Bottom'; $r.Margin = '0,0,1,1'; $r.Background = New-Pinsel (ConvertTo-Farbe '#180F0C')
+    $s = New-Object Windows.Shapes.Path; $s.Data = [Windows.Media.Geometry]::Parse('M 12,1 15.2,8.2 23,9 17.1,14.2 18.8,22 12,18 5.2,22 6.9,14.2 1,9 8.8,8.2 Z'); $s.Stretch = 'Uniform'; $s.Margin = [Math]::Max(1.5, $d * 0.13); $s.Fill = New-Pinsel (ConvertTo-Farbe '#FFCB3D')
+    $r.Child = $s; $r
 }
 function Get-SymbolDatei([string]$name) {
     if ($name -notmatch '^[a-z0-9-]+$') { return }
@@ -83,6 +91,7 @@ function New-Kalenderbild($e, [int]$groesse, [int]$feld) {
     # Rahmen: Termine in der Akzentfarbe, Bonusquests in ihrer Farbe
     $rand = New-Object Windows.Controls.Border; $rand.CornerRadius = 4; $rand.BorderThickness = 1
     $rand.SetResourceReference([Windows.Controls.Border]::BorderBrushProperty, $(if ($q.bonus) { 'Bonus' } elseif (Test-Termin $q) { 'Akzent' } else { 'Rand' })); [void]$g.Children.Add($rand)
+    if ($q.feiertag) { [void]$g.Children.Add((New-Feiertagsstern $groesse)) }
     if ($e.fertig) {
         $b.Opacity = 0.4
         $h = New-Text ([string][char]0xE73E) 'Fertig' ([Math]::Max(13, $groesse * 0.45)); $h.FontFamily = 'Segoe MDL2 Assets'; $h.Foreground = New-Pinsel (ConvertTo-Farbe '#8FD175'); $h.HorizontalAlignment = 'Center'; $h.VerticalAlignment = 'Center'; [void]$g.Children.Add($h)
@@ -120,6 +129,7 @@ function Update-QuestBildfeld($q, [bool]$glossar) {
     $bu.FBild.Visibility = if ($q) { 'Visible' } else { 'Collapsed' }; $bu.KBild.Visibility = $bu.FBild.Visibility
     if (-not $q) { return }
     $bu.FBild.Content = New-Bildfeld (Get-Symbolbild $(if ($glossar) { Get-GlossarBild $q @(Get-Kategorien) } else { Get-BildName $q })) 64 $(if ($glossar) { 32 } else { 5 })
+    if (-not $glossar -and $q.feiertag) { $g = New-Object Windows.Controls.Grid; $b = $bu.FBild.Content; $bu.FBild.Content = $g; [void]$g.Children.Add($b); [void]$g.Children.Add((New-Feiertagsstern 64)) }
     $bu.KBild.Header = if ($script:zeichnung -and $script:zeichnung.id -eq $q.id) { (L 'Logo wird gezeichnet …') } elseif ($q.id -in @($script:zeichenSchlange | ForEach-Object id)) { (L 'Logo ist vorgemerkt …') } else { (L 'Bild ändern …') }
 }
 

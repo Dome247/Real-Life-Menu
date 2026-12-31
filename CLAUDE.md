@@ -23,6 +23,7 @@ Persönliche Daten liegen in `~\Questleiste-Daten`, nie im Repo. Keine echten Qu
   Mit `-Abstand 3` nur jedes dritte Mal ab `-Datum`: `woechentlich -Abstand 3` heißt alle 3 Wochen.
   `nachErledigung` mit `-Abstand 3`: kommt 3 Tage nach dem Abhaken wieder. `chronik` zeigt alles Erledigte.
 - Bonusquests (Freiwilliges, Belohnungen) mit `-Bonus`; sie haben eine eigene Rubrik und zählen nicht im Fortschritt.
+- `-Feiertag` setzt den goldenen Stern für gesetzliche Feiertage (immer ein Termin).
 - Ohne `-Datum` landet die Aufgabe im Notizbuch (langfristig, nicht aktiv). Längere Notizen kommen in `-Notiz`.
 - `glossar` mit Titel legt einen Eintrag an oder ergänzt ihn, ohne Titel zeigt es alle. Wissen gehört ins Glossar, Aufgaben sind Quests.
 - `-Ort` füllt die Minimap: nur echte Orte, Adressen, Gebiete oder der Name eines besonderen Orts aus dem Glossar.
@@ -80,6 +81,8 @@ Zur Kalenderwahl stehen nur Kalender mit mindestens einem Termin (`leer` in `Que
 PowerShell unterscheidet bei Funktionsnamen keine Großbuchstaben. Zwei Dateien dürfen deshalb nie denselben Namen in anderer Schreibweise haben, die zuletzt geladene gewinnt.
 
 Solange das Handy angesteckt ist, hört `Handy.ps1` per `logcat` mit (Lauf `horchen`): Die App schreibt nach jedem Speichern nur Standnummer und Anfang der Kennung ins Protokoll, nie Inhalte, dann wird sofort abgeglichen. Sobald ein anderes adb läuft (Anschluss 5037), wird das Handy losgelassen.
+
+Abonnierte Kalender (Zugriff unter 500, zum Beispiel Feiertage): Einträge werden Termine. Was gelöscht wurde, kommt unter demselben Titel auch im nächsten Jahr nicht wieder, sonst erbt der neue Eintrag Titel, Stern (`feiertag`) und Bild (`wie` = Kennung der früheren Quest). `Get-HandyVorgaenger` und `Set-WieFrueher` in `Handy.ps1`, `vorgaenger` und `wieFrueher` in `Umwandler.java`, Änderungen immer in beiden.
 
 Handy-Kalender: `Handy.ps1` liest per adb, am Handy wird nie etwas geändert. Filter laufen auf dem PC, nie in der Shell des Handys. adb wird beim Nutzer geladen und nur mit Unterschrift von Google benutzt; es gehört nicht ins Repo.
 

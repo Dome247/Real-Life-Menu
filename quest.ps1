@@ -16,6 +16,7 @@ param(
     [int]$Abstand,    # nachErledigung: Tage bis zum nächsten Mal. Sonst: jede wievielte Woche, jeder wievielte Monat, ...
     [switch]$Bonus,   # bei aendern auch -Bonus:$false
     [switch]$Termin,  # gilt nur an diesem Tag, auch ohne Uhrzeit. Bei aendern auch -Termin:$false
+    [switch]$Feiertag, # goldener Stern am Bild, für gesetzliche Feiertage. Bei aendern auch -Feiertag:$false
     [ValidateRange(0, 5)][int]$Sterne, # nur für glossar: eigene Bewertung, 0 = keine
     [string]$Bis      # letzter Tag einer Serie, yyyy-MM-dd
 )
@@ -35,7 +36,8 @@ switch ($Befehl) {
         if ($Wiederholung -and -not $Datum) { throw 'Eine Wiederholung braucht ein Startdatum.' }
         if ($Wiederholung -eq 'nachErledigung' -and $Abstand -lt 1) { throw 'nachErledigung braucht -Abstand in Tagen.' }
         $q = New-Quest -Titel $Titel -Datum $Datum -Zeit $Zeit -Ort $Ort -Notiz $Notiz -Wiederholung $Wiederholung -Bis $Bis -Bonus $Bonus -Abstand $Abstand -Wer $Wer
-        if ($Termin) { Set-Termin $q $true }
+        if ($Termin -or $Feiertag) { Set-Termin $q $true }
+        if ($Feiertag) { $q | Add-Member feiertag $true }
         Edit-Quests { param($liste, $gl, $kl) if ($Feld) { Set-Feldwert $q (Find-Feld $Feld $gl $kl).schluessel $Wert }; $liste.Add($q); [void]@(Add-FeldEintraege $gl $kl $q) }
         "Eingetragen: $($q.id)  $Datum $Zeit $Titel"
     }
@@ -53,6 +55,7 @@ switch ($Befehl) {
             }
             if ($neu.ContainsKey('Wiederholung') -or $neu.ContainsKey('Abstand')) { Set-Wiederholung $q $(if ($neu.ContainsKey('Wiederholung')) { $Wiederholung } else { $q.wiederholung }) $Abstand $Datum }
             if ($neu.ContainsKey('Termin')) { Set-Termin $q ([bool]$neu['Termin']) }
+            if ($neu.ContainsKey('Feiertag')) { $q | Add-Member feiertag ([bool]$neu['Feiertag']) -Force }
             if ($neu.ContainsKey('Bonus')) { $q | Add-Member bonus ([bool]$neu['Bonus']) -Force }
             if ($q.wiederholung -and -not $q.datum) { throw 'Eine Wiederholung braucht ein Startdatum.' }
         }

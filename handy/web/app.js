@@ -88,7 +88,7 @@ function glossarBild(g) {
 }
 function bildName(q) {
   if (gewaehlt(q.id)) return gewaehlt(q.id);
-  const a = daten.aussehen || {}, eigen = eigenesBild(q.id); if (eigen && (SYMBOLE[eigen] || (a.logos || {})[eigen])) return eigen;
+  const a = daten.aussehen || {}, eigen = eigenesBild(q.id) || (q.wie ? eigenesBild(q.wie) : '');   // wie: Feiertag vom letzten Jahr if (eigen && (SYMBOLE[eigen] || (a.logos || {})[eigen])) return eigen;
   if (q.symbol && SYMBOLE[q.symbol]) return q.symbol;
   const k = sprache + q.titel;
   if (!(k in symbole)) symbole[k] = Logik.findeSymbol(q.titel, [SYMBOLE_SPRACHE[sprache] || {}, SYMBOLE]);
@@ -113,7 +113,8 @@ function bildQuelle(n) {
   if (!fotoSpeicher.get(n)) fotoSpeicher.set(n, speicher.foto(n));
   return fotoSpeicher.get(n) ? 'data:image/jpeg;base64,' + fotoSpeicher.get(n) : 'symbole/aufgabe.jpg';
 }
-const bild = (q, klasse) => ladeBild(bildQuelle(bildName(q)), 'symbole/aufgabe.jpg', klasse);
+// Gesetzliche Feiertage tragen einen goldenen Stern in der Ecke.
+const bild = (q, klasse) => { const b = ladeBild(bildQuelle(bildName(q)), 'symbole/aufgabe.jpg', klasse); return q.feiertag ? el('span', { klasse: 'mitstern' }, b) : b; };
 
 // --- Bausteine ---
 function wiederholText(q) {

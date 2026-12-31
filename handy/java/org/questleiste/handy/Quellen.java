@@ -29,7 +29,7 @@ import org.json.JSONObject;
 /** Holt Neues aus Kalender und Kontakten. Die App hat nur Leserechte, Android lässt sie dort nichts ändern. */
 final class Quellen {
     private static final Object SPERRE = new Object();
-    private static final String[] SPALTEN = {"_id", "_sync_id", "allDay", "dtstart", "dtend", "eventStatus", "lastDate", "deleted", "rrule", "eventLocation", "title", "description"};
+    private static final String[] SPALTEN = {"_id", "_sync_id", "allDay", "dtstart", "dtend", "eventStatus", "lastDate", "deleted", "rrule", "calendar_access_level", "eventLocation", "title", "description"};
 
     static boolean darf(Context c, String recht) { return c.checkSelfPermission(recht) == PackageManager.PERMISSION_GRANTED; }
 
