@@ -26,6 +26,7 @@ Persönliche Daten liegen in `~\Questleiste-Daten`, nie im Repo. Keine echten Qu
 - Jährliches mit wanderndem Datum: `-Wiederholung jaehrlich -Regel ostern+39` (Tage ab Ostersonntag), `advent-14` (Tage ab dem ersten Advent), `5.2.0` (zweiter Sonntag im Mai). `-Datum` muss dazu passen. Gerechnet wird mit `Get-Regeltag` in `questlib.ps1` und `regelTag` in `logik.js`, Änderungen immer in beiden.
 - `-Feiertag` setzt den goldenen Stern für gesetzliche Feiertage (immer ein Termin).
 - Ohne `-Datum` landet die Aufgabe im Notizbuch (langfristig, nicht aktiv). Längere Notizen kommen in `-Notiz`.
+- Zeitmessung: `start -Id`, `pause -Id`, `abbruch -Id`, `fertig -Id` beendet und hakt ab, `zeiten` zeigt die Übersicht.
 - `glossar` mit Titel legt einen Eintrag an oder ergänzt ihn, ohne Titel zeigt es alle. Wissen gehört ins Glossar, Aufgaben sind Quests.
 - `-Ort` füllt die Minimap: nur echte Orte, Adressen, Gebiete oder der Name eines besonderen Orts aus dem Glossar.
 - Besonderer Ort: `glossar -Titel 'Zuhause' -Kategorie 'Besondere Orte' -Ort 'Lindenstraße 5, Lüneburg'`.
@@ -62,6 +63,8 @@ Karte: Rohkacheln kommen von OpenFreeMap (nie von `tile.openstreetmap.org`, dort
 Auf der Karte stehen von den Quests nur aktive: heute dran und offen, dazu die verfolgte. Regel in `Weltkarte.ps1` (`aktiv`) und `handy\web\app.js` (`kartenZiele`), Änderungen immer in beiden. Ausgeblendetes (`Test-KarteAus` am PC, `zeigt` am Handy) merkt sich jedes Gerät für sich. Einträge mit `quelle` = `google` kommen aus `Rezension.ps1`; `lage` hält Koordinaten und die Adresse, zu der sie gehören.
 
 Kategorien sind über `ober` in der Liste `kategorien` verschachtelt (`Get-Ober`, `Get-Teilbaum`, `Get-Kategoriebaum` in `questlib.ps1`, `ober`, `teilbaum`, `kategoriebaum` in `logik.js`, Änderungen immer in beiden). Das Feld in Quests gehört der obersten. Bilder je Kategorie liegen in `bilder.json` unter `kat:<Name>` und gelten für Einträge ohne eigenes Bild (`Get-KategorieBild`). `karteAus` nennt immer einzelne Kategorien, ein Schalter im Kartenmenü setzt den ganzen Teilbaum (`Get-Kartenmenue` am PC, `kartenMenue` am Handy). Namen von Personenkategorien gehen nie an ChatGPT.
+
+Gemessene Zeiten liegen als `zeiten` in `quests.json`, ein Eintrag je Durchgang mit Sekunden je Tag. Gerechnet wird in `questlib.ps1` (`Get-Zeitteile` bis `Get-Zeitstatistik`) und `logik.js` (`zeitTeile` bis `zeitStatistik`), Änderungen immer in beiden. Es läuft immer nur eine Messung. Abhaken oder Löschen beendet sie von selbst (`Close-Zeiten` in `Edit-Quests`, `schliesseZeiten` in `aendern`), Abbrechen verwirft sie. Beim Abgleich gilt je Durchgang die spätere Änderung (`Merge-Zeiten`). Oberfläche: `Zeiten.ps1` und der Teil „Zeitmessung“ in `app.js`; Dauer verbessern gibt es nur am PC.
 
 Wetterregeln stehen in `Wetter.ps1`: Schwellen für heute in `Get-TagesHinweise`, für die nächsten Tage in `Get-AusblickHinweise`.
 

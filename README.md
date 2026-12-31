@@ -16,6 +16,7 @@ zum Abhaken, mit Spracheingabe. Läuft mit dem in Windows enthaltenen PowerShell
 - Klick auf eine Quest öffnet sie im Questbuch, Klick auf die Raute davor hakt sie ab
 - Wiederholungen: täglich bis jährlich (Geburtstage), in eigenen Abständen wie „alle 3 Wochen“ oder „drei Tage nach dem Abhaken wieder“, zum Beispiel fürs Blumengießen
 - Chronik: alles Erledigte nach Tagen sortiert und durchsuchbar
+- Zeitmessung: Aufgabe starten, pausieren, beenden oder abbrechen. Die Zeitübersicht in der Chronik zeigt, womit du wie viel Zeit verbringst und wie lange etwas im Schnitt dauert
 - Quests mit Feldern für Wann, Wo und Wer, alles Weitere im freien Text. Jede eigene Glossar-Kategorie kann ein weiteres Feld werden,
   zum Beispiel „Werkzeug“ als „Womit“. Welche Felder zu sehen sind, lässt sich für jede Quest einzeln wählen.
 - Suche in Quests und Glossar. Im Glossar steht unter „Aktuell“, was bald in Quests vorkommt oder neu ist, dazu täglich wechselnde Einträge.

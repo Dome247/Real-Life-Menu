@@ -1,6 +1,6 @@
 ﻿# Befehle zum Eintragen und Ändern. Beispiele stehen in CLAUDE.md.
 param(
-    [Parameter(Position = 0)][ValidateSet('liste', 'neu', 'aendern', 'fertig', 'offen', 'loeschen', 'glossar', 'chronik', 'gegessen')][string]$Befehl = 'liste',
+    [Parameter(Position = 0)][ValidateSet('liste', 'neu', 'aendern', 'fertig', 'offen', 'loeschen', 'glossar', 'chronik', 'gegessen', 'start', 'pause', 'abbruch', 'zeiten')][string]$Befehl = 'liste',
     [string]$Id, [string]$Titel,
     [string]$Datum,   # yyyy-MM-dd, leer = Notizbuch
     [string]$Zeit,    # HH:mm
@@ -72,6 +72,12 @@ switch ($Befehl) {
         "${Befehl}: $Id"
     }
     'chronik' { Get-Chronik @(Get-Quests) | ForEach-Object { "$($_.tag)  $($_.quest.titel)" } }
+    { $_ -in 'start', 'pause', 'abbruch' } {
+        # Zeitmessung einer Quest. »fertig« beendet sie und hakt ab.
+        Edit-Quests { param($ql, $gl, $kl, $el, $zl) $q = $ql | Where-Object { $_.id -eq $Id }; if (-not $q) { throw "Keine Quest mit der ID $Id gefunden." }; Set-Zeit $zl $q $Befehl }
+        "${Befehl}: $Id"
+    }
+    'zeiten' { (Get-Zeitstatistik @(Get-Zeiten) @(Get-Quests) '0000' '9999').liste | ForEach-Object { "$(Get-Zeittext $_.sek)  $([int](100 * $_.anteil)) %  $($_.titel)$(if ($_.male) { "  ($($_.male)-mal, im Schnitt $(Get-Zeittext $_.schnitt))" })" } }
     'gegessen' {
         # Ohne Titel: alles Gegessene. Mit Titel: im Gourmet-Event abhaken.
         if (-not $Titel) { Get-Gegessen | Sort-Object tag | ForEach-Object { "$($_.tag)  $($_.name)" }; break }

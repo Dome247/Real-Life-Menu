@@ -50,7 +50,7 @@ function Write-Daten([string]$json) {
     else { [IO.File]::Move($tmp, $script:QuestDatei) }
 }
 
-# Lädt, ändert und speichert. Der Block bekommt Quests, Glossar, Kategorien und Gegessenes als List[object] und ändert sie direkt.
+# Lädt, ändert und speichert. Der Block bekommt Quests, Glossar, Kategorien, Gegessenes und gemessene Zeiten als List[object] und ändert sie direkt.
 function Edit-Quests([scriptblock]$Aenderung) {
     Invoke-Gesperrt {
         $questListe = New-Object 'System.Collections.Generic.List[object]'
@@ -62,10 +62,14 @@ function Edit-Quests([scriptblock]$Aenderung) {
         foreach ($eintrag in @(Get-Kategorien)) { $kategorieListe.Add($eintrag) }
         $essListe = New-Object 'System.Collections.Generic.List[object]'
         foreach ($eintrag in @(Get-Gegessen)) { $essListe.Add($eintrag) }
-        & $Aenderung $questListe $glossarListe $kategorieListe $essListe
+        $zeitListe = New-Object 'System.Collections.Generic.List[object]'
+        foreach ($eintrag in @(Get-Zeiten)) { $zeitListe.Add($eintrag) }
+        $zeitWache = Get-Zeitwache $questListe $zeitListe
+        & $Aenderung $questListe $glossarListe $kategorieListe $essListe $zeitListe
+        Close-Zeiten $questListe $zeitListe $zeitWache
         # Neues und Geändertes merkt sich den Tag, das Glossar zeigt es zuerst.
         foreach ($eintrag in $glossarListe) { if ((ConvertTo-Json $eintrag -Compress) -cne $vorher[$eintrag.id]) { $eintrag | Add-Member stand (ConvertTo-Tag (Get-Date)) -Force } }
-        Write-Daten (ConvertTo-Json -InputObject ([pscustomobject]@{ quests = $questListe.ToArray(); glossar = $glossarListe.ToArray(); kategorien = $kategorieListe.ToArray(); gegessen = $essListe.ToArray() }) -Depth 6)
+        Write-Daten (ConvertTo-Json -InputObject ([pscustomobject]@{ quests = $questListe.ToArray(); glossar = $glossarListe.ToArray(); kategorien = $kategorieListe.ToArray(); gegessen = $essListe.ToArray(); zeiten = $zeitListe.ToArray() }) -Depth 6)
     }
 }
 
@@ -519,6 +523,84 @@ function Set-QuestFertig([string]$Id, [bool]$Fertig, [datetime]$Tag) {
         Set-FertigFeld $q $Fertig $Tag
     }
 }
+# --- Zeitmessung ---
+# Ein Eintrag je Durchgang: quest, titel, stand (laeuft, pause, fertig), seit (Beginn des laufenden Abschnitts), teile (Sekunden je Tag), geaendert.
+# seit und geaendert sind Sekunden seit 1970, so passen PC und Handy zusammen. Es läuft immer nur eine Messung, eine neue hält die alte an.
+# Wie "zeit..." in logik.js, Änderungen immer in beiden.
+function Get-Zeiten { $t = Get-DatenText; if ($t) { foreach ($z in (ConvertFrom-Json $t).zeiten) { if ($z) { $z } } } }
+function Get-Jetzt { [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() }
+function Get-Zeitteile($z, [int64]$bis) {
+    $summe = [ordered]@{}; foreach ($t in $z.teile) { if ($t) { $summe[[string]$t.tag] = [int64]$summe[[string]$t.tag] + [int64]$t.sek } }
+    if ($z.stand -eq 'laeuft') {
+        # Über Mitternacht zählt jeder Tag für sich.
+        $von = [int64]$z.seit
+        while ($von -lt $bis) {
+            $tag = [DateTimeOffset]::FromUnixTimeSeconds($von).LocalDateTime.Date; $ende = [Math]::Min($bis, (New-Object DateTimeOffset $tag.AddDays(1)).ToUnixTimeSeconds())
+            $k = ConvertTo-Tag $tag; $summe[$k] = [int64]$summe[$k] + $ende - $von; $von = $ende
+        }
+    }
+    foreach ($k in @($summe.Keys)) { [pscustomobject]@{ tag = $k; sek = [int64]$summe[$k] } }
+}
+function Get-Zeitsumme($z, [int64]$bis) { $s = [int64]0; foreach ($t in @(Get-Zeitteile $z $bis)) { $s += $t.sek }; $s }
+function Get-OffeneZeit($zeiten, [string]$quest) { $zeiten | Where-Object { $_ -and $_.quest -eq $quest -and $_.stand -ne 'fertig' } | Select-Object -First 1 }
+function Set-Zeitstand($z, [string]$stand, [int64]$jetzt) { $z.teile = @(Get-Zeitteile $z $jetzt); $z.seit = $(if ($stand -eq 'laeuft') { $jetzt } else { 0 }); $z.stand = $stand; $z.geaendert = $jetzt }
+# $was: start (auch weitermachen), pause, ende, abbruch (die Messung zählt nicht)
+function Set-Zeit($zl, $q, [string]$was, [int64]$jetzt = (Get-Jetzt)) {
+    $z = Get-OffeneZeit $zl $q.id
+    if ($was -eq 'start') {
+        if ($z -and $z.stand -eq 'laeuft') { return }
+        foreach ($x in @($zl | Where-Object { $_.stand -eq 'laeuft' })) { Set-Zeitstand $x 'pause' $jetzt }
+        if (-not $z) { $z = [pscustomobject]@{ id = [guid]::NewGuid().ToString('N').Substring(0, 8); quest = [string]$q.id; titel = [string]$q.titel; stand = 'pause'; seit = 0; teile = @(); geaendert = 0 }; $zl.Add($z) }
+        Set-Zeitstand $z 'laeuft' $jetzt
+    }
+    elseif (-not $z) { return }
+    elseif ($was -eq 'abbruch') { [void]$zl.Remove($z) }
+    elseif ($was -eq 'ende') { $z.titel = [string]$q.titel; Set-Zeitstand $z 'fertig' $jetzt }
+    elseif ($z.stand -eq 'laeuft') { Set-Zeitstand $z 'pause' $jetzt }
+}
+# Der Tag, an dem Beenden abhakt: heute, nur eine Serie von gestern, die über Mitternacht lief, an ihrem eigenen Tag.
+function Get-Zeittag($z, $q, [datetime]$heute) {
+    if (-not $z -or -not (Test-FesteSerie $q) -or (Test-SerieAmTag $q $heute)) { return $heute }
+    $erster = @(Get-Zeitteile $z (Get-Jetzt))[0]; if ($erster -and (Test-SerieAmTag $q (ConvertFrom-Tag $erster.tag))) { ConvertFrom-Tag $erster.tag } else { $heute }
+}
+function Complete-Zeit($ql, $zl, [string]$id, [datetime]$heute) {
+    $q = $ql | Where-Object { $_.id -eq $id }; if (-not $q) { throw (L "Keine Quest mit der ID {0} gefunden." $id) }
+    $tagZ = Get-Zeittag (Get-OffeneZeit $zl $id) $q $heute; Set-Zeit $zl $q 'ende'; Set-FertigFeld $q $true $tagZ
+}
+# Wer eine Quest anderswo abhakt oder löscht, beendet damit auch ihre Messung. Verglichen wird, wie oft sie vorher erledigt war.
+function Get-Erledigtzahl($q) { @(@($q.erledigtTage) + $q.erledigtAm | Where-Object { $_ }).Count }
+function Get-Zeitwache($ql, $zl) { $w = @{}; foreach ($z in $zl) { if ($z.stand -ne 'fertig') { $w[[string]$z.quest] = Get-Erledigtzahl ($ql | Where-Object { $_.id -eq $z.quest }) } }; $w }
+function Close-Zeiten($ql, $zl, $wache) {
+    foreach ($z in @($zl | Where-Object { $_.stand -ne 'fertig' })) {
+        $q = $ql | Where-Object { $_.id -eq $z.quest } | Select-Object -First 1
+        if (-not $q -or $q.beendet -or ($wache.ContainsKey([string]$z.quest) -and (Get-Erledigtzahl $q) -gt $wache[[string]$z.quest])) { Set-Zeitstand $z 'fertig' (Get-Jetzt) }
+    }
+}
+# Von Hand verbesserte Dauer, bei mehreren Tagen im gleichen Verhältnis
+function Set-Zeitdauer($z, [int64]$sekunden) {
+    $j = Get-Jetzt; $teileZ = @(Get-Zeitteile $z $j); $alt = Get-Zeitsumme $z $j; if (-not $teileZ.Count) { return }
+    $rest = $sekunden; for ($i = $teileZ.Count - 1; $i -gt 0; $i--) { $n = [int64]$(if ($alt) { [Math]::Floor($sekunden * $teileZ[$i].sek / $alt) } else { 0 }); $teileZ[$i].sek = $n; $rest -= $n }
+    $teileZ[0].sek = $rest; $z.teile = $teileZ; if ($z.stand -eq 'laeuft') { $z.seit = $j }; $z.geaendert = $j
+}
+# Gleichnamige Quests zählen zusammen, sonst stünde jeder Einkauf einzeln da. Der Schnitt nimmt nur beendete Durchgänge.
+function Get-Zeitstatistik($zeiten, $quests, [string]$von, [string]$bis, [int64]$jetzt = (Get-Jetzt)) {
+    $namen = @{}; foreach ($q in $quests) { $namen[[string]$q.id] = [string]$q.titel }; $je = [ordered]@{}; $tage = @{}; $summe = [int64]0
+    foreach ($z in $zeiten) {
+        if (-not $z) { continue }
+        $titel = if ($namen[[string]$z.quest]) { $namen[[string]$z.quest] } else { [string]$z.titel }; $alleTeile = @(Get-Zeitteile $z $jetzt); $drin = @($alleTeile | Where-Object { [string]::CompareOrdinal($_.tag, $von) -ge 0 -and [string]::CompareOrdinal($_.tag, $bis) -le 0 })
+        if (-not $drin.Count) { continue }
+        $k = $titel.Trim().ToLowerInvariant(); if (-not $je.Contains($k)) { $je[$k] = [pscustomobject]@{ titel = $titel.Trim(); quest = ''; sek = [int64]0; anteil = 0.0; male = 0; dauer = [int64]0; schnitt = [int64]0 } }
+        $e = $je[$k]; $e.quest = [string]$z.quest; foreach ($t in $drin) { $e.sek += $t.sek; $summe += $t.sek; $tage[$t.tag] = [int64]$tage[$t.tag] + $t.sek }
+        if ($z.stand -eq 'fertig') { $e.male++; foreach ($t in $alleTeile) { $e.dauer += $t.sek } }
+    }
+    foreach ($e in $je.Values) { if ($summe) { $e.anteil = $e.sek / $summe }; if ($e.male) { $e.schnitt = [int64][Math]::Floor($e.dauer / $e.male + 0.5) } }
+    [pscustomobject]@{ summe = $summe; tage = $tage; liste = @($je.Values | Sort-Object @{ e = { $_.sek }; Descending = $true }, titel) }
+}
+function Get-Zeittext([int64]$sek) {
+    if ($sek -lt 60) { return (L '{0} Sek.' $sek) }
+    $m = [int64][Math]::Floor($sek / 60 + 0.5); if ($m -lt 60) { (L '{0} Min.' $m) } elseif ($m % 60) { (L '{0} Std. {1} Min.' ([Math]::Floor($m / 60)) ($m % 60)) } else { (L '{0} Std.' ([Math]::Floor($m / 60))) }
+}
+function Get-Uhrtext([int64]$sek) { $h = [Math]::Floor($sek / 3600); $r = '{0:00}:{1:00}' -f [Math]::Floor($sek % 3600 / 60), ($sek % 60); if ($h) { "${h}:$r" } else { $r } }
 # --- Freitext (getippt oder diktiert) in Quests zerlegen -------------------------------------------
 # "Heute Quest Fahrrad putzen und Pflanzen umtopfen, dann Bonusquest Eis essen"
 $script:Wochentage = 'sonntag', 'montag', 'dienstag', 'mittwoch', 'donnerstag', 'freitag', 'samstag'

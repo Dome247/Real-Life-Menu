@@ -6,7 +6,7 @@ $script:befehlSchlange = New-Object System.Collections.Queue
 $script:letzterBefehl = ''
 $script:rueck = $null          # Stand vor dem letzten Befehl
 
-$script:BefehlSchema = '{"type":"object","properties":{"aktionen":{"type":"array","items":{"type":"object","properties":{"art":{"type":"string","enum":["quest_neu","quest_aendern","quest_fertig","quest_offen","quest_loeschen","glossar_neu","glossar_aendern","glossar_loeschen","kategorie","gegessen","nicht_gegessen","verfolgen","startort","zeige","design","rueckgaengig"]},"id":{"type":"string"},"titel":{"type":"string"},"datum":{"type":"string"},"zeit":{"type":"string"},"ort":{"type":"string"},"wer":{"type":"string"},"felder":{"type":"array","items":{"type":"object","properties":{"frage":{"type":"string"},"wert":{"type":"string"}},"required":["frage","wert"]}},"frage":{"type":"string"},"sterne":{"type":"integer"},"text":{"type":"string"},"text_dazu":{"type":"string"},"kategorie":{"type":"string"},"ober":{"type":"string"},"bonus":{"type":"boolean"},"termin":{"type":"boolean"},"symbol":{"type":"string","enum":["",SYMBOLE]},"verfolgen":{"type":"boolean"},"wiederholung":{"type":"string","enum":["taeglich","werktags","woechentlich","monatlich","jaehrlich","nachErledigung","-"]},"abstand":{"type":"integer"},"bis":{"type":"string"},"seite":{"type":"string","enum":["quests","kalender","karte","glossar","chronik","gourmet","optionen","leiste"]},"design":{"type":"string","enum":[DESIGNS]},"muster":{"type":"string","enum":[MUSTER]}},"required":["art"]}},"antwort":{"type":"string"}},"required":["aktionen","antwort"]}'
+$script:BefehlSchema = '{"type":"object","properties":{"aktionen":{"type":"array","items":{"type":"object","properties":{"art":{"type":"string","enum":["quest_neu","quest_aendern","quest_fertig","quest_offen","quest_start","quest_pause","quest_abbruch","quest_loeschen","glossar_neu","glossar_aendern","glossar_loeschen","kategorie","gegessen","nicht_gegessen","verfolgen","startort","zeige","design","rueckgaengig"]},"id":{"type":"string"},"titel":{"type":"string"},"datum":{"type":"string"},"zeit":{"type":"string"},"ort":{"type":"string"},"wer":{"type":"string"},"felder":{"type":"array","items":{"type":"object","properties":{"frage":{"type":"string"},"wert":{"type":"string"}},"required":["frage","wert"]}},"frage":{"type":"string"},"sterne":{"type":"integer"},"text":{"type":"string"},"text_dazu":{"type":"string"},"kategorie":{"type":"string"},"ober":{"type":"string"},"bonus":{"type":"boolean"},"termin":{"type":"boolean"},"symbol":{"type":"string","enum":["",SYMBOLE]},"verfolgen":{"type":"boolean"},"wiederholung":{"type":"string","enum":["taeglich","werktags","woechentlich","monatlich","jaehrlich","nachErledigung","-"]},"abstand":{"type":"integer"},"bis":{"type":"string"},"seite":{"type":"string","enum":["quests","kalender","karte","glossar","chronik","gourmet","optionen","leiste"]},"design":{"type":"string","enum":[DESIGNS]},"muster":{"type":"string","enum":[MUSTER]}},"required":["art"]}},"antwort":{"type":"string"}},"required":["aktionen","antwort"]}'
 
 function Get-GourmetKontext {
     $saison = @(Get-Saison (Get-Kalender (Get-Region)) $script:heute.Month); $gegessen = @(Get-MonatGegessen @(Get-Gegessen) $script:heute)
@@ -20,6 +20,7 @@ function Get-BefehlsText([string]$befehl) {
     # Übernommene Handy-Kontakte gehen die KI nichts an. Sie erfährt nur Namen, die im Befehl oder in einer Quest vorkommen, und nie Nummern.
     $alleQuests = @(Get-Quests); $genannt = " $befehl $(@($alleQuests | Where-Object { $_.quelle -ne 'kontakt' } | ForEach-Object { "$($_.titel) $($_.wer) $($_.ort)" }) -join ' ') "
     $kommt = { param($name) [bool]@("$name" -split '[\s,;]+' | Where-Object { $_.Length -gt 2 -and $genannt -match "(?i)(?<!\p{L})$([regex]::Escape($_))" }).Count }
+    $zeitJe = @{}; foreach ($g in @(Get-Zeiten | Group-Object quest)) { $zeitJe[[string]$g.Name] = @($g.Group) }
     $quests = @(foreach ($q in $alleQuests) {
         if ($q.quelle -eq 'kontakt' -and -not (& $kommt $q.wer)) { continue }
         $getan = @(@($q.erledigtTage) + $q.erledigtAm | Where-Object { $_ -and [string]::CompareOrdinal($_, $grenze) -ge 0 } | Sort-Object -Unique)
@@ -32,6 +33,7 @@ function Get-BefehlsText([string]$befehl) {
         if ($q.bonus) { $e.bonus = $true }
         if ($q.datum) { $e.termin = Test-Termin $q }
         if ($q.notiz) { $e.text = & $kurz $q.notiz }
+        $gemessen = $zeitJe[[string]$q.id]; if ($gemessen) { $e.zeitmessung = [pscustomobject]@{ stand = [string](Get-OffeneZeit $gemessen $q.id).stand; beendet = @($gemessen | Where-Object { $_.stand -eq 'fertig' }).Count; minutenGesamt = [int](($gemessen | ForEach-Object { Get-Zeitsumme $_ (Get-Jetzt) } | Measure-Object -Sum).Sum / 60) } }
         [pscustomobject]$e
     })
     # Adressen besonderer Orte bleiben hier, die KI erfährt nur, dass es sie gibt.
@@ -177,7 +179,7 @@ function Invoke-Antwort($antwort, [string]$befehl) {
         try {
             # Alles oder nichts: Bei einem Fehler wird gar nichts gespeichert.
             Edit-Quests {
-                param($ql, $gl, $kl, $el)
+                param($ql, $gl, $kl, $el, $zl)
                 $eintraege = { param($quest) $n = @(Add-FeldEintraege $gl $kl $quest); if ($n) { $bericht.Add((L "Neu im Glossar: {0}" $($n -join ', '))) } }
                 # Kategorien zuerst, damit neue Felder im selben Befehl schon gelten
                 foreach ($a in @($datenArten | Sort-Object { $_.art -ne 'kategorie' })) {
@@ -223,6 +225,11 @@ function Invoke-Antwort($antwort, [string]$befehl) {
                     if ($x.beendet) { throw (L "»{0}« ist schon gelöscht." $($x.titel)) }
                     switch ($a.art) {
                         'quest_aendern' { Set-QuestFelder $x $a $gl $kl; $bericht.Add((L "Geändert: {0} ({1})" $($x.titel) $(Get-TagText $x))); & $eintraege $x; $status.tag = $x.datum }
+                        'quest_start' { if ($x.erledigtAm) { throw (L '»{0}« ist schon erledigt.' $x.titel) }; Set-Zeit $zl $x 'start'; $bericht.Add((L 'Zeit läuft: {0}' $x.titel)) }
+                        { $_ -in 'quest_pause', 'quest_abbruch' } {
+                            if (-not (Get-OffeneZeit $zl $x.id)) { throw (L 'Für »{0}« läuft keine Zeitmessung.' $x.titel) }
+                            Set-Zeit $zl $x $_.Substring(6); $bericht.Add($(if ($_ -eq 'quest_pause') { (L 'Pausiert: {0}' $x.titel) } else { (L 'Zeitmessung abgebrochen.') }))
+                        }
                         'quest_loeschen' { Remove-Quest $ql $x; $bericht.Add((L "Gelöscht: {0}" $($x.titel))) }
                         'glossar_aendern' { Set-GlossarFelder $x $a $ql $gl $kl; $bericht.Add((L "Im Glossar geändert: {0}" $($x.titel))) }
                         'glossar_loeschen' { [void]$gl.Remove($x); $bericht.Add((L "Aus dem Glossar gelöscht: {0}" $($x.titel))) }

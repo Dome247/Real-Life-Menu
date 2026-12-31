@@ -29,13 +29,13 @@ const neueId = () => [...crypto.getRandomValues(new Uint8Array(3))].map(b => b.t
 // --- Daten ---
 function laden() {
   const d = JSON.parse(speicher.laden());
-  for (const k of ['quests', 'glossar', 'kategorien', 'gegessen']) d[k] = [].concat(d[k] || []).filter(Boolean);
+  for (const k of ['quests', 'glossar', 'kategorien', 'gegessen', 'zeiten']) d[k] = [].concat(d[k] || []).filter(Boolean);
   return d;
 }
 // Immer auf dem neuesten Stand ändern: Währenddessen kann der PC etwas geschickt haben.
 function aendern(tun) {
   for (let i = 0; i < 3; i++) {
-    const d = laden(); tun(d);
+    const d = laden(), wache = Logik.zeitWache(d.quests, d.zeiten); tun(d); Logik.schliesseZeiten(d.quests, d.zeiten, wache);
     if (speicher.speichern(JSON.stringify(d))) { daten = laden(); return true; }
   }
   zeigeHinweis(L('Nicht gespeichert. Bitte nochmal versuchen.')); return false;
@@ -88,7 +88,8 @@ function glossarBild(g) {
 }
 function bildName(q) {
   if (gewaehlt(q.id)) return gewaehlt(q.id);
-  const a = daten.aussehen || {}, eigen = eigenesBild(q.id) || (q.wie ? eigenesBild(q.wie) : '');   // wie: Feiertag vom letzten Jahr if (eigen && (SYMBOLE[eigen] || (a.logos || {})[eigen])) return eigen;
+  const a = daten.aussehen || {}, eigen = eigenesBild(q.id) || (q.wie ? eigenesBild(q.wie) : '');   // wie: Feiertag vom letzten Jahr
+  if (eigen && (SYMBOLE[eigen] || (a.logos || {})[eigen])) return eigen;
   if (q.symbol && SYMBOLE[q.symbol]) return q.symbol;
   const k = sprache + q.titel;
   if (!(k in symbole)) symbole[k] = Logik.findeSymbol(q.titel, [SYMBOLE_SPRACHE[sprache] || {}, SYMBOLE]);
@@ -129,18 +130,19 @@ function dauer(zeit) {
   const j = new Date(), [s, m] = zeit.split(':').map(Number), min = Math.ceil((new Date(j.getFullYear(), j.getMonth(), j.getDate(), s, m) - j) / 60000);
   return min < 60 ? L('in {0} Min.', min) : L('in {0} Std. {1} Min.', Math.floor(min / 60), min % 60);
 }
-function questZeile(q, am, fertig, naechster) {
-  const kurz = t => datum(t, KURZ), offen = !fertig && !q.wiederholung && q.datum && q.datum < heute && !Logik.istTermin(q);
-  const unter = [naechster && dauer(q.zeit), fertig && q.wiederholung === 'nachErledigung' && q.datum > heute && L('wieder am ') + kurz(q.datum), offen && L('seit ') + kurz(q.datum), ...angaben(q), ersteZeile(q.notiz)].filter(Boolean).join(' · ');
-  const verfolgt = !fertig && zielId() === q.id;
+function questZeile(q, am, fertig, naechster, startbar) {
+  const pausiert = daten.zeiten.find(z => z.quest === q.id && z.stand === 'pause'), kurz = t => datum(t, KURZ), offen = !fertig && !q.wiederholung && q.datum && q.datum < heute && !Logik.istTermin(q);
+  const unter = [naechster && dauer(q.zeit), fertig && q.wiederholung === 'nachErledigung' && q.datum > heute && L('wieder am ') + kurz(q.datum), offen && L('seit ') + kurz(q.datum), pausiert && L('pausiert bei {0}', zeitText(Logik.zeitSumme(pausiert, 0))), ...angaben(q), ersteZeile(q.notiz)].filter(Boolean).join(' · ');
+  const verfolgt = !fertig && zielId() === q.id, start = !fertig && startbar && am === heute && (laufZeit() || {}).quest !== q.id;
   const raute = el('button', { klasse: 'raute', role: 'checkbox', 'aria-checked': String(fertig), 'aria-label': q.titel, onclick: () => { if (aendern(d => { const x = d.quests.find(y => y.id === q.id); if (x) Logik.setzeFertig(x, !fertig, am || heute, heute); })) zeichnen(); } }, el('i'));
   return el('div', { klasse: 'quest' + (fertig ? ' fertig' : '') }, raute,
-    el('button', { klasse: 'eintrag', onclick: () => questBlatt(q) }, el('span', {}, q.zeit && el('em', { text: q.zeit }), verfolgt && zeichen('ziel'), el('b', { text: q.titel }), unter && el('small', { text: unter }))));
+    el('button', { klasse: 'eintrag', onclick: () => questBlatt(q) }, el('span', {}, q.zeit && el('em', { text: q.zeit }), verfolgt && zeichen('ziel'), el('b', { text: q.titel }), unter && el('small', { text: unter }))),
+    start && symbolKnopf('start', L('Zeit messen: {0}', q.titel), () => { if (zeitTun(q.id, 'start')) zeichnen(); }));
 }
 function gruppen(eintraege, tag, naechste) {
   return Logik.BEREICHE.flatMap(b => {
     const teil = eintraege.filter(e => e.bereich === b);
-    return teil.length ? [el('h2', { klasse: b === 'Bonusquests' ? 'bonus' : null, text: { Termine: L('Termine'), Aufgaben: L('Aufgaben'), Bonusquests: L('Bonusquests') }[b] }), ...teil.map(e => questZeile(e.quest, tag, e.fertig, e.quest.id === naechste))] : [];
+    return teil.length ? [el('h2', { klasse: b === 'Bonusquests' ? 'bonus' : null, text: { Termine: L('Termine'), Aufgaben: L('Aufgaben'), Bonusquests: L('Bonusquests') }[b] }), ...teil.map(e => questZeile(e.quest, tag, e.fertig, e.quest.id === naechste, b !== 'Termine'))] : [];
   });
 }
 function zeigeHinweis(text, knopf, tun) {
@@ -149,9 +151,45 @@ function zeigeHinweis(text, knopf, tun) {
   hinweisUhr = setTimeout(() => { h.hidden = true; }, knopf ? 7000 : 3500);
 }
 
+// --- Zeitmessung, wie Zeiten.ps1 am PC ---
+function zeitText(sek) {
+  if (sek < 60) return L('{0} Sek.', sek);
+  const m = Math.floor(sek / 60 + .5), h = Math.floor(m / 60); return m < 60 ? L('{0} Min.', m) : m % 60 ? L('{0} Std. {1} Min.', h, m % 60) : L('{0} Std.', h);
+}
+const uhrText = sek => { const h = Math.floor(sek / 3600), z = n => String(n).padStart(2, '0'); return (h ? h + ':' : '') + z(Math.floor(sek % 3600 / 60)) + ':' + z(sek % 60); };
+const zeitTun = (id, was) => aendern(d => { const q = d.quests.find(x => x.id === id); if (!q) return; if (was === 'ende') Logik.beendeZeit(d.zeiten, q, heute, neueId); else Logik.setzeZeit(d.zeiten, q, was, neueId); });
+function zeitEnde(id) {
+  const vor = Logik.offeneZeit(daten.zeiten, id); if (!zeitTun(id, 'ende')) return false;
+  const z = vor && daten.zeiten.find(x => x.id === vor.id); if (z) zeigeHinweis(L('»{0}« erledigt in {1}', z.titel, zeitText(Logik.zeitSumme(z, 0)))); return true;
+}
+function zeitWeg(id) {
+  const vor = Logik.offeneZeit(daten.zeiten, id); if (!vor || !zeitTun(id, 'abbruch')) return false;
+  zeigeHinweis(L('Zeitmessung abgebrochen.'), L('Rückgängig'), () => { aendern(d => { if (vor.stand === 'laeuft') for (const x of d.zeiten) if (x.stand === 'laeuft') { vor.stand = 'pause'; vor.teile = Logik.zeitTeile({ ...vor, stand: 'laeuft' }, Logik.jetztSek()); vor.seit = 0; } if (!Logik.offeneZeit(d.zeiten, id)) d.zeiten.push({ ...vor, geaendert: Logik.jetztSek() }); }); zeichnen(); }); return true;
+}
+// Die laufende Messung, sonst die zuletzt angehaltene
+const laufZeit = () => daten.zeiten.filter(z => z.stand !== 'fertig').sort((a, b) => (b.stand === 'laeuft') - (a.stand === 'laeuft') || b.geaendert - a.geaendert)[0];
+function laufFeld() {
+  const z = laufZeit(); if (!z) return null;
+  const q = daten.quests.find(x => x.id === z.quest), an = z.stand === 'laeuft', knopf = (t, k, tun) => el('button', { klasse: k, text: t, onclick: () => { if (tun()) zeichnen(); } });
+  return el('div', { klasse: 'lauf' }, el('button', { klasse: 'laufkopf', onclick: () => oeffne(z.quest) }, el('span', {}, el('b', { text: q ? q.titel : z.titel }), el('small', { text: an ? L('Läuft seit {0}', new Date(z.seit * 1000).toTimeString().slice(0, 5)) : L('Pausiert') })), el('em', { id: 'laufzeit', klasse: an ? null : 'leise', text: uhrText(Logik.zeitSumme(z, Logik.jetztSek())) })),
+    el('div', { klasse: 'laufknoepfe' }, knopf(an ? L('Pausieren') : L('Weitermachen'), 'an', () => zeitTun(z.quest, an ? 'pause' : 'start')), knopf(L('Beenden'), 'gut', () => zeitEnde(z.quest)), knopf(L('Abbrechen'), null, () => zeitWeg(z.quest))));
+}
+setInterval(() => { const f = $('laufzeit'), z = f && laufZeit(); if (z) f.textContent = uhrText(Logik.zeitSumme(z, Logik.jetztSek())); }, 1000);
+// Übersicht in der Chronik: Anteil je Aufgabe und eine Säule je Tag
+let zeitRaum = '30';
+function zeitUebersicht() {
+  const tage = { heute: 1, 7: 7, 30: 30 }[zeitRaum], st = Logik.zeitStatistik(daten.zeiten, daten.quests, tage ? Logik.plus(heute, 1 - tage) : '0000-01-01', heute);
+  const raum = el('div', { klasse: 'wahl' }, [['heute', L('Heute')], ['7', L('7 Tage')], ['30', L('30 Tage')], ['alles', L('Alles')]].map(([w, t]) => el('button', { klasse: 'knopf', 'aria-pressed': String(w === zeitRaum), text: t, onclick: () => { zeitRaum = w; zeichnen(); } })));
+  if (!st.liste.length) return [raum, el('p', { klasse: 'leise', text: daten.zeiten.length ? L('In diesem Zeitraum hast du nichts gemessen.') : L('Starte in der Leiste eine Aufgabe mit dem Dreieck. Hier siehst du dann, wie lange du für was brauchst.') })];
+  const hoch = Math.max(...Object.values(st.tage)), max = st.liste[0].sek || 1;
+  const saeulen = tage > 1 && el('div', { klasse: 'saeulen' + (tage > 7 ? ' viele' : ''), 'aria-hidden': 'true' }, Array.from({ length: tage }, (_, i) => { const n = tage - 1 - i, t = Logik.plus(heute, -n), s = st.tage[t] || 0, m = Math.floor(s / 60 + .5);
+    return el('div', {}, s > 0 && tage <= 7 && el('small', { text: Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0') }), el('i', { klasse: s ? null : 'null', style: `height:${s ? Math.max(3, 74 * s / hoch) : 1}px` }), el('span', { text: tage <= 7 ? datum(t, { weekday: 'short' }) : n % 7 === 0 ? Number(t.slice(8)) + '.' : '' })); }));
+  return [raum, el('p', { klasse: 'zeitsumme', text: L('Gemessen: {0}', zeitText(st.summe)) }), saeulen, ...st.liste.map(e => el('div', { klasse: 'zeitzeile' }, el('div', {}, el('b', { text: e.titel }), el('em', { text: `${zeitText(e.sek)} · ${Math.round(100 * e.anteil)} %` })), el('div', { klasse: 'zeitbalken' }, el('i', { style: `width:${100 * e.sek / max}%` })), el('small', { text: e.male ? L('{0}-mal beendet, im Schnitt {1}', e.male, zeitText(e.schnitt)) : L('Noch nicht beendet') })))].filter(Boolean);
+}
+
 // --- Zeichen ---
 const PFADE = { hier: 'M12 5a7 7 0 1 0 .01 0M12 2v5M12 17v5M2 12h5M17 12h5', zurueck: 'M15 5l-7 7 7 7', vor: 'M9 5l7 7-7 7', heute: 'M4 11l8-7 8 7M6 10v10h12V10', kalender: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M8 14h.01M12 14h.01M16 14h.01M8 17h.01M12 17h.01', buch: 'M6 4h12v16H7a2 2 0 0 1 0-4h11M5 18V6a2 2 0 0 1 2-2M9 8h6', zu: 'M6 6l12 12M18 6L6 18', plus: 'M12 5v14M5 12h14', minus: 'M5 12h14', auge: 'M2 12c4-7 16-7 20 0-4 7-16 7-20 0zM12 9.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5', augezu: 'M2 12c4-7 16-7 20 0-4 7-16 7-20 0zM4 20L20 4', alles: 'M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7',
-  mehr: 'M12 5h.01M12 12h.01M12 19h.01', auf: 'M6 9l6 6 6-6', haken: 'M5 12.500l5 5 9-11', ziel: 'M12 13V4l5 2.5L12 9M7 12l-3 8h16l-3-8', info: 'M12 3a9 9 0 1 0 .01 0M12 11v5M12 8h.01', warnung: 'M12 4l9 16H3zM12 10v4M12 17h.01',
+  start: 'M8 5l11 7-11 7z', mehr: 'M12 5h.01M12 12h.01M12 19h.01', auf: 'M6 9l6 6 6-6', haken: 'M5 12.500l5 5 9-11', ziel: 'M12 13V4l5 2.5L12 9M7 12l-3 8h16l-3-8', info: 'M12 3a9 9 0 1 0 .01 0M12 11v5M12 8h.01', warnung: 'M12 4l9 16H3zM12 10v4M12 17h.01',
   '☀': 'M12 8a4 4 0 1 0 .01 0M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2', '☽': 'M19 15A8 8 0 1 1 9 5a7 7 0 0 0 10 10z', '⛅': 'M8 4v2M3 8l2 1M14 5l-1 2M6 11a3 3 0 0 1 5-3M7 19h10a4 4 0 0 0 0-8 5 5 0 0 0-9-.500A4 4 0 0 0 7 19z', '☁': 'M7 18h10a4 4 0 0 0 0-8 5 5 0 0 0-10 0 4 4 0 0 0 0 8z',
   '⚡': 'M13 2L5 14h6l-1 8 9-13h-6z', '❄': 'M12 2v20M3.500 7l17 10M20.500 7l-17 10M9 3l3 3 3-3M9 21l3-3 3 3', '☔': 'M12 7v13a2 2 0 0 1-4 0M3 14a9 8 0 0 1 18 0zM7 2v2M12 1v2M17 2v2' };
 function zeichen(name) {
@@ -498,7 +536,7 @@ function seiteLeiste() {
     !daten.abgeglichen && el('p', { klasse: 'karte', text: L('Schließ das Handy per Kabel an den PC an, dann kommen deine Quests herüber. Eintragen kannst du schon jetzt.') }),
     !q.kalenderAn && !q.kontakteAn && !q.gefragt && el('div', { klasse: 'karte' }, L('Soll die App Termine und Kontakte von diesem Handy übernehmen? Sie liest nur und ändert dort nichts.'),
       el('div', { klasse: 'wahl' }, el('button', { klasse: 'knopf', text: L('Nein danke'), onclick: () => { aendern(d => { (d.quellen = d.quellen || {}).gefragt = true; }); zeichnen(); } }), el('button', { klasse: 'knopf voll', text: L('Auswählen'), onclick: () => gehe('Optionen') }))),
-    ...wetterFeld(), el('div', { id: 'kartefeld' }, karteFeld()),
+    ...wetterFeld(), el('div', { id: 'kartefeld' }, karteFeld()), laufFeld(),
     ...(jetzt.length ? gruppen(jetzt, tag, naechste && naechste.quest.id) : [el('p', { klasse: 'leise', text: L('Nichts geplant.') })]),
     bald.length > 0 && el('h2', { text: L('Demnächst') }), ...bald.map(([t, x]) => el('button', { klasse: 'bald', onclick: () => questBlatt(x) }, el('span', { text: datum(t, KURZ) }), [x.zeit, x.titel].filter(Boolean).join(' '))), ...(n === 0 ? essZeile() : [])), neueZeile()];
 }
@@ -536,7 +574,7 @@ function chronikListe() {
   });
   return alle.length > 200 ? [...aus, el('p', { klasse: 'leise', text: L('{0} ältere Einträge findest du über die Suche.', alle.length - 200) })] : aus;
 }
-const seiteChronik = () => suchSeite(L('In der Chronik suchen'), chronikSuche, w => { chronikSuche = w; }, chronikListe);
+const seiteChronik = () => [...rubrik('zeiten', L('Zeitübersicht'), '', zeitUebersicht), ...suchSeite(L('In der Chronik suchen'), chronikSuche, w => { chronikSuche = w; }, chronikListe)];
 // Der Startort: Mitte der Minimap ohne eigenen Standort, Beginn der Routen und Ort fürs Wetter.
 function setzeStart(text, o) { if (aendern(d => { d.startwahl = { text, lat: o.lat, lon: o.lon, name: o.name || text, land: o.land || ((kartenDaten().heim || {}).land === 'de' ? 'de' : '') }; })) { wegArten.clear(); welt.x = -1; zeigeHinweis(L('Startort: {0}', text)); if ($('blatt').hidden) zeichnen(); } }
 function startFeld() {
@@ -758,7 +796,9 @@ function bezugFeld(e, istQuest) {
 function questTaten(q, ausChronik) {
   const offen = !q.erledigtAm && !q.beendet, legbar = offen && !Logik.istFest(q), knopf = (t, tun) => [t, () => nachSichern(tun)], mach = tun => { if (aendern(d => { const x = d.quests.find(y => y.id === q.id); if (x) tun(x); })) blattZu(); };
   const mitOrt = q.ort || Logik.namen(q.wer).some(n => daten.glossar.some(g => g.ort && Logik.ortskennung(g.titel) === Logik.ortskennung(n)));
-  return [!ausChronik && !q.beendet && (q.erledigtAm || (offen && !q.wiederholung) || (legbar && q.datum <= heute)) && knopf(q.erledigtAm ? L('Wieder öffnen') : L('Erledigt'), () => mach(x => Logik.setzeFertig(x, !q.erledigtAm, heute, heute))),
+  const z = Logik.offeneZeit(daten.zeiten, q.id), nach = tun => () => { if (tun()) blattZu(); };
+  return [offen && knopf(!z ? L('Zeit messen') : z.stand === 'laeuft' ? L('Pausieren') : L('Weitermachen'), nach(() => zeitTun(q.id, z && z.stand === 'laeuft' ? 'pause' : 'start'))), offen && z && knopf(L('Beenden'), nach(() => zeitEnde(q.id))), z && knopf(L('Zeitmessung abbrechen'), nach(() => zeitWeg(q.id))),
+    !z && !ausChronik && !q.beendet && (q.erledigtAm || (offen && !q.wiederholung) || (legbar && q.datum <= heute)) && knopf(q.erledigtAm ? L('Wieder öffnen') : L('Erledigt'), () => mach(x => Logik.setzeFertig(x, !q.erledigtAm, heute, heute))),
     legbar && q.datum !== heute && knopf(L('Heute angehen'), () => { if (mitOrt) setzeZiel(q.id); mach(x => { x.datum = heute; }); }),
     offen && knopf(zielId() === q.id ? L('Nicht mehr verfolgen') : L('Auf der Minimap verfolgen'), () => { if (setzeZiel(zielId() === q.id ? '' : q.id)) blattZu(); }),
     offen && !q.wiederholung && q.datum && knopf(L('Ins Notizbuch'), () => mach(x => { x.datum = ''; x.zeit = ''; })), knopf(L('Bild ändern …'), () => { blattStapel.push(() => oeffne(q.id)); bildBlatt(q, 'quest'); })];
@@ -843,7 +883,8 @@ function questBlatt(q, tag, erledigt) {
     blattZu();
     if (weg) zeigeHinweis(L('Gelöscht'), L('Rückgängig'), () => { aendern(d => { const i = d.quests.findIndex(y => y.id === weg.id); if (i >= 0) d.quests[i] = weg; else d.quests.splice(stelle, 0, weg); }); zeichnen(); });
   });
-  blattAuf(q ? q.titel : L('Neue Quest'), el('div', {}, q && bezugFeld(q, true), erledigt && el('div', { klasse: 'wahl', style: 'align-items:center;margin-top:14px' }, el('span', { klasse: 'leise', text: L('Erledigt am {0}', datum(erledigt, { ...KURZ, year: 'numeric' })) }), !q.beendet && el('button', { klasse: 'knopf', text: L('Wieder öffnen'), onclick: () => { if (aendern(d => { const x = d.quests.find(y => y.id === q.id); if (x) Logik.setzeFertig(x, false, erledigt, heute); })) blattZu(); } })), beschriftet(L('Titel'), titel), el('div', { klasse: 'paar' }, beschriftet(L('Wann'), wann), beschriftet(L('Uhrzeit'), zeit)), el('div', { klasse: 'feld' }, el('span', { text: L('Art') }), art, artInfo),
+  const gemessen = q && Logik.zeitStatistik(daten.zeiten.filter(z => z.quest === q.id), [], '0000', '9999').liste[0];
+  blattAuf(q ? q.titel : L('Neue Quest'), el('div', {}, gemessen && gemessen.male > 0 && el('p', { klasse: 'leise', text: L('{0}-mal beendet, im Schnitt {1}', gemessen.male, zeitText(gemessen.schnitt)) }), q && bezugFeld(q, true), erledigt && el('div', { klasse: 'wahl', style: 'align-items:center;margin-top:14px' }, el('span', { klasse: 'leise', text: L('Erledigt am {0}', datum(erledigt, { ...KURZ, year: 'numeric' })) }), !q.beendet && el('button', { klasse: 'knopf', text: L('Wieder öffnen'), onclick: () => { if (aendern(d => { const x = d.quests.find(y => y.id === q.id); if (x) Logik.setzeFertig(x, false, erledigt, heute); })) blattZu(); } })), beschriftet(L('Titel'), titel), el('div', { klasse: 'paar' }, beschriftet(L('Wann'), wann), beschriftet(L('Uhrzeit'), zeit)), el('div', { klasse: 'feld' }, el('span', { text: L('Art') }), art, artInfo),
     beschriftet(L('Wiederholung'), serie), abstandFeld, bisFeld, felderTeil, mehr, beschriftet(L('Notizen'), notiz), el('div', { klasse: 'feld' }, bonus)), speichern, loeschen, q && bildKnopf(q, 'quest', bildQuelle(bildName(q))), q && (() => questTaten(q, erledigt)));
   if (!q) titel.focus();
 }

@@ -12,6 +12,7 @@ Set-Sprache $gewaehlt
 . (Join-Path $PSScriptRoot 'Weltkarte.ps1')
 . (Join-Path $PSScriptRoot 'Wetter.ps1')
 . (Join-Path $PSScriptRoot 'Questbuch.ps1')
+. (Join-Path $PSScriptRoot 'Zeiten.ps1')
 . (Join-Path $PSScriptRoot 'Wiederholung.ps1')
 . (Join-Path $PSScriptRoot 'Kategorien.ps1')
 . (Join-Path $PSScriptRoot 'Gourmet.ps1')
@@ -47,7 +48,7 @@ $xaml = @'
       <Setter Property="Template"><Setter.Value>
         <ControlTemplate TargetType="Button">
           <Border x:Name="b" Background="Transparent" CornerRadius="4">
-            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}"/>
           </Border>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
@@ -160,6 +161,22 @@ $xaml = @'
         <TextBlock x:Name="KarteInfo" FontSize="12.5" TextAlignment="Center" TextWrapping="Wrap" Margin="0,16,0,0"/>
         <Button x:Name="KarteEinrichten" Style="{StaticResource Knopf}" FontFamily="Segoe UI" FontSize="12.5" Width="Auto" Content="Minimap: Startort festlegen" Foreground="{DynamicResource Akzent}"/>
       </StackPanel>
+      <Border x:Name="Lauf" DockPanel.Dock="Top" Margin="6,12,6,0" Padding="12,8,8,6" BorderBrush="{DynamicResource Akzent}" BorderThickness="1" CornerRadius="5" Background="{DynamicResource Feld}" Visibility="Collapsed">
+        <StackPanel>
+          <DockPanel>
+            <TextBlock x:Name="LaufZeit" DockPanel.Dock="Right" FontFamily="{DynamicResource Zier}" FontSize="19" Margin="10,0,4,0" VerticalAlignment="Center"/>
+            <StackPanel>
+              <TextBlock x:Name="LaufTitel" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" Cursor="Hand"/>
+              <TextBlock x:Name="LaufStand" FontSize="12.5" Foreground="{DynamicResource Leise}"/>
+            </StackPanel>
+          </DockPanel>
+          <WrapPanel Margin="-8,4,0,0">
+            <Button x:Name="LaufPause" Style="{StaticResource Knopf}" FontFamily="Segoe UI" FontSize="13" Width="Auto" Padding="8,0" Foreground="{DynamicResource Akzent}"/>
+            <Button x:Name="LaufFertig" Style="{StaticResource Knopf}" FontFamily="Segoe UI" FontSize="13" Width="Auto" Padding="8,0" Content="Beenden" Foreground="{DynamicResource Fertig}"/>
+            <Button x:Name="LaufWeg" Style="{StaticResource Knopf}" FontFamily="Segoe UI" FontSize="13" Width="Auto" Padding="8,0" Content="Abbrechen"/>
+          </WrapPanel>
+        </StackPanel>
+      </Border>
       <Grid DockPanel.Dock="Bottom" Margin="6,10,6,0">
         <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
         <Button x:Name="Mikro" Grid.Column="1" Style="{StaticResource Knopf}" Content="&#xE720;" FontSize="16" Foreground="{DynamicResource Akzent}"
@@ -179,7 +196,7 @@ Read-Einstellungen
 Update-Farben
 $fenster.Resources.MergedDictionaries.Add($script:farben)
 $ui = @{}
-foreach ($n in 'Kopf', 'TagName', 'TagDatum', 'Zurueck', 'Heute', 'Vor', 'Kalender', 'Quests', 'Rueck', 'Wetter', 'WetterKopf', 'WetterBild', 'WetterGrad', 'WetterText', 'WetterWerte', 'WetterAnziehen', 'WetterHinweise', 'Karte', 'KarteKnopf', 'KarteFeld', 'KarteBild', 'KarteNord', 'KarteInfo', 'KarteEinrichten', 'Naeher', 'Weiter', 'Pin', 'Zu', 'Balken', 'Stand', 'Meldung', 'Eingabe', 'Hinweis', 'Liste', 'Mikro') { $ui[$n] = $fenster.FindName($n) }
+foreach ($n in 'Kopf', 'TagName', 'TagDatum', 'Zurueck', 'Heute', 'Vor', 'Kalender', 'Quests', 'Rueck', 'Wetter', 'WetterKopf', 'WetterBild', 'WetterGrad', 'WetterText', 'WetterWerte', 'WetterAnziehen', 'WetterHinweise', 'Karte', 'KarteKnopf', 'KarteFeld', 'KarteBild', 'KarteNord', 'KarteInfo', 'KarteEinrichten', 'Naeher', 'Weiter', 'Pin', 'Zu', 'Balken', 'Stand', 'Meldung', 'Eingabe', 'Hinweis', 'Liste', 'Mikro', 'Lauf', 'LaufTitel', 'LaufStand', 'LaufZeit', 'LaufPause', 'LaufFertig', 'LaufWeg') { $ui[$n] = $fenster.FindName($n) }
 
 $script:heute = (Get-Date).Date
 $script:tag = $script:heute
@@ -299,6 +316,7 @@ function New-Zeile($e, [bool]$naechster, [datetime]$zeilenTag) {
     if ($naechster) { $unten += Get-Dauertext ((Get-Date).Date + [timespan]$q.zeit - (Get-Date)) }
     if ($q.wiederholung -eq 'nachErledigung' -and $e.fertig -and [string]::CompareOrdinal($q.datum, (ConvertTo-Tag $script:heute)) -gt 0) { $unten += (L 'wieder am ') + (ConvertFrom-Tag $q.datum).ToString((L 'ddd, d. MMM'), $script:Kultur) }
     if (-not $e.fertig -and -not $q.wiederholung -and $q.datum -and [string]::CompareOrdinal($q.datum, (ConvertTo-Tag $script:heute)) -lt 0 -and -not (Test-Termin $q)) { $unten += (L 'seit ') + (ConvertFrom-Tag $q.datum).ToString((L 'ddd, d. MMM'), $script:Kultur) }
+    $offeneZeit = Get-OffeneZeit $script:zeiten $q.id; if ($offeneZeit.stand -eq 'pause') { $unten += (L 'pausiert bei {0}' (Get-Zeittext (Get-Zeitsumme $offeneZeit 0))) }
     $unten += @(Get-AngabenTexte $q | Where-Object { $_ })
     if ($q.notiz) { $unten += Get-ErsteZeile $q.notiz }
     if ($unten) { [void]$inhalt.Children.Add((New-Text ($unten -join ' · ') 'Leise' 12.5)) }
@@ -309,7 +327,9 @@ function New-Zeile($e, [bool]$naechster, [datetime]$zeilenTag) {
     [Windows.Automation.AutomationProperties]::SetName($oeffnen, (L "{0} öffnen" $($q.titel)))
     $oeffnen.Add_Click({ Show-Quest $this.Tag })
     $zeile = New-Object Windows.Controls.DockPanel
-    [void]$zeile.Children.Add($box); [void]$zeile.Children.Add($oeffnen)
+    [void]$zeile.Children.Add($box)
+    if ($e.bereich -ne 'Termine' -and -not $e.fertig -and $zeilenTag -eq $script:heute -and $q.id -ne $script:laufZeit.quest) { $start = New-Startknopf $q; [Windows.Controls.DockPanel]::SetDock($start, 'Right'); [void]$zeile.Children.Add($start) }
+    [void]$zeile.Children.Add($oeffnen)
 
     $umschalten = {
         $id = $this.Tag[0]; $am = $this.Tag[1]; $fertig = [bool]$this.IsChecked
@@ -318,6 +338,10 @@ function New-Zeile($e, [bool]$naechster, [datetime]$zeilenTag) {
     $box.Add_Checked($umschalten); $box.Add_Unchecked($umschalten)
 
     $menue = New-Object Windows.Controls.ContextMenu
+    if (-not $q.erledigtAm -and -not $q.beendet) {
+        if ($offeneZeit.stand -eq 'laeuft') { New-Menuepunkt $menue (L 'Pausieren') $q.id { Switch-Zeit $this.Tag 'pause' } } else { New-Menuepunkt $menue $(if ($offeneZeit) { (L 'Weitermachen') } else { (L 'Zeit messen') }) $q.id { Switch-Zeit $this.Tag 'start' } }
+        if ($offeneZeit) { New-Menuepunkt $menue (L 'Beenden') $q.id { Stop-Zeit $this.Tag }; New-Menuepunkt $menue (L 'Zeitmessung abbrechen') $q.id { Remove-Zeit $this.Tag } }
+    }
     if (-not (Test-FesteSerie $q) -and -not $e.fertig) {
         foreach ($ziel in @(@((L 'Auf heute legen'), 0), @((L 'Auf morgen verschieben'), 1), @((L 'Um eine Woche verschieben'), 7))) {
             New-Menuepunkt $menue $ziel[0] @($q.id, $ziel[1]) {
@@ -373,9 +397,10 @@ function Update-Leiste {
     }
     $script:minute = $jetzt.Minute
     $script:stempel = [IO.File]::GetLastWriteTimeUtc($script:QuestDatei)
-    try { $alle = @(Get-Quests) } catch { Show-Meldung (L "Aufgaben nicht lesbar: {0}" $($_.Exception.Message)); return }
+    try { $alle = @(Get-Quests); $script:zeiten = @(Get-Zeiten) } catch { Show-Meldung (L "Aufgaben nicht lesbar: {0}" $($_.Exception.Message)); return }
     if ($jetzt -gt $script:meldungBis) { Show-Meldung '' }
     Update-NeueLogos $alle
+    Update-Lauf $alle
 
     $abstand = ($script:tag - $script:heute).Days
     $ui.TagName.Text = switch ($abstand) { 0 { (L 'Heute') } 1 { (L 'Morgen') } -1 { (L 'Gestern') } default { $script:tag.ToString('dddd', $script:Kultur) } }
@@ -444,6 +469,7 @@ function Submit-Eingabe {
     Start-Befehl $befehl
 }
 Register-Diktat
+Register-Laufklicks
 $ui.Eingabe.Add_TextChanged({
     $script:letzteEingabe = Get-Date
     $ui.Hinweis.Visibility = if ($ui.Eingabe.Text) { 'Collapsed' } else { 'Visible' }
@@ -465,7 +491,7 @@ Set-Pin ([bool]$s.vorn)
 
 $fenster.Add_Closing({
     if ($script:buch) { $script:buch.Close() }
-    Stop-Befehl; Stop-Pruefung; Stop-Kalender; Stop-Zeichnung; Stop-Handy; $sprechuhr.Stop(); $kartenuhr.Stop(); $paketuhr.Stop()
+    Stop-Befehl; Stop-Pruefung; Stop-Kalender; Stop-Zeichnung; Stop-Handy; $sprechuhr.Stop(); $laufuhr.Stop(); $kartenuhr.Stop(); $paketuhr.Stop()
     $script:einst.links = $fenster.Left; $script:einst.oben = $fenster.Top
     Save-Einstellungen
 })
@@ -490,7 +516,7 @@ if ($Bild) {
             $w.Start(); return
         }
         Show-Buch $Ansicht
-        $erster = switch ($Ansicht) { 'Quests' { Get-Quests } 'Chronik' { (Get-Chronik @(Get-Quests)).quest } 'Glossar' { Get-Glossar } }
+        $erster = switch ($Ansicht) { 'Quests' { Get-Quests } 'Glossar' { Get-Glossar } }
         if ($erster) { Open-Eintrag (@($erster)[0].id) }
         $script:buch.Add_ContentRendered({ Save-Bild $script:buch; $fenster.Close() })    })
 }

@@ -17,6 +17,7 @@ AKTIONEN (Feld "art")
 - quest_neu: titel, dazu datum, zeit, ort, wer, felder, text, bonus, termin, symbol, wiederholung, abstand, bis, verfolgen. Für das Notizbuch datum weglassen.
 - quest_aendern: id und nur die Felder, die sich ändern. Ins Notizbuch legen: datum "-".
 - quest_fertig / quest_offen: id. Bei Wiederholungen zusätzlich datum des betroffenen Tages.
+- quest_start / quest_pause / quest_abbruch: id. Misst, wie lange eine Quest dauert. "Ich fange mit dem Abwasch an" startet, "Pause" hält an, "weiter" ist wieder quest_start, quest_abbruch verwirft die Messung. "Ich bin fertig" ohne Namen meint die Quest, deren zeitmessung stand "laeuft" hat: quest_fertig, das beendet auch die Messung. Es läuft immer nur eine, eine neue hält die alte von selbst an.
 - quest_loeschen: id.
 - glossar_neu: titel, kategorie, text, ort (Adresse), sterne (1 bis 5, eigene Bewertung eines Orts). Kategorien: "Besondere Personen", "Besondere Orte", "Dinge" oder eine schon vorhandene.
 - glossar_aendern: id und geänderte Felder.
@@ -44,6 +45,7 @@ WIEDERHOLUNG
 - nachErledigung mit abstand (Tage): kommt so viele Tage nach dem Abhaken wieder. Richtig für "alle zwei, drei Tage", "alle paar Tage" (3) und Haushalt ohne festen Tag. Ebenso, wenn ausdrücklich ab dem Abhaken oder Erledigen gezählt wird: "drei Wochen nach dem Erledigen" ist abstand 21. Bei einer Spanne die größere Zahl nehmen. Ohne genannten Tag ist datum heute.
 - "Einmalig" oder "nicht mehr wiederholen": wiederholung "-".
 - "Setz mir das heute auf die Liste": Gibt es die Quest schon, quest_aendern mit datum heute, auch wenn sie erst später wiederkäme. Nur bei fester Serie oder ohne passenden Eintrag quest_neu.
+- zeitmessung nennt je Quest die gemessenen Minuten und wie oft sie beendet wurde. Fragen wie "Wie lange brauche ich für den Abwasch?" beantwortest du daraus, ohne Aktion. Für den Überblick über alles die Chronik zeigen.
 - Erledigte Quests stehen mit ihren Tagen in erledigtAm und erledigtAnTagen (letzte 14 Tage). Für Älteres die Chronik zeigen.
 
 GOURMET-EVENT

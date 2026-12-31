@@ -117,6 +117,29 @@ function Get-EssUnterschiede($neu, $alt) {
     foreach ($e in $neu) { if ($e) { $k = Get-EssSchluessel $e; if (-not $i[$k] -or -not (Test-Essgleich $i[$k] $e)) { $n++ }; $i.Remove($k) } }
     $n + $i.Count
 }
+# Gemessene Zeiten: Bei jedem Durchgang gilt die spätere Änderung, zu fragen gibt es nichts.
+function Merge-Zeiten($basis, $pc, $app) {
+    $pc = @($pc | Where-Object { $_ }); if (-not $app.PSObject.Properties['zeiten']) { return $pc }   # App vor 0.19
+    $bi = @{}; $pi_ = @{}; $hi = @{}; foreach ($z in $basis) { if ($z) { $bi[$z.id] = $z } }; foreach ($z in $pc) { $pi_[$z.id] = $z }; $h = @($app.zeiten | Where-Object { $_ }); foreach ($z in $h) { $hi[$z.id] = $z }
+    foreach ($seite in $pi_, $hi) { $weg = @($bi.Keys | Where-Object { -not $seite[$_] }).Count; if ($weg -ge 3 -and ($weg -eq $bi.Count -or ($weg -ge 5 -and $weg * 2 -gt $bi.Count))) { $bi = @{}; break } }
+    $neu = @(foreach ($z in $pc) { $x = $hi[$z.id]; if ($x) { if ([int64]$x.geaendert -gt [int64]$z.geaendert) { $x } else { $z } } elseif (-not $bi[$z.id] -or [int64]$bi[$z.id].geaendert -ne [int64]$z.geaendert) { $z } }
+        foreach ($z in $h) { if (-not $pi_[$z.id] -and (-not $bi[$z.id] -or [int64]$bi[$z.id].geaendert -ne [int64]$z.geaendert)) { $z } })
+    # Auf beiden Seiten gestartet: Die spätere Messung läuft weiter, die andere endete mit deren Beginn.
+    $laufend = @($neu | Where-Object { $_.stand -eq 'laeuft' } | Sort-Object { [int64]$_.seit }, id)
+    if ($laufend.Count -gt 1) { $ab = [int64]$laufend[-1].seit; $jetztM = Get-Jetzt; foreach ($z in $laufend[0..($laufend.Count - 2)]) { $k = Copy-Eintrag $z; Set-Zeitstand $k 'pause' $ab; $k.geaendert = $jetztM; $neu[[array]::IndexOf($neu, $z)] = $k } }
+    # Dieselbe Quest zweimal offen wird ein Durchgang.
+    foreach ($g in @($neu | Where-Object { $_.stand -ne 'fertig' } | Group-Object quest | Where-Object Count -gt 1)) {
+        $o = @($g.Group | Sort-Object { $_.stand -ne 'laeuft' }, { -[int64]$_.geaendert }, id); $k = Copy-Eintrag $o[0]; $dazu = $o[1..($o.Count - 1)]
+        $k.teile = @($dazu | ForEach-Object { $_.teile }) + @($k.teile) | Where-Object { $_ }; $k.teile = @($k.teile); $k.geaendert = Get-Jetzt
+        $neu[[array]::IndexOf($neu, $o[0])] = $k; $neu = @($neu | Where-Object { $_ -notin $dazu })
+    }
+    $neu
+}
+function Get-Zeitunterschiede($neu, $alt) {
+    $i = @{}; foreach ($z in $alt) { if ($z) { $i[$z.id] = [int64]$z.geaendert } }; $n = 0
+    foreach ($z in $neu) { if ($z) { if (-not $i.ContainsKey($z.id) -or $i[$z.id] -ne [int64]$z.geaendert) { $n++ }; $i.Remove($z.id) } }
+    $n + $i.Count
+}
 # Der Saisonkalender mit allen Anpassungen geht fertig ans Handy, eigene Bilder gleich mit.
 function Get-HandyGourmet {
     $k = Get-Kalender (Get-Region); $bilder = @{}
@@ -184,10 +207,11 @@ function Merge-HandyApp([string]$text, [scriptblock]$fragen) {
     $app = ConvertFrom-Json $text; $basis = Read-HandyBasis $app.kennung; $wahl = @{}; $vorher = Get-DatenText
     $m = Merge-Handy $basis @(Get-Quests) @(Get-Glossar) $app $wahl
     if ($m.fragen.Count) { $wahl = & $fragen $m.fragen.ToArray(); if (-not $wahl) { return } }
-    $anzahl = 0; $ess = @(Get-Gegessen)
-    if ((Get-EssUnterschiede @(Merge-Gegessen $basis.gegessen $ess $app) $ess) -or $m.fragen.Count -or $m.quests.zumPc.Count -or $m.glossar.zumPc.Count) {
+    $anzahl = 0; $ess = @(Get-Gegessen); $zeitenDa = @(Get-Zeiten)
+    if ((Get-EssUnterschiede @(Merge-Gegessen $basis.gegessen $ess $app) $ess) -or (Get-Zeitunterschiede @(Merge-Zeiten $basis.zeiten $zeitenDa $app) $zeitenDa) -or $m.fragen.Count -or $m.quests.zumPc.Count -or $m.glossar.zumPc.Count) {
         Edit-Quests {
-            param($ql, $gl, $kl, $el)
+            param($ql, $gl, $kl, $el, $zl)
+            $neueZeiten = @(Merge-Zeiten $basis.zeiten $zl.ToArray() $app); $zl.Clear(); foreach ($z in $neueZeiten) { $zl.Add($z) }
             $neuesEssen = @(Merge-Gegessen $basis.gegessen $el.ToArray() $app); $el.Clear(); foreach ($e in $neuesEssen) { $el.Add($e) }
             if ($wahl.Count -or $vorher -cne (Get-DatenText)) { $m = Merge-Handy $basis $ql.ToArray() $gl.ToArray() $app $wahl }   # sonst gilt das Ergebnis von eben
             if ($m.fragen.Count) { throw (L 'Während des Abgleichs wurde etwas geändert. Bitte nochmal abgleichen.') }
@@ -200,7 +224,7 @@ function Merge-HandyApp([string]$text, [scriptblock]$fragen) {
         }
         $anzahl = (Merge-Zaehler $vorher)
     }
-    $quests = @(Get-Quests); $glossar = @(Get-Glossar); $gegessen = @(Get-Gegessen); $p = Get-Palette
+    $quests = @(Get-Quests); $glossar = @(Get-Glossar); $gegessen = @(Get-Gegessen); $zeiten = @(Get-Zeiten); $p = Get-Palette
     $wartet = Merge-Bildwahl $app.bildwahl; $aktionen = @(Merge-Bildaktionen $app.bildaktionen); $sammlung = Get-Sammlung
     $bilder = @{}; $logos = @{}; $eigene = Get-QuestBilder; foreach ($q in $quests + $glossar) { $b = $eigene[[string]$q.id]; if ($b -and $script:Symbole.Contains($b)) { $bilder[$q.id] = $b } elseif ($b -and ($l = Get-HandyLogo $b)) { $bilder[$q.id] = $b; $logos[$b] = $l } }
     Merge-Startwahl $app.startwahl; Merge-Ziel $app.ziel; $orteOffen = Merge-Ortwahl $app.ortwahl; $karte = Get-HandyKarte; if (-not $karte) { $karte = @{} }; $kd = Get-HandyKartendaten; foreach ($x in $kd.Keys) { $karte[$x] = $kd[$x] }
@@ -215,7 +239,7 @@ function Merge-HandyApp([string]$text, [scriptblock]$fragen) {
     foreach ($id in @($bilder.Keys)) { if (-not $zeichnet[$id] -and $bilder[$id] -like 'eigen-*') { $zeichnet[$id] = @{ stand = ''; text = ''; bilder = @($bilder[$id]) } } }
     $allgemein = @(foreach ($n in $sammlung.bilder) { if (-not $logos[$n]) { $l = Get-HandyLogo $n; if (-not $l) { continue }; $logos[$n] = $l }; $n })
     $neu = [pscustomobject]@{
-        kennung = $app.kennung; version = $app.version; quests = $quests; glossar = $glossar; kategorien = @(Get-Kategorien); gegessen = $gegessen; bildwahl = $wartet; zeichnen = @{}; ortwahl = $orteOffen; startwahl = $null; bildaktionen = $aktionen; gourmet = Get-HandyGourmet; abgeglichen = (Get-Date).ToString('s')
+        kennung = $app.kennung; version = $app.version; quests = $quests; glossar = $glossar; kategorien = @(Get-Kategorien); gegessen = $gegessen; zeiten = $zeiten; bildwahl = $wartet; zeichnen = @{}; ortwahl = $orteOffen; startwahl = $null; bildaktionen = $aktionen; gourmet = Get-HandyGourmet; abgeglichen = (Get-Date).ToString('s')
         aussehen = @{ sprache = $script:sprache; hinten = @($p.hinten); schrift = $p.schrift; akzent = $p.akzent; zier = [bool]$script:Designs[[string]$script:einst.design].zier; bilder = $bilder; logos = $logos; zeichnet = $zeichnet; allgemein = $allgemein; ohne = @($sammlung.ohne); verfolgt = [string]$script:einst.verfolgt; wetter = Get-HandyWetter; wetterAn = [bool]$script:einst.wetter; karte = $karte }
     }
     $json = ConvertTo-Json $neu -Depth 7 -Compress
@@ -229,12 +253,12 @@ function Merge-HandyApp([string]$text, [scriptblock]$fragen) {
         foreach ($n in Get-Fotonamen $glossar) { if (Get-FotoDatei $n) { if ($n -notin $dort) { $hin += $n } } elseif ($n -in $dort) { $her += $n } }
         foreach ($n in @($wartet.Values) + @($aktionen | ForEach-Object { $_.n })) { if ($n -in $dort -and $n -notin $her) { $her += $n } }
     }
-    @{ kennung = $app.kennung; gelesen = ConvertTo-Json @{ quests = @($app.quests); glossar = @($app.glossar); gegessen = @($app.gegessen) } -Depth 6 -Compress; version = [int]$app.version; json = $json; fotosHin = $hin; fotosHer = $her; bildwahl = [pscustomobject]$wartet; bildaktionen = $aktionen; zeichnen = $app.zeichnen; fotoOrdner = $script:FotoOrdner; karte = $paket; kartenstand = $stand.stand; abgeglichen = $neu.abgeglichen; vomHandy = $anzahl; zumHandy = (Get-Unterschiede $quests $app.quests) + (Get-Unterschiede $glossar $app.glossar) + $(if ($app.PSObject.Properties['gegessen']) { Get-EssUnterschiede $gegessen $app.gegessen } else { 0 }); vorher = $vorher; nachher = Get-DatenText
-        basis = ConvertTo-Json @{ quests = $quests; glossar = $glossar; gegessen = $gegessen } -Depth 6 -Compress }
+    @{ kennung = $app.kennung; gelesen = ConvertTo-Json @{ quests = @($app.quests); glossar = @($app.glossar); gegessen = @($app.gegessen); zeiten = @($app.zeiten | Where-Object { $_ }) } -Depth 6 -Compress; version = [int]$app.version; json = $json; fotosHin = $hin; fotosHer = $her; bildwahl = [pscustomobject]$wartet; bildaktionen = $aktionen; zeichnen = $app.zeichnen; fotoOrdner = $script:FotoOrdner; karte = $paket; kartenstand = $stand.stand; abgeglichen = $neu.abgeglichen; vomHandy = $anzahl; zumHandy = (Get-Unterschiede $quests $app.quests) + (Get-Unterschiede $glossar $app.glossar) + $(if ($app.PSObject.Properties['gegessen']) { Get-EssUnterschiede $gegessen $app.gegessen } else { 0 }) + (Get-Zeitunterschiede $zeiten $app.zeiten); vorher = $vorher; nachher = Get-DatenText
+        basis = ConvertTo-Json @{ quests = $quests; glossar = $glossar; gegessen = $gegessen; zeiten = $zeiten } -Depth 6 -Compress }
 }
 function Merge-Zaehler([string]$vorher) {
     $a = if ($vorher) { ConvertFrom-Json $vorher }
-    (Get-Unterschiede @(Get-Quests) @($a.quests)) + (Get-Unterschiede @(Get-Glossar) @($a.glossar)) + (Get-EssUnterschiede @(Get-Gegessen) @($a.gegessen))
+    (Get-Unterschiede @(Get-Quests) @($a.quests)) + (Get-Unterschiede @(Get-Glossar) @($a.glossar)) + (Get-EssUnterschiede @(Get-Gegessen) @($a.gegessen)) + (Get-Zeitunterschiede @(Get-Zeiten) @($a.zeiten))
 }
 function Save-HandyBasis($a) {
     $d = Get-HandyBasisDatei $a.kennung; [void][IO.Directory]::CreateDirectory($script:HandyBasisOrdner)

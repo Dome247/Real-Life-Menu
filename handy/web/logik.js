@@ -122,6 +122,55 @@ const Logik = (() => {
   const chronik = quests => quests.flatMap(q => [...new Set(tageVon(q).concat(q.erledigtAm || []))].map(tag => ({ tag, quest: q })))
     .sort((a, b) => a.tag < b.tag ? 1 : a.tag > b.tag ? -1 : (a.quest.zeit || '').localeCompare(b.quest.zeit || '') || a.quest.titel.localeCompare(b.quest.titel));
 
+  // --- Zeitmessung, wie Get-Zeitteile, Set-Zeit und Get-Zeitstatistik am PC ---
+  const jetztSek = () => Math.floor(Date.now() / 1000);
+  function zeitTeile(z, bis) {
+    const summe = new Map(); for (const t of [].concat(z.teile || [])) if (t) summe.set(t.tag, (summe.get(t.tag) || 0) + Number(t.sek));
+    if (z.stand === 'laeuft') for (let von = Number(z.seit); von < bis;) {
+      const d = new Date(von * 1000), ende = Math.min(bis, Math.floor(new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1) / 1000)), k = text(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+      summe.set(k, (summe.get(k) || 0) + ende - von); von = ende;
+    }
+    return [...summe].map(([tag, sek]) => ({ tag, sek }));
+  }
+  const zeitSumme = (z, bis) => zeitTeile(z, bis).reduce((s, t) => s + t.sek, 0);
+  const offeneZeit = (zl, quest) => zl.find(z => z.quest === quest && z.stand !== 'fertig');
+  const setzeStand = (z, stand, jetzt) => { z.teile = zeitTeile(z, jetzt); z.seit = stand === 'laeuft' ? jetzt : 0; z.stand = stand; z.geaendert = jetzt; };
+  // was: start (auch weitermachen), pause, ende, abbruch (die Messung zählt nicht)
+  function setzeZeit(zl, q, was, neueId, jetzt = jetztSek()) {
+    let z = offeneZeit(zl, q.id);
+    if (was === 'start') {
+      if (z && z.stand === 'laeuft') return;
+      for (const x of zl) if (x.stand === 'laeuft') setzeStand(x, 'pause', jetzt);
+      if (!z) { z = { id: neueId(), quest: q.id, titel: q.titel, stand: 'pause', seit: 0, teile: [], geaendert: 0 }; zl.push(z); }
+      setzeStand(z, 'laeuft', jetzt);
+    } else if (!z) return;
+    else if (was === 'abbruch') zl.splice(zl.indexOf(z), 1);
+    else if (was === 'ende') { z.titel = q.titel; setzeStand(z, 'fertig', jetzt); }
+    else if (z.stand === 'laeuft') setzeStand(z, 'pause', jetzt);
+  }
+  function zeitTag(z, q, h) {
+    if (!z || !istFest(q) || serieAmTag(q, h)) return h;
+    const erster = zeitTeile(z, jetztSek())[0]; return erster && serieAmTag(q, erster.tag) ? erster.tag : h;
+  }
+  function beendeZeit(zl, q, h, neueId) { const t = zeitTag(offeneZeit(zl, q.id), q, h); setzeZeit(zl, q, 'ende', neueId); setzeFertig(q, true, t, h); }
+  // Wer eine Quest anderswo abhakt oder löscht, beendet damit auch ihre Messung.
+  const erledigtZahl = q => q ? tageVon(q).length + (q.erledigtAm ? 1 : 0) : 0;
+  const zeitWache = (quests, zl) => { const w = {}; for (const z of zl) if (z.stand !== 'fertig') w[z.quest] = erledigtZahl(quests.find(q => q.id === z.quest)); return w; };
+  function schliesseZeiten(quests, zl, wache) {
+    for (const z of zl) if (z.stand !== 'fertig') { const q = quests.find(x => x.id === z.quest); if (!q || q.beendet || (z.quest in wache && erledigtZahl(q) > wache[z.quest])) setzeStand(z, 'fertig', jetztSek()); }
+  }
+  function zeitStatistik(zl, quests, von, bis, jetzt = jetztSek()) {
+    const namen = new Map(quests.map(q => [q.id, q.titel])), je = new Map(), tage = {}; let summe = 0;
+    for (const z of zl) {
+      const titel = (namen.get(z.quest) || z.titel || '').trim(), alle = zeitTeile(z, jetzt), drin = alle.filter(t => t.tag >= von && t.tag <= bis); if (!drin.length) continue;
+      const k = titel.toLowerCase(); if (!je.has(k)) je.set(k, { titel, quest: '', sek: 0, anteil: 0, male: 0, dauer: 0, schnitt: 0 });
+      const e = je.get(k); e.quest = z.quest; for (const t of drin) { e.sek += t.sek; summe += t.sek; tage[t.tag] = (tage[t.tag] || 0) + t.sek; }
+      if (z.stand === 'fertig') { e.male++; for (const t of alle) e.dauer += t.sek; }
+    }
+    for (const e of je.values()) { if (summe) e.anteil = e.sek / summe; if (e.male) e.schnitt = Math.floor(e.dauer / e.male + .5); }
+    return { summe, tage, liste: [...je.values()].sort((a, b) => b.sek - a.sek || a.titel.localeCompare(b.titel)) };
+  }
+
   // --- Gourmet-Event, wie Gourmet.ps1 und Gourmetspiel.ps1 am PC ---
   const ESSGRUPPEN = ['Gemüse', 'Salate', 'Obst', 'Kräuter', 'Weiteres'];
   const liste = x => [].concat(x === null || x === undefined ? [] : x).map(Number);
@@ -261,6 +310,7 @@ const Logik = (() => {
     return bester;
   }
   return { heute, regelTag, plus, plusMonate, wochentag, monatsTage, abstandTage, istTermin, istTerminAuto, setzeTermin, istFest, serieAmTag, naechster, tagesQuests, setzeFertig, setzeWiederholung, tageVon, gruppe, chronik, GRUPPEN,
+    jetztSek, zeitSumme, zeitTeile, offeneZeit, setzeZeit, beendeZeit, zeitWache, schliesseZeiten, zeitStatistik,
     ESSGRUPPEN, saison, monatGegessen, essPunkte, eintragspunkte, punktestand, stufe, medaillenziel, medaille, setzeGegessen,
     kategorien, ober, teilbaum, kategoriebaum, felder, feldwert, setzeFeld, questFelder, setzeUnd, namen, ortskennung, bezug, nennt, benenneUm, feldEintraege, glossarRang, aktuelle, schluessel, frage, suchform, findeSymbol, BEREICHE };
 })();
