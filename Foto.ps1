@@ -51,7 +51,7 @@ function Clear-Fotos {
 function Update-Foto($e, [bool]$glossar) {
     $name = if ($glossar -and $e) { [string]$e.foto } else { '' }
     $bu.KFoto.Visibility = if ($glossar -and $e) { 'Visible' } else { 'Collapsed' }
-    $bu.KFoto.Content = if ($name) { (L 'Foto ändern …') } else { (L 'Foto hinzufügen …') }
+    $bu.KFoto.Header = if ($name) { (L 'Foto ändern …') } else { (L 'Foto hinzufügen …') }
     $bu.KFotoWeg.Visibility = if ($name) { 'Visible' } else { 'Collapsed' }
     $bu.FFoto.Visibility = $bu.KFotoWeg.Visibility
     if (-not $name) { $script:fotoZeigt = $null; $bu.FFoto.Content = $null; return }

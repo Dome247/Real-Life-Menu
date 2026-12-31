@@ -66,7 +66,7 @@ function Get-LebensmittelKennung([string]$text) {
     if ($script:lebensmittelKennungen.ContainsKey($text)) { $script:lebensmittelKennungen[$text] } else { $text }
 }
 # Übersetzt die Beschriftungen in einer Fensterbeschreibung.
-$script:XamlTexte = '(?<=\s)(Text|Content|ToolTip|Title|AutomationProperties\.Name)="([^"{][^"]*)"'
+$script:XamlTexte = '(?<=\s)(Text|Content|Header|ToolTip|Title|AutomationProperties\.Name)="([^"{][^"]*)"'
 function Convert-Xaml([string]$xaml) {
     if ($script:sprache -eq 'de') { return $xaml }
     [regex]::Replace($xaml, $script:XamlTexte, {

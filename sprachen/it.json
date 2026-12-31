@@ -769,7 +769,18 @@
     "Bild hinzufügen": "Aggiungi immagine",
     "Allgemeine Bilder": "Immagini generali",
     "Mit dem Plus kommt ein Vorschlag zu den allgemeinen Bildern, mit dem X löschst du ein Bild.": "Con il più aggiungi un suggerimento alle immagini generali, con la X elimini un'immagine.",
-    "Gelöschte Symbole zurückholen": "Ripristina simboli eliminati"
+    "Gelöschte Symbole zurückholen": "Ripristina simboli eliminati",
+    "Am Handy fehlen {0} Einträge, die hier noch stehen.": "Sul telefono mancano {0} voci che qui ci sono ancora.",
+    "Hier fehlen {0} Einträge, die am Handy noch stehen.": "Qui mancano {0} voci che sul telefono ci sono ancora.",
+    "Behalten, auf beiden Seiten": "Mantenerle da entrambe le parti",
+    "Ich habe sie gelöscht, überall entfernen": "Le ho eliminate, rimuoverle ovunque",
+    "Am Handy hat sich noch etwas geändert. Es wird gleich nochmal abgeglichen.": "Sul telefono è cambiato ancora qualcosa. Tra poco verrà sincronizzato di nuovo.",
+    "Weitere Möglichkeiten": "Altre opzioni",
+    "Adressen aus deinen Kontakten sucht der PC erst, wenn eine Quest sie nennt.": "Il PC cerca gli indirizzi dei tuoi contatti solo quando una missione li menziona.",
+    "Auf der Karte anzeigen": "Mostra sulla mappa",
+    "Auf diesem Handy": "Su questo telefono",
+    "Der Kompass ist gerade ungenau. Beweg das Handy ein paar Mal in Form einer Acht.": "La bussola al momento è imprecisa. Muovi il telefono più volte disegnando un otto.",
+    "Noch nicht auf der Karte. Am Kabel sucht dein PC den Ort, das dauert ein paar Sekunden.": "Non ancora sulla mappa. Con il cavo collegato, il tuo PC cerca il luogo in pochi secondi."
   },
   "lebensmittel": {
     "Äpfel": "Mele",

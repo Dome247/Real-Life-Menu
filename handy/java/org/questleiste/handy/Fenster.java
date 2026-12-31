@@ -50,7 +50,7 @@ public final class Fenster extends Activity {
             @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) { recreate(); return true; }
         });
         web.setWebChromeClient(new WebChromeClient());
-        kompass = new Kompass(this, g -> web.evaluateJavascript("window.richtung && richtung(" + g + ")", null));
+        kompass = new Kompass(this, g -> web.evaluateJavascript("window.richtung && richtung(" + g + ")", null), g -> web.evaluateJavascript("window.kompassGenau && kompassGenau(" + (g == 1) + ")", null));
         setContentView(web);
         web.loadUrl("file:///android_asset/web/index.html");
         Speicher.beiNeuem = () -> web.evaluateJavascript("window.neuerStand && neuerStand()", null);

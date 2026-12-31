@@ -769,7 +769,18 @@
     "Bild hinzufügen": "Ajouter une image",
     "Allgemeine Bilder": "Images générales",
     "Mit dem Plus kommt ein Vorschlag zu den allgemeinen Bildern, mit dem X löschst du ein Bild.": "Le plus ajoute une suggestion aux images générales, le X supprime une image.",
-    "Gelöschte Symbole zurückholen": "Restaurer les icônes supprimées"
+    "Gelöschte Symbole zurückholen": "Restaurer les icônes supprimées",
+    "Am Handy fehlen {0} Einträge, die hier noch stehen.": "Il manque sur le téléphone {0} entrées encore présentes ici.",
+    "Hier fehlen {0} Einträge, die am Handy noch stehen.": "Il manque ici {0} entrées encore présentes sur le téléphone.",
+    "Behalten, auf beiden Seiten": "Les garder des deux côtés",
+    "Ich habe sie gelöscht, überall entfernen": "Je les ai supprimées, les retirer partout",
+    "Am Handy hat sich noch etwas geändert. Es wird gleich nochmal abgeglichen.": "Quelque chose a encore changé sur le téléphone. Une nouvelle synchronisation va suivre.",
+    "Weitere Möglichkeiten": "Autres options",
+    "Adressen aus deinen Kontakten sucht der PC erst, wenn eine Quest sie nennt.": "Le PC ne recherche les adresses de tes contacts que lorsqu’une quête les mentionne.",
+    "Auf der Karte anzeigen": "Afficher sur la carte",
+    "Auf diesem Handy": "Sur ce téléphone",
+    "Der Kompass ist gerade ungenau. Beweg das Handy ein paar Mal in Form einer Acht.": "La boussole est imprécise pour le moment. Décris plusieurs fois un huit avec le téléphone.",
+    "Noch nicht auf der Karte. Am Kabel sucht dein PC den Ort, das dauert ein paar Sekunden.": "Pas encore sur la carte. Une fois le câble branché, ton PC recherche le lieu en quelques secondes."
   },
   "lebensmittel": {
     "Äpfel": "Pommes",

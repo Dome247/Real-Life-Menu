@@ -247,10 +247,10 @@ function Start-Zeichenauftraege($neu) {
 function Complete-Zeichenauftrag([string]$id, [string]$fehler) {
     $a = Get-Zeichenauftraege; $offen = @($a.Keys | Where-Object { $a[$_].stand -eq 'offen' -and ($fehler -or $_ -eq $id) }); if (-not $offen.Count) { return }
     foreach ($i in $offen) { $a[$i].stand = if ($fehler) { 'fehler' } else { 'fertig' }; $a[$i].text = $fehler; $a[$i].zeit = (Get-Date).ToString('s') }
-    Save-Zeichenauftraege $a; Send-Zeichenstand
+    Save-Zeichenauftraege $a; Send-Handystand
 }
 # Auch jedes einzelne Bild geht gleich ans Handy, falls es angesteckt ist.
-function Send-Zeichenstand {
+function Send-Handystand {
     if ($script:handyLauf -and $script:handyLauf.modus -ne 'horchen') { $script:handyNochmal = $true } elseif ($script:handyApp) { Start-Handy }
 }
 function Show-Bildfenster([string]$id) {

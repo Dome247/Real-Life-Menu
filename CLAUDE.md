@@ -67,6 +67,14 @@ Verknüpfungen zwischen Quests und Glossar: `Test-Bezug` und `Test-Nennung` (auc
 
 Allgemeine Bilder (für alle Einträge wählbar): `Get-Sammlung` in `Bildauswahl.ps1`, gespeichert in `bildersammlung.json` (`bilder` = eigene, `ohne` = ausgeblendete Symbole). Mitgelieferte Symbole werden nie gelöscht, nur nicht mehr angeboten. Eine eigene Bilddatei geht erst weg, wenn nichts sie mehr braucht (`Remove-UnbenutztesBild`). Das Handy merkt sich Änderungen der Reihe nach in `bildaktionen`, `Merge-Bildaktionen` führt sie am PC aus, `bilderStand` in `app.js` zeigt sie schon vorher.
 
+Unter Quests und Glossareinträgen stehen keine Knöpfe: Alle Aktionen liegen im Menü mit den drei Punkten, am PC `KMehr` in `Questbuch.ps1`, am Handy `questTaten` und `menue` in `glossarBlatt` (`blattAuf`), Änderungen immer in beiden.
+
+Ob ein Ort gefunden wurde, zeigt das Handy unter „Wo“ und „Adresse“ (`ortZeile`). Dafür schickt `Get-HandyKartendaten` neben `orte` auch `offen` mit (`fehlt` = gesucht und nicht gefunden, `ohne` = braucht keinen Punkt). Neue Orte sucht der PC und gleicht danach von selbst nochmal ab.
+
+Fehlt auf einer Seite plötzlich mehr als die Hälfte, fragt der Abgleich (`*geloescht` in `Merge-Handy`), ob das überall gelöscht werden soll. Eine ganz leere Seite löscht nie etwas.
+
+Zur Kalenderwahl stehen nur Kalender mit mindestens einem Termin (`leer` in `Quellen.java`, `belegt` in `Handy.ps1`).
+
 PowerShell unterscheidet bei Funktionsnamen keine Großbuchstaben. Zwei Dateien dürfen deshalb nie denselben Namen in anderer Schreibweise haben, die zuletzt geladene gewinnt.
 
 Solange das Handy angesteckt ist, hört `Handy.ps1` per `logcat` mit (Lauf `horchen`): Die App schreibt nach jedem Speichern nur Standnummer und Anfang der Kennung ins Protokoll, nie Inhalte, dann wird sofort abgeglichen. Sobald ein anderes adb läuft (Anschluss 5037), wird das Handy losgelassen.

@@ -88,12 +88,17 @@ function Merge-Liste([string]$art, $basis, $pc, $handy, $wahl, $fragen) {
 }
 function Merge-Handy($basis, $quests, $glossar, $app, $wahl) {
     $q = @($app.quests | Where-Object { $_ }); $g = @($app.glossar | Where-Object { $_ }); $bq = @($basis.quests | Where-Object { $_ }); $bg = @($basis.glossar | Where-Object { $_ })
-    # Fehlt auf einer Seite plötzlich ein Großteil, ist sie eher neu eingerichtet oder beschädigt als aufgeräumt. Dann wird nichts gelöscht.
-    foreach ($seite in @(, (@($q) + $g)) + @(, (@($quests) + $glossar))) {
-        $da = @($seite | ForEach-Object id); $bekannt = @($bq) + $bg; $weg = @($bekannt | Where-Object { $_.id -notin $da }).Count
-        if ($weg -ge 3 -and ($weg -eq $bekannt.Count -or ($weg -ge 5 -and $weg * 2 -gt $bekannt.Count))) { $bq = @(); $bg = @(); break }
-    }
+    # Fehlt auf einer Seite plötzlich ein Großteil, ist sie eher neu eingerichtet oder beschädigt als aufgeräumt.
+    # Ist sie ganz leer, wird nichts gelöscht, sonst entscheidet der Nutzer.
     $fragen = New-Object 'System.Collections.Generic.List[object]'
+    foreach ($wo in 'handy', 'pc') {
+        $seite = if ($wo -eq 'handy') { @($q) + $g } else { @($quests) + $glossar }; $da = @($seite | ForEach-Object id); $bekannt = @($bq) + $bg; $weg = @($bekannt | Where-Object { $_.id -notin $da }).Count
+        if ($weg -ge 3 -and ($weg -eq $bekannt.Count -or ($weg -ge 5 -and $weg * 2 -gt $bekannt.Count))) {
+            $k = "*geloescht/$wo"; if ($wahl[$k] -eq 'loeschen') { continue }
+            if ($da.Count -and -not $wahl[$k]) { $fragen.Add([pscustomobject]@{ schluessel = $k; titel = ''; feld = '*geloescht'; pc = $weg; handy = $wo }) }
+            $bq = @(); $bg = @(); break
+        }
+    }
     @{ quests = Merge-Liste 'quests' $bq $quests $q $wahl $fragen; glossar = Merge-Liste 'glossar' $bg $glossar $g $wahl $fragen; fragen = $fragen }
 }
 # Gourmet-Event: Je Lebensmittel und Monat zählt ein Eintrag, zu fragen gibt es da nichts.
@@ -176,15 +181,15 @@ function Merge-Bildwahl($wahl) {
 }
 # Liefert, was ans Handy geht, oder nichts, wenn die Fragen abgebrochen wurden.
 function Merge-HandyApp([string]$text, [scriptblock]$fragen) {
-    $app = ConvertFrom-Json $text; $basis = Read-HandyBasis $app.kennung; $wahl = @{}
+    $app = ConvertFrom-Json $text; $basis = Read-HandyBasis $app.kennung; $wahl = @{}; $vorher = Get-DatenText
     $m = Merge-Handy $basis @(Get-Quests) @(Get-Glossar) $app $wahl
     if ($m.fragen.Count) { $wahl = & $fragen $m.fragen.ToArray(); if (-not $wahl) { return } }
-    $vorher = Get-DatenText; $anzahl = 0; $ess = @(Get-Gegessen)
+    $anzahl = 0; $ess = @(Get-Gegessen)
     if ((Get-EssUnterschiede @(Merge-Gegessen $basis.gegessen $ess $app) $ess) -or $m.fragen.Count -or $m.quests.zumPc.Count -or $m.glossar.zumPc.Count) {
         Edit-Quests {
             param($ql, $gl, $kl, $el)
             $neuesEssen = @(Merge-Gegessen $basis.gegessen $el.ToArray() $app); $el.Clear(); foreach ($e in $neuesEssen) { $el.Add($e) }
-            $m = Merge-Handy $basis $ql.ToArray() $gl.ToArray() $app $wahl
+            if ($wahl.Count -or $vorher -cne (Get-DatenText)) { $m = Merge-Handy $basis $ql.ToArray() $gl.ToArray() $app $wahl }   # sonst gilt das Ergebnis von eben
             if ($m.fragen.Count) { throw (L 'Während des Abgleichs wurde etwas geändert. Bitte nochmal abgleichen.') }
             $alteTitel = @{}; foreach ($g in $gl) { $alteTitel[$g.id] = $g.titel }
             $ql.Clear(); foreach ($q in $m.quests.liste) { $ql.Add($q) }; $gl.Clear(); foreach ($g in $m.glossar.liste) { $gl.Add($g) }
@@ -224,7 +229,7 @@ function Merge-HandyApp([string]$text, [scriptblock]$fragen) {
         foreach ($n in Get-Fotonamen $glossar) { if (Get-FotoDatei $n) { if ($n -notin $dort) { $hin += $n } } elseif ($n -in $dort) { $her += $n } }
         foreach ($n in @($wartet.Values) + @($aktionen | ForEach-Object { $_.n })) { if ($n -in $dort -and $n -notin $her) { $her += $n } }
     }
-    @{ kennung = $app.kennung; version = [int]$app.version; json = $json; fotosHin = $hin; fotosHer = $her; bildwahl = [pscustomobject]$wartet; bildaktionen = $aktionen; zeichnen = $app.zeichnen; fotoOrdner = $script:FotoOrdner; karte = $paket; kartenstand = $stand.stand; abgeglichen = $neu.abgeglichen; vomHandy = $anzahl; zumHandy = (Get-Unterschiede $quests $app.quests) + (Get-Unterschiede $glossar $app.glossar) + $(if ($app.PSObject.Properties['gegessen']) { Get-EssUnterschiede $gegessen $app.gegessen } else { 0 }); vorher = $vorher; nachher = Get-DatenText
+    @{ kennung = $app.kennung; gelesen = ConvertTo-Json @{ quests = @($app.quests); glossar = @($app.glossar); gegessen = @($app.gegessen) } -Depth 6 -Compress; version = [int]$app.version; json = $json; fotosHin = $hin; fotosHer = $her; bildwahl = [pscustomobject]$wartet; bildaktionen = $aktionen; zeichnen = $app.zeichnen; fotoOrdner = $script:FotoOrdner; karte = $paket; kartenstand = $stand.stand; abgeglichen = $neu.abgeglichen; vomHandy = $anzahl; zumHandy = (Get-Unterschiede $quests $app.quests) + (Get-Unterschiede $glossar $app.glossar) + $(if ($app.PSObject.Properties['gegessen']) { Get-EssUnterschiede $gegessen $app.gegessen } else { 0 }); vorher = $vorher; nachher = Get-DatenText
         basis = ConvertTo-Json @{ quests = $quests; glossar = $glossar; gegessen = $gegessen } -Depth 6 -Compress }
 }
 function Merge-Zaehler([string]$vorher) {
@@ -281,18 +286,20 @@ function Show-HandyFragen($fragen) {
     $dialog.Resources.MergedDictionaries.Add($script:farben)
     $script:hf = @{ fenster = $dialog; wahl = @{}; fertig = $false }; $ziel = $dialog.FindName('Zeilen')
     foreach ($f in $fragen) {
-        $script:hf.wahl[$f.schluessel] = 'handy'
-        $k = New-Text "$($f.titel) · $(Get-FrageName $f.feld)" 'Schrift'; $k.FontWeight = 'SemiBold'; $k.Margin = '0,14,0,6'; [void]$ziel.Children.Add($k)
-        foreach ($s in 'handy', 'pc') {
+        $viel = $f.feld -eq '*geloescht'; $script:hf.wahl[$f.schluessel] = if ($viel) { 'behalten' } else { 'handy' }
+        $k = New-Text $(if (-not $viel) { "$($f.titel) · $(Get-FrageName $f.feld)" } elseif ($f.handy -eq 'handy') { (L 'Am Handy fehlen {0} Einträge, die hier noch stehen.' $f.pc) } else { (L 'Hier fehlen {0} Einträge, die am Handy noch stehen.' $f.pc) }) 'Schrift'; $k.FontWeight = 'SemiBold'; $k.TextWrapping = 'Wrap'; $k.Margin = '0,14,0,6'; [void]$ziel.Children.Add($k)
+        foreach ($s in $(if ($viel) { 'behalten', 'loeschen' } else { 'handy', 'pc' })) {
             $r = New-Object Windows.Controls.RadioButton; $r.Style = $dialog.FindResource('Wahl'); $r.GroupName = $f.schluessel; $r.Margin = '0,0,0,6'; $r.HorizontalContentAlignment = 'Left'
-            $wert = Get-FrageWert $f.$s $f.feld; $text = if ($s -eq 'pc') { (L "Am PC: {0}" $wert) } else { (L "Am Handy: {0}" $wert) }
+            if (-not $viel) { $wert = Get-FrageWert $f.$s $f.feld }; $text = if ($s -eq 'behalten') { (L 'Behalten, auf beiden Seiten') } elseif ($s -eq 'loeschen') { (L 'Ich habe sie gelöscht, überall entfernen') } elseif ($s -eq 'pc') { (L "Am PC: {0}" $wert) } else { (L "Am Handy: {0}" $wert) }
             $r.Content = New-Text $text 'Schrift'; [Windows.Automation.AutomationProperties]::SetName($r, $text)
-            $r.Tag = @($f.schluessel, $s); $r.IsChecked = $s -eq 'handy'; $r.Add_Checked({ $script:hf.wahl[$this.Tag[0]] = $this.Tag[1] }); [void]$ziel.Children.Add($r)
+            $r.Tag = @($f.schluessel, $s); $r.IsChecked = $s -in 'handy', 'behalten'; $r.Add_Checked({ $script:hf.wahl[$this.Tag[0]] = $this.Tag[1] }); [void]$ziel.Children.Add($r)
         }
     }
     $dialog.FindName('Uebernehmen').Add_Click({ $script:hf.fertig = $true; $script:hf.fenster.Close() })
     $dialog.Add_MouseLeftButtonDown({ $script:hf.fenster.DragMove() })
-    $dialog.Owner = $fenster; [void]$dialog.ShowDialog()
+    # Vor dem Questbuch, sonst liegt die Frage unsichtbar dahinter und alles wirkt eingefroren.
+    $dialog.Owner = if ($script:buch) { $script:buch } else { $fenster }; $dialog.Topmost = $true; $dialog.Add_ContentRendered({ [void]$this.Activate() })
+    $script:handyFragt = $true; try { [void]$dialog.ShowDialog() } finally { $script:handyFragt = $false }
     if ($script:hf.fertig) { $script:hf.wahl }
 }
 
@@ -301,10 +308,18 @@ function Sync-HandyApp([string]$text, [bool]$vonHand) {
     Save-Eintrag
     $a = Merge-HandyApp $text { param($f) Show-HandyFragen $f }
     if (-not $a) { Set-HandyStatus (L 'Der Abgleich wartet noch auf deine Entscheidung.') 'Akzent'; return }
-    if ($a.vomHandy) { $script:rueck = @{ vorher = $a.vorher; nachher = $a.nachher }; $script:buchStand = ''; Update-Leiste }
+    # Was eben gelesen wurde, ist jetzt am PC enthalten und damit die gemeinsame Grundlage.
+    # Ändert das Handy denselben Eintrag gleich weiter, muss deshalb niemand gefragt werden.
+    Save-HandyBasis @{ kennung = $a.kennung; basis = $a.gelesen }
     Start-HandyLauf 'schreiben' $vonHand $a
+    # Erst losschicken, dann anzeigen: So ist der Weg zum Handy kurz, und das Fenster bleibt zwischendurch bedienbar.
+    if ($a.vomHandy) { $script:rueck = @{ vorher = $a.vorher; nachher = $a.nachher }; $script:buchStand = ''; [void]$fenster.Dispatcher.BeginInvoke([Windows.Threading.DispatcherPriority]::Background, [action] { Update-Leiste }) }
 }
 function Complete-HandyApp($st, $a, [bool]$vonHand) {
+    if ($st.ergebnis -eq 'neuer') {   # am Handy ging es inzwischen weiter, der nächste Abgleich folgt von selbst
+        Set-HandyStatus (L 'Am Handy hat sich noch etwas geändert. Es wird gleich nochmal abgeglichen.') 'Leise'
+        if ($a.vomHandy) { $ui.Rueck.Visibility = 'Visible' }; return
+    }
     if ($st.ergebnis -ne 'fertig') { Show-HandyErgebnis (L 'Das Handy hat den neuen Stand nicht angenommen. Bitte nochmal abgleichen.') 'Fehler' (-not $vonHand); return }
     Save-HandyBasis $a
     $viel = [bool]($a.vomHandy + $a.zumHandy)

@@ -769,7 +769,18 @@
     "Bild hinzufügen": "Добавить картинку",
     "Allgemeine Bilder": "Общие картинки",
     "Mit dem Plus kommt ein Vorschlag zu den allgemeinen Bildern, mit dem X löschst du ein Bild.": "Плюс добавляет предложенную картинку в общие, крестик удаляет картинку.",
-    "Gelöschte Symbole zurückholen": "Вернуть удалённые значки"
+    "Gelöschte Symbole zurückholen": "Вернуть удалённые значки",
+    "Am Handy fehlen {0} Einträge, die hier noch stehen.": "На телефоне нет записей, которые ещё есть здесь: {0}.",
+    "Hier fehlen {0} Einträge, die am Handy noch stehen.": "Здесь нет записей, которые ещё есть на телефоне: {0}.",
+    "Behalten, auf beiden Seiten": "Оставить на обеих сторонах",
+    "Ich habe sie gelöscht, überall entfernen": "Удаление намеренное, убрать везде",
+    "Am Handy hat sich noch etwas geändert. Es wird gleich nochmal abgeglichen.": "На телефоне снова что-то изменилось. Скоро синхронизация повторится.",
+    "Weitere Möglichkeiten": "Другие действия",
+    "Adressen aus deinen Kontakten sucht der PC erst, wenn eine Quest sie nennt.": "Адреса из контактов компьютер ищет, только когда их упоминает квест.",
+    "Auf der Karte anzeigen": "Показать на карте",
+    "Auf diesem Handy": "На этом телефоне",
+    "Der Kompass ist gerade ungenau. Beweg das Handy ein paar Mal in Form einer Acht.": "Компас сейчас неточен. Несколько раз проведи телефоном в воздухе восьмёрку.",
+    "Noch nicht auf der Karte. Am Kabel sucht dein PC den Ort, das dauert ein paar Sekunden.": "Пока нет на карте. При подключении по кабелю компьютер найдёт место за несколько секунд."
   },
   "lebensmittel": {
     "Äpfel": "Яблоки",

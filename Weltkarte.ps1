@@ -519,11 +519,12 @@ function Save-Kartenpaket($p) {
 }
 # Was die App zum Zeichnen braucht: Orte aller Einträge mit dem Weg dorthin, Startort und Route zum gewählten Ziel
 function Get-HandyKartendaten {
-    $heim = Get-Heim; $f = { param($w) [Math]::Round([double]$w, 5) }; $orte = @{}
-    foreach ($e in Get-KartenEintraege) { if ($null -ne $e.x) { $orte[$e.id] = @{ lat = & $f $e.ort.lat; lon = & $f $e.ort.lon; bild = $e.bild; flaeche = [string]$e.ort.flaeche; radius = [int]$e.ort.radius; text = $e.text }
+    $heim = Get-Heim; $f = { param($w) [Math]::Round([double]$w, 5) }; $orte = @{}; $offen = @{}
+    foreach ($e in Get-KartenEintraege) { if ($e.ort.fehlt) { $offen[$e.id] = @{ stand = $(if ($e.ort.ohne) { 'ohne' } else { 'fehlt' }); text = $e.text } }   # das Handy sagt dann, dass die Suche nichts fand
+        if ($null -ne $e.x) { $orte[$e.id] = @{ lat = & $f $e.ort.lat; lon = & $f $e.ort.lon; bild = $e.bild; flaeche = [string]$e.ort.flaeche; radius = [int]$e.ort.radius; text = $e.text; name = $(if ($e.ort.name) { Get-KurzName $e.ort.name $e.text } else { '' }) }
         $k = if ($heim) { Get-RouteSchluessel $heim $e.ort }; $w = if ($k) { (Get-Wegspeicher)[$k] }; if ($w) { $orte[$e.id].weg = @{ linie = [string]$w.linie; text = Get-RouteText $w } } } }
     $kl = @(Get-Kategorien); $bilder = @{}; foreach ($n in (Get-KategorieNamen @(Get-Glossar) $kl)) { $bilder[$n] = Get-KategorieBild $n $kl }
-    $aus = @{ orte = $orte; gruppen = $bilder; zoom = [int]$script:einst.zoom }
+    $aus = @{ orte = $orte; offen = $offen; gruppen = $bilder; zoom = [int]$script:einst.zoom }
     if ($heim) { $aus.heim = @{ lat = & $f $heim.lat; lon = & $f $heim.lon } }
     $z = Get-KartenEintraege | Where-Object { $_.verfolgt -and $null -ne $_.x } | Select-Object -First 1
     $r = if ($heim -and $z) { Get-Route $heim $z.ort }

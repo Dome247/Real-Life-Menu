@@ -769,7 +769,18 @@
     "Bild hinzufügen": "Añadir imagen",
     "Allgemeine Bilder": "Imágenes generales",
     "Mit dem Plus kommt ein Vorschlag zu den allgemeinen Bildern, mit dem X löschst du ein Bild.": "Con el signo más añades una sugerencia a las imágenes generales; con la X eliminas una imagen.",
-    "Gelöschte Symbole zurückholen": "Recuperar iconos eliminados"
+    "Gelöschte Symbole zurückholen": "Recuperar iconos eliminados",
+    "Am Handy fehlen {0} Einträge, die hier noch stehen.": "En el móvil faltan {0} entradas que aquí todavía están.",
+    "Hier fehlen {0} Einträge, die am Handy noch stehen.": "Aquí faltan {0} entradas que en el móvil todavía están.",
+    "Behalten, auf beiden Seiten": "Conservarlas en ambos lados",
+    "Ich habe sie gelöscht, überall entfernen": "Las he eliminado, quitarlas de todas partes",
+    "Am Handy hat sich noch etwas geändert. Es wird gleich nochmal abgeglichen.": "Algo más ha cambiado en el móvil. Se sincronizará de nuevo enseguida.",
+    "Weitere Möglichkeiten": "Más opciones",
+    "Adressen aus deinen Kontakten sucht der PC erst, wenn eine Quest sie nennt.": "El PC solo busca las direcciones de tus contactos cuando una misión las menciona.",
+    "Auf der Karte anzeigen": "Mostrar en el mapa",
+    "Auf diesem Handy": "En este móvil",
+    "Der Kompass ist gerade ungenau. Beweg das Handy ein paar Mal in Form einer Acht.": "La brújula es imprecisa ahora mismo. Mueve el móvil varias veces en forma de ocho.",
+    "Noch nicht auf der Karte. Am Kabel sucht dein PC den Ort, das dauert ein paar Sekunden.": "Todavía no está en el mapa. Con el cable conectado, tu PC busca el lugar en unos segundos."
   },
   "lebensmittel": {
     "Äpfel": "Manzanas",

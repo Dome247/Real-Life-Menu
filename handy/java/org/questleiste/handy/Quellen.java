@@ -80,11 +80,15 @@ final class Quellen {
     private static JSONArray kalenderListe(Context c, JSONArray bisher) throws JSONException {
         Map<String, Boolean> wahl = new HashMap<>();
         if (bisher != null) for (int i = 0; i < bisher.length(); i++) wahl.put(bisher.getJSONObject(i).getString("id"), bisher.getJSONObject(i).getBoolean("an"));
+        // Kalender ohne einen einzigen Termin bewirken nichts und stehen deshalb nicht zur Wahl.
+        java.util.Set<String> voll = new java.util.HashSet<>();
+        try (Cursor z = c.getContentResolver().query(CalendarContract.Events.CONTENT_URI, new String[] {"calendar_id"}, "deleted=0", null, null)) { while (z != null && z.moveToNext()) voll.add(z.getString(0)); }
         JSONArray aus = new JSONArray();
         try (Cursor z = c.getContentResolver().query(CalendarContract.Calendars.CONTENT_URI, new String[] {"_id", "calendar_displayName", "calendar_access_level", "visible"}, null, null, "_id")) {
             while (z != null && z.moveToNext()) {
                 String id = z.getString(0); boolean eigen = z.getInt(2) >= CalendarContract.Calendars.CAL_ACCESS_OWNER && z.getInt(3) == 1;
-                aus.put(new JSONObject().put("id", id).put("name", String.valueOf(z.getString(1))).put("an", wahl.containsKey(id) ? wahl.get(id) : eigen));
+                JSONObject k = new JSONObject().put("id", id).put("name", String.valueOf(z.getString(1))).put("an", wahl.containsKey(id) ? wahl.get(id) : eigen);
+                aus.put(voll.contains(id) ? k : k.put("leer", true));
             }
         }
         return aus;

@@ -769,7 +769,18 @@
     "Bild hinzufügen": "添加图片",
     "Allgemeine Bilder": "通用图片",
     "Mit dem Plus kommt ein Vorschlag zu den allgemeinen Bildern, mit dem X löschst du ein Bild.": "点加号可将推荐图片添加到通用图片，点 X 可删除图片。",
-    "Gelöschte Symbole zurückholen": "恢复已删除的图标"
+    "Gelöschte Symbole zurückholen": "恢复已删除的图标",
+    "Am Handy fehlen {0} Einträge, die hier noch stehen.": "手机上缺少 {0} 个条目，而这里仍有。",
+    "Hier fehlen {0} Einträge, die am Handy noch stehen.": "这里缺少 {0} 个条目，而手机上仍有。",
+    "Behalten, auf beiden Seiten": "两边都保留",
+    "Ich habe sie gelöscht, überall entfernen": "是我删除的，全部移除",
+    "Am Handy hat sich noch etwas geändert. Es wird gleich nochmal abgeglichen.": "手机上又有改动，马上会再次同步。",
+    "Weitere Möglichkeiten": "更多选项",
+    "Adressen aus deinen Kontakten sucht der PC erst, wenn eine Quest sie nennt.": "只有当任务提到联系人地址时，电脑才会查找。",
+    "Auf der Karte anzeigen": "在地图上显示",
+    "Auf diesem Handy": "在此手机上",
+    "Der Kompass ist gerade ungenau. Beweg das Handy ein paar Mal in Form einer Acht.": "指南针目前不准确。请拿着手机画几次“8”字。",
+    "Noch nicht auf der Karte. Am Kabel sucht dein PC den Ort, das dauert ein paar Sekunden.": "尚未显示在地图上。连接数据线后，电脑会在几秒内查找该地点。"
   },
   "lebensmittel": {
     "Äpfel": "苹果",

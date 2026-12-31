@@ -124,6 +124,19 @@ $script:BuchXaml = @'
           <DockPanel x:Name="Feld" Grid.Column="1">
             <DockPanel DockPanel.Dock="Top">
             <Button x:Name="FBild" DockPanel.Dock="Left" Style="{StaticResource Flach}" Padding="0" Margin="0,0,14,10" AutomationProperties.Name="Bild der Quest ändern"/>
+            <Button x:Name="KMehr" DockPanel.Dock="Right" Style="{StaticResource Flach}" FontFamily="Segoe MDL2 Assets" FontSize="16" Content="&#xE712;" Width="40" Height="40" Padding="0" Margin="10,0,0,10" AutomationProperties.Name="Weitere Möglichkeiten">
+                <Button.ContextMenu><ContextMenu>
+                  <MenuItem x:Name="KFertig" Header="Erledigt"/>
+                  <MenuItem x:Name="KHeute" Header="Heute angehen"/>
+                  <MenuItem x:Name="KVerfolgen" Header="Verfolgen"/>
+                  <MenuItem x:Name="KPlanen" Header="Tag wählen"/>
+                  <MenuItem x:Name="KNotizbuch" Header="Ins Notizbuch"/>
+                  <MenuItem x:Name="KStartort" Header="Als Startort nehmen"/>
+                  <MenuItem x:Name="KBild" Header="Bild ändern …"/>
+                  <MenuItem x:Name="KFoto"/>
+                  <MenuItem x:Name="KFotoWeg" Header="Foto entfernen"/>
+                </ContextMenu></Button.ContextMenu>
+            </Button>
             <TextBox x:Name="FTitel" VerticalAlignment="Center" FontFamily="{DynamicResource Zier}" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource Akzent}" Background="Transparent" BorderThickness="0,0,0,1" Margin="0,0,0,10" AutomationProperties.Name="Titel"/>
             </DockPanel>
             <WrapPanel x:Name="FQuest" DockPanel.Dock="Top" Margin="0,0,0,4">
@@ -165,17 +178,6 @@ $script:BuchXaml = @'
             <WrapPanel x:Name="FBezug" DockPanel.Dock="Top" Margin="0,0,0,6"/>
             <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
               <Button x:Name="KLoeschen" DockPanel.Dock="Right" Style="{StaticResource Flach}" Content="Löschen" Margin="0" VerticalAlignment="Top"/>
-              <WrapPanel>
-                <Button x:Name="KStartort" Style="{StaticResource Flach}" Content="Als Startort nehmen" Margin="0,0,8,6"/>
-                <Button x:Name="KFertig" Style="{StaticResource Flach}" Content="Erledigt" Margin="0,0,8,6"/>
-                <Button x:Name="KHeute" Style="{StaticResource Flach}" Content="Heute angehen" Margin="0,0,8,6"/>
-                <Button x:Name="KVerfolgen" Style="{StaticResource Flach}" Content="Verfolgen" Margin="0,0,8,6"/>
-                <Button x:Name="KPlanen" Style="{StaticResource Flach}" Content="Tag wählen" Margin="0,0,8,6"/>
-                <Button x:Name="KNotizbuch" Style="{StaticResource Flach}" Content="Ins Notizbuch" Margin="0,0,8,6"/>
-                <Button x:Name="KBild" Style="{StaticResource Flach}" Content="Bild ändern …" Margin="0,0,8,6"/>
-                <Button x:Name="KFoto" Style="{StaticResource Flach}" Margin="0,0,8,6"/>
-                <Button x:Name="KFotoWeg" Style="{StaticResource Flach}" Content="Foto entfernen" Margin="0,0,8,6"/>
-              </WrapPanel>
             </DockPanel>
             <TextBlock x:Name="FStand" DockPanel.Dock="Bottom" Foreground="{DynamicResource Leise}" FontSize="12.5" Margin="0,6,0,0"/>
             <Button x:Name="FFoto" DockPanel.Dock="Right" Style="{StaticResource Flach}" Padding="0" Margin="14,0,0,0" VerticalAlignment="Top" AutomationProperties.Name="Foto groß zeigen"/>
@@ -606,8 +608,8 @@ function Update-Liste {
         $bu[$paar[0]].Visibility = if ($paar[1]) { 'Visible' } else { 'Collapsed' }
     }
     if ($quests) {
-        $bu.KFertig.Content = if ($eintrag.erledigtAm) { (L 'Wieder öffnen') } else { (L 'Erledigt') }
-        $bu.KVerfolgen.Content = if ($eintrag.id -eq $script:einst.verfolgt) { (L 'Nicht mehr verfolgen') } else { (L 'Auf der Minimap verfolgen') }
+        $bu.KFertig.Header = if ($eintrag.erledigtAm) { (L 'Wieder öffnen') } else { (L 'Erledigt') }
+        $bu.KVerfolgen.Header = if ($eintrag.id -eq $script:einst.verfolgt) { (L 'Nicht mehr verfolgen') } else { (L 'Auf der Minimap verfolgen') }
         $bu.FArt.Content = if (Test-Termin $eintrag) { (L 'Termin …') } else { (L 'Aufgabe …') }
         $bu.FWieder.Content = (Get-WiederholText $eintrag) + ' …'
         $am = if ($eintrag.datum) { (ConvertFrom-Tag $eintrag.datum).ToString((L 'ddd, d. MMM yyyy'), $script:Kultur) }
@@ -1015,6 +1017,7 @@ function Register-BuchKlicks {
     $bu.FKategorieWahl.Add_Click({ Show-KategorieWahl })
     $bu.GFrage.Add_Click({ Show-Kategorien })
     $bu.FFelder.Add_Click({ Show-FeldWahl })
+    $bu.KMehr.Add_Click({ $m = $bu.KMehr.ContextMenu; $m.PlacementTarget = $bu.KMehr; $m.Placement = 'Bottom'; $m.IsOpen = $true })
     $bu.KStartort.Add_Click({ Save-Eintrag; Set-Startort $bu.GOrt.Text; $script:buchStand = ''; Update-Leiste })
     $bu.KFertig.Add_Click({
         Save-Eintrag

@@ -217,7 +217,7 @@ try {
     if ($modus -eq 'horchen') {
         $st.status = 'horchen'
         $psi = New-Object Diagnostics.ProcessStartInfo $adb, "-P 5038 -s $nummer logcat -v raw -T 1 -s QuestleisteNeu:W"; $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true; $psi.RedirectStandardOutput = $true
-        $p = [Diagnostics.Process]::Start($psi); $zeile = $p.StandardOutput.ReadLineAsync(); $ruhe = $null; $n = 0
+        $p = [Diagnostics.Process]::Start($psi); $zeile = $p.StandardOutput.ReadLineAsync(); $ruhe = if ($daten.gleich) { [Diagnostics.Stopwatch]::StartNew() }; $n = 0
         try {
             while (-not $st.halt) {
                 if ($zeile.Wait(400)) {
@@ -247,7 +247,13 @@ try {
     if ($modus -eq 'schreiben') {
         $st.status = 'schreiben'; [void](Adb "-s $nummer shell -T `"content write --uri $quelle`"" 30000 $daten.json)
         # Angekommen ist es erst, wenn das Handy es genauso zurückgibt.
-        foreach ($i in 1..6) { if ((Adb "-s $nummer exec-out content read --uri $quelle" 15000 -nurAus).Contains("`"abgeglichen`":`"$($daten.abgeglichen)`"")) { $st.ergebnis = 'fertig'; break }; Start-Sleep -Milliseconds 400 }
+        foreach ($i in 1..12) {
+            $dort = Adb "-s $nummer exec-out content read --uri $quelle" 15000 -nurAus
+            if ($dort.Contains("`"abgeglichen`":`"$($daten.abgeglichen)`"")) { $st.ergebnis = 'fertig'; break }
+            # Am Handy wurde inzwischen weitergearbeitet, dann nimmt es den älteren Stand zu Recht nicht an.
+            if ($dort -match '"version":(\d+)' -and [int]$Matches[1] -gt $daten.version) { $st.ergebnis = 'neuer'; return }
+            Start-Sleep -Milliseconds 400
+        }
         if ($st.ergebnis -ne 'fertig') { $st.ergebnis = 'abgelehnt'; return }
         if ($daten.fotosHin.Count + $daten.fotosHer.Count) {
             $st.status = 'fotos'; $st.fotos = 'fehlt'; $ablage = '/data/local/tmp/questleiste-fotos.zip'; $paket = Join-Path $daten.fotoOrdner 'senden.zip'
@@ -290,6 +296,7 @@ try {
     $st.app = if ($app.TrimStart().StartsWith('{')) { $app } else { '' }
     $st.kalender = Adb "-s $nummer shell `"content query --uri content://com.android.calendar/calendars --projection _id:calendar_displayName`"" 20000
     if ($st.kalender -match 'SecurityException|Error while accessing') { $st.ergebnis = 'gesperrt'; return }
+    $st.belegt = Adb "-s $nummer shell `"content query --uri content://com.android.calendar/events --projection calendar_id:deleted`"" 40000
     $st.termine = ''; $st.folgen = ''
     foreach ($m in [regex]::Matches($st.kalender.Replace("`r", ''), '(?m)^Row: \d+ _id=(\d+), calendar_displayName=(.*)$')) {
         if ($m.Groups[2].Value.Trim() -notin $gewaehlt) { continue }
@@ -324,7 +331,7 @@ function Start-HandyLauf([string]$modus, [bool]$vonHand, $daten) {
 function Start-HandyHorchen($lauf) {
     if (-not $script:einst.handy -or -not $script:handyApp -or $script:handyVersion.nr -lt 17 -or (Test-HandyBelegt)) { return }
     if ($lauf.modus -eq 'schreiben') { $script:handyNummer = [int]$lauf.daten.version + [int]($lauf.st.ergebnis -eq 'fertig') }
-    Start-HandyLauf 'horchen' $false @{ kennung = $script:handyVersion.kennung.Substring(0, 6); nummer = [int]$script:handyNummer }
+    Start-HandyLauf 'horchen' $false @{ kennung = $script:handyVersion.kennung.Substring(0, 6); nummer = [int]$script:handyNummer; gleich = $lauf.st.ergebnis -eq 'neuer' }
 }
 function Set-HandyStatus([string]$text, [string]$farbe) {
     $script:handyText = $text; $script:handyFarbe = $farbe
@@ -357,7 +364,7 @@ $handyuhr.Add_Tick({
     }
     try { Complete-Handy $st $l } catch { Show-HandyErgebnis (L "Handy nicht abgeglichen: {0}" $_.Exception.Message) 'Fehler' (-not $l.vonHand) }
     if ($script:handyNochmal -and -not $script:handyLauf) { $script:handyNochmal = $false; Start-Handy }   # inzwischen fertige Bilder
-    if (-not $script:handyLauf -and $st.ergebnis -in 'fertig', 'abgelehnt') { Start-HandyHorchen $l }
+    if (-not $script:handyLauf -and $st.ergebnis -in 'fertig', 'abgelehnt', 'neuer') { Start-HandyHorchen $l }
     # Der Dienst bleibt an, solange es weitergeht. Ständiges Beenden und Starten lässt manche Handys auf »offline« hängen.
     if (-not $script:handyLauf) { Stop-HandyDienst }
 })
@@ -370,7 +377,7 @@ function Complete-Handy($st, $lauf) {
         'offline' { Show-HandyErgebnis (L 'Dein Handy steckt, antwortet aber nicht. Schalte dort in den Entwickleroptionen »USB-Debugging« aus und wieder ein.') 'Fehler' (-not $vonHand); return }
         'verweigert' { Show-HandyErgebnis (L 'Das Handy hat den Zugriff nicht erlaubt.') 'Fehler' (-not $vonHand); return }
         'gesperrt' { Show-HandyErgebnis (L 'Dieses Handy gibt seinen Kalender nicht frei.') 'Fehler' (-not $vonHand); return }
-        { $_ -in 'fertig', 'abgelehnt' } { }
+        { $_ -in 'fertig', 'abgelehnt', 'neuer' } { }
         default { throw $(if ($st.fehler -and $st.fehler -ne 'zeit') { $st.fehler } else { (L 'Zeit abgelaufen') }) }
     }
     if ($lauf.modus -eq 'schreiben') { Complete-HandyApp $st $lauf.daten $vonHand; return }
@@ -382,7 +389,9 @@ function Complete-Handy($st, $lauf) {
     # Übernimmt die App den Kalender schon selbst, wird hier nicht doppelt gefragt.
     if ($st.app -and (ConvertFrom-Json $st.app).quellen.kalenderAn) { return }
     if (-not $st.kalender) { return }
-    $namen = @(ConvertFrom-HandyZeilen $st.kalender @('_id', 'calendar_displayName') | ForEach-Object { $_.calendar_displayName.Trim() } | Where-Object { $_ } | Sort-Object -Unique)
+    # Nur Kalender mit Terminen stehen zur Wahl, leere und die internen von Android bewirken nichts.
+    $belegt = @([regex]::Matches([string]$st.belegt, 'calendar_id=(\d+), deleted=0') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)
+    $namen = @(ConvertFrom-HandyZeilen $st.kalender @('_id', 'calendar_displayName') | Where-Object { $_._id -in $belegt } | ForEach-Object { $_.calendar_displayName.Trim() } | Where-Object { $_ } | Sort-Object -Unique)
     $gemerkt = Read-HandyStand; $gemerkt.kalender = $namen; Save-HandyStand $gemerkt
     if ($script:buch) { Update-HandyOptionen }
     if (-not @($namen | Where-Object { $_ -in $script:einst.handyKalender }).Count) { if ($st.app) { return }; Show-HandyErgebnis (L 'Verbunden. Bring in den Optionen die App aufs Handy oder wähl Kalender aus.') 'Akzent' (-not $vonHand); return }
@@ -520,14 +529,14 @@ function Complete-HandyInstallation($st, [bool]$vonHand) {
         else { (L "App nicht installiert: {0}" $(if ($st.meldung -match 'INSTALL_\w+') { $Matches[0] } else { @($st.meldung -split '\r?\n' | Where-Object { $_.Trim() })[-1] })) }) $(if ($st.abgelegt) { 'Akzent' } else { 'Fehler' }) (-not $vonHand)
 }
 
-function Stop-HandyDienst {
-    try { $psi = New-Object Diagnostics.ProcessStartInfo (Get-AdbPfad), '-P 5038 kill-server'; $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true; [void][Diagnostics.Process]::Start($psi).WaitForExit(3000) } catch { }
+function Stop-HandyDienst([switch]$warten) {
+    try { $psi = New-Object Diagnostics.ProcessStartInfo (Get-AdbPfad), '-P 5038 kill-server'; $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true; $x = [Diagnostics.Process]::Start($psi); if ($warten) { [void]$x.WaitForExit(3000) } } catch { }
 }
 # Beim Schließen: laufendes Lesen abbrechen, den Dienst von Google nicht zurücklassen
 function Stop-Handy {
     $handyuhr.Stop(); $ladeuhr.Stop(); if ($script:handyLaden) { $script:handyLaden.netz.CancelAsync() }
     if (-not $script:handyLauf) { return }
-    $script:handyLauf = $null; Stop-HandyDienst
+    $script:handyLauf = $null; Stop-HandyDienst -warten
 }
 
 # --- Optionen ---
@@ -577,6 +586,7 @@ function Register-Handy {
 function Test-Handy {
     if (-not $script:einst.handy) { return }
     $neu = @(Get-Event -SourceIdentifier 'QuestHandy' -ErrorAction SilentlyContinue); if (-not $neu.Count) { return }
+    if ($script:handyFragt) { return }
     if ($script:handyLauf -or $script:hd -or ((Get-Date) - $script:handyZuletzt).TotalSeconds -lt 10) { if ($script:handyLauf -or $script:hd) { $neu | Remove-Event }; return }
     $neu | Remove-Event; Start-Handy
 }

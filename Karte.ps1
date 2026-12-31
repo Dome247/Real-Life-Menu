@@ -211,7 +211,7 @@ function New-Kachelbild([byte[]]$bytes) {
 $kartenuhr = New-Object Windows.Threading.DispatcherTimer
 $kartenuhr.Interval = [timespan]::FromMilliseconds(250)
 $kartenuhr.Add_Tick({
-    $neu = $false
+    $neu = $false; $gefunden = $false
     foreach ($k in @($script:abrufe.Keys)) {
         $a = $script:abrufe[$k]
         if (-not $a.aufgabe.IsCompleted) { continue }
@@ -225,7 +225,7 @@ $kartenuhr.Add_Tick({
                     [IO.File]::WriteAllBytes("$datei.neu", [byte[]]$a.aufgabe.Result); [IO.File]::Copy("$datei.neu", $datei, $true); [IO.File]::Delete("$datei.neu")
                 }
                 'bild' { Save-Kachel $a.daten $a.aufgabe.Result }
-                'ort' { Complete-Ortsuche $a.daten $a.aufgabe.Result }
+                'ort' { Complete-Ortsuche $a.daten $a.aufgabe.Result; $gefunden = $true }
                 'route' { Complete-Route $a.daten $a.aufgabe.Result }
                 { $_ -in 'wetter', 'warnung' } { Complete-Wetter $a.daten $a.art $a.aufgabe.Result }
             }
@@ -242,6 +242,8 @@ $kartenuhr.Add_Tick({
     }
     if (-not $script:abrufe.Count -and -not $script:ortSchlange.Count) { $kartenuhr.Stop() }
     if ($neu) { Update-Karte; Update-Weltkarte; Update-Wetter; Update-OrtInfo }
+    # Ist das Handy angesteckt, bekommt es die neuen Orte gleich mit.
+    if ($gefunden -and -not $script:ortSchlange.Count -and $script:handyLauf) { Send-Handystand }
 })
 
 # --- Zeichnen ---------------------------------------------------------------------------------------

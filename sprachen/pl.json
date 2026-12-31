@@ -769,7 +769,18 @@
     "Bild hinzufügen": "Dodaj obraz",
     "Allgemeine Bilder": "Ogólne obrazy",
     "Mit dem Plus kommt ein Vorschlag zu den allgemeinen Bildern, mit dem X löschst du ein Bild.": "Plusem dodasz propozycję do ogólnych obrazów, a krzyżykiem usuniesz obraz.",
-    "Gelöschte Symbole zurückholen": "Przywróć usunięte symbole"
+    "Gelöschte Symbole zurückholen": "Przywróć usunięte symbole",
+    "Am Handy fehlen {0} Einträge, die hier noch stehen.": "Brak na telefonie wpisów, które tu nadal są: {0}.",
+    "Hier fehlen {0} Einträge, die am Handy noch stehen.": "Brak tutaj wpisów, które nadal są na telefonie: {0}.",
+    "Behalten, auf beiden Seiten": "Zachowaj po obu stronach",
+    "Ich habe sie gelöscht, überall entfernen": "To ja je usunąłem/usunęłam, usuń wszędzie",
+    "Am Handy hat sich noch etwas geändert. Es wird gleich nochmal abgeglichen.": "Na telefonie znów coś się zmieniło. Za chwilę nastąpi ponowna synchronizacja.",
+    "Weitere Möglichkeiten": "Więcej opcji",
+    "Adressen aus deinen Kontakten sucht der PC erst, wenn eine Quest sie nennt.": "Adresów z kontaktów komputer szuka dopiero wtedy, gdy wymienia je zadanie.",
+    "Auf der Karte anzeigen": "Pokaż na mapie",
+    "Auf diesem Handy": "Na tym telefonie",
+    "Der Kompass ist gerade ungenau. Beweg das Handy ein paar Mal in Form einer Acht.": "Kompas jest teraz niedokładny. Porusz telefonem kilka razy po kształcie ósemki.",
+    "Noch nicht auf der Karte. Am Kabel sucht dein PC den Ort, das dauert ein paar Sekunden.": "Jeszcze nie ma na mapie. Po podłączeniu kabla komputer wyszuka miejsce w kilka sekund."
   },
   "lebensmittel": {
     "Äpfel": "Jabłka",

@@ -769,7 +769,18 @@
     "Bild hinzufügen": "Add picture",
     "Allgemeine Bilder": "General pictures",
     "Mit dem Plus kommt ein Vorschlag zu den allgemeinen Bildern, mit dem X löschst du ein Bild.": "Use the plus to add a suggestion to the general pictures, and the X to delete a picture.",
-    "Gelöschte Symbole zurückholen": "Restore deleted icons"
+    "Gelöschte Symbole zurückholen": "Restore deleted icons",
+    "Am Handy fehlen {0} Einträge, die hier noch stehen.": "{0} entries that are still here are missing on the phone.",
+    "Hier fehlen {0} Einträge, die am Handy noch stehen.": "{0} entries that are still on the phone are missing here.",
+    "Behalten, auf beiden Seiten": "Keep them on both sides",
+    "Ich habe sie gelöscht, überall entfernen": "I deleted them, remove them everywhere",
+    "Am Handy hat sich noch etwas geändert. Es wird gleich nochmal abgeglichen.": "Something else changed on the phone. It will sync again in a moment.",
+    "Weitere Möglichkeiten": "More options",
+    "Adressen aus deinen Kontakten sucht der PC erst, wenn eine Quest sie nennt.": "The PC only looks up addresses from your contacts once a quest mentions them.",
+    "Auf der Karte anzeigen": "Show on the map",
+    "Auf diesem Handy": "On this phone",
+    "Der Kompass ist gerade ungenau. Beweg das Handy ein paar Mal in Form einer Acht.": "The compass is inaccurate right now. Move the phone in a figure eight a few times.",
+    "Noch nicht auf der Karte. Am Kabel sucht dein PC den Ort, das dauert ein paar Sekunden.": "Not on the map yet. When connected by cable, your PC looks up the place, which takes a few seconds."
   },
   "lebensmittel": {
     "Äpfel": "Apples",

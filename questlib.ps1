@@ -411,10 +411,13 @@ function Get-GlossarRang($gl, $ql, [datetime]$heute) {
         $tag = if (Test-FesteSerie $q) { Get-NaechsterTermin $q $heute.AddDays($(if (@($q.erledigtTage) -contains $h) { 1 } else { 0 })) }
         elseif ([string]::CompareOrdinal($q.datum, $h) -ge 0) { ConvertFrom-Tag $q.datum }
         elseif (-not $q.wiederholung -and (Test-Termin $q)) { $null } else { $heute }
-        if ($tag -and ($tag - $heute).Days -le 14) { [pscustomobject]@{ quest = $q; tag = $tag; tage = ($tag - $heute).Days } }
+        if ($tag -and ($tag - $heute).Days -le 14) { [pscustomobject]@{ quest = $q; tag = $tag; tage = ($tag - $heute).Days; texte = ''; wo = '' } }
     }) | Sort-Object tage, { $_.quest.zeit }
+    # Genau verglichen wird nur, wo der Name überhaupt vorkommt. Sonst dauert das bei hundert Einträgen über eine Sekunde.
+    $bald = @($bald | Where-Object { $_ }); foreach ($b in $bald) { $q = $b.quest; $b.texte = "$($q.titel)`n$($q.wer)`n$(@(foreach ($n in (Get-AngabenNamen $q)) { $q.angaben.$n }) -join "`n")"; $b.wo = if ($q.ort) { Get-Ortskennung $q.ort } }
     foreach ($g in $gl) {
-        $e = $bald | Where-Object { Test-Nennung $_.quest $g.titel } | Select-Object -First 1
+        $name = [string]$g.titel; $wo = Get-Ortskennung $name; $e = $null
+        foreach ($b in $bald) { if ((($b.wo -and $b.wo -eq $wo) -or $b.texte.IndexOf($name, [StringComparison]::InvariantCultureIgnoreCase) -ge 0) -and (Test-Nennung $b.quest $name)) { $e = $b; break } }
         if ($e) {
             $wann = switch ($e.tage) { 0 { (L 'Heute') } 1 { (L 'Morgen') } default { $e.tag.ToString((L 'ddd, d. MMM'), $script:Kultur) } }
             $rang[$g.id] = [pscustomobject]@{ rang = $e.tage; grund = "$wann · $($e.quest.titel)" }
