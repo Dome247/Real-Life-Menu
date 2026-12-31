@@ -840,7 +840,14 @@
     "Min.": "分钟",
     "Minuten am {0}": "{0}的分钟数",
     "Gemessene Zeiten": "计时记录",
-    "Beenden vergessen? Trag hier die richtigen Minuten ein.": "忘记结束了？在这里输入正确的分钟数。"
+    "Beenden vergessen? Trag hier die richtigen Minuten ein.": "忘记结束了？在这里输入正确的分钟数。",
+    "Über mehrere Tage …": "持续多天 …",
+    "Über mehrere Tage": "持续多天",
+    "Erster Tag": "第一天",
+    "Letzter Tag": "最后一天",
+    "Wann ist der letzte Tag?": "最后一天是哪天？",
+    "Der letzte Tag muss nach dem ersten liegen.": "最后一天必须晚于第一天。",
+    "Ein Ereignis am Stück, zum Beispiel ein Urlaub. Es steht unter »Geplant«.": "一次连续的活动，例如度假。它会显示在“已计划”中。"
   },
   "lebensmittel": {
     "Äpfel": "苹果",

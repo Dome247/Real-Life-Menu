@@ -119,6 +119,7 @@ const bild = (q, klasse) => { const b = ladeBild(bildQuelle(bildName(q)), 'symbo
 
 // --- Bausteine ---
 function wiederholText(q) {
+  if (Logik.istZeitraum(q)) return L('bis {0}', datum(q.bis, KURZ));
   const n = Number(q.abstand) || 0, w = q.wiederholung;
   if (w === 'nachErledigung') return n === 1 ? L('am Tag nach dem Abhaken wieder') : n === 7 ? L('1 Woche nach dem Abhaken wieder') : n % 7 === 0 ? L('{0} Wochen nach dem Abhaken wieder', n / 7) : L('{0} Tage nach dem Abhaken wieder', n);
   if (n > 1) { const t = { taeglich: L('alle {0} Tage', n), woechentlich: L('alle {0} Wochen', n), monatlich: L('alle {0} Monate', n), jaehrlich: L('alle {0} Jahre', n) }[w]; if (t) return t; }
@@ -527,7 +528,7 @@ function seiteLeiste() {
   const n = Logik.abstandTage(heute, tag), geh = t => { tag = t; zeichnen(); }, uhr = new Date().toTimeString().slice(0, 5), q = daten.quellen || {};
   const naechste = n === 0 && jetzt.find(e => e.bereich === 'Termine' && !e.fertig && e.quest.zeit > uhr);
   const bald = [];
-  if (n === 0) for (let i = 1; i <= 14 && bald.length < 3; i++) { const t = Logik.plus(heute, i); for (const e of Logik.tagesQuests(daten.quests, t, heute)) if (!e.fertig && bald.length < 3 && (['', undefined, null, 'jaehrlich'].includes(e.quest.wiederholung) || (['woechentlich', 'monatlich'].includes(e.quest.wiederholung) && e.quest.abstand > 1))) bald.push([t, e.quest]); }
+  if (n === 0) for (let i = 1; i <= 14 && bald.length < 3; i++) { const t = Logik.plus(heute, i); for (const e of Logik.tagesQuests(daten.quests, t, heute)) if (!e.fertig && bald.length < 3 && Logik.imAusblick(e.quest, t)) bald.push([t, e.quest]); }
   return [el('section', { klasse: 'leiste' },
     el('div', { klasse: 'kopf' }, el('div', {}, el('h1', { text: n === 0 ? L('Heute') : n === 1 ? L('Morgen') : n === -1 ? L('Gestern') : datum(tag, { weekday: 'long' }) }), el('div', { klasse: 'leise', text: datum(tag, Math.abs(n) <= 1 ? LANG : { day: 'numeric', month: 'long', year: 'numeric' }) })),
       el('div', { klasse: 'symbole' }, symbolKnopf('zurueck', L('Tag zurück'), () => geh(Logik.plus(tag, -1))), n !== 0 && symbolKnopf('heute', L('Zurück zu heute'), () => geh(heute)), symbolKnopf('vor', L('Tag vor'), () => geh(Logik.plus(tag, 1))),
@@ -552,13 +553,14 @@ function suchSeite(text, wert, setze, liste) {
   return [el('input', { type: 'search', placeholder: text, 'aria-label': text, value: wert, oninput: e => { setze(e.target.value); runde++; teil.replaceChildren(...liste()); } }), teil];
 }
 const passt = (worte, t) => { const s = Logik.suchform(t); return Logik.suchform(worte).trim().split(' ').filter(Boolean).every(w => s.includes(w)); };
-const NAMEN = () => ({ 'Aktive Quests': L('Aktive Quests'), Bonusquests: L('Bonusquests'), Geplant: L('Geplant'), Wiederkehrend: L('Wiederkehrend'), Notizbuch: L('Notizbuch'), 'Vergangene Termine': L('Vergangene Termine') });
+const NAMEN = () => ({ 'Aktive Quests': L('Aktive Quests'), 'Demnächst': L('Demnächst'), Bonusquests: L('Bonusquests'), Geplant: L('Geplant'), Wiederkehrend: L('Wiederkehrend'), Notizbuch: L('Notizbuch'), 'Vergangene Termine': L('Vergangene Termine') });
 function questListe() {
   const alle = daten.quests.filter(q => !questSuche || passt(questSuche, [q.titel, ...angaben(q), q.notiz, q.datum && datum(q.datum, { ...LANG, year: 'numeric' })].join(' ')));
   const aus = Logik.GRUPPEN.flatMap(g => {
-    const teil = alle.filter(q => Logik.gruppe(q, heute) === g).sort((a, b) => ((a.datum || '') + (a.zeit || '')).localeCompare((b.datum || '') + (b.zeit || '')));
+    const wann = q => (Logik.naechsterTag(q, heute) || q.bis || '') + (q.zeit || ''), um = g === 'Vergangene Termine' ? -1 : 1;
+    const teil = alle.filter(q => Logik.gruppe(q, heute) === g).sort((a, b) => um * wann(a).localeCompare(wann(b)) || a.titel.localeCompare(b.titel));
     return teil.length ? rubrik(g, NAMEN()[g], teil.length, () => teil.map(q => {
-      const n = q.wiederholung ? (q.wiederholung === 'nachErledigung' ? q.datum : Logik.naechster(q, heute)) : q.datum;
+      const n = Logik.naechsterTag(q, heute) || q.bis;
       return buchZeile(q, [zielId() === q.id && L('Verfolgt'), n && datum(n, KURZ) + (q.zeit ? ' ' + q.zeit : ''), q.wiederholung && wiederholText(q), ...angaben(q), !q.datum && ersteZeile(q.notiz)].filter(Boolean).join(' · '), () => questBlatt(q));
     }), questSuche) : [];
   });
@@ -831,18 +833,21 @@ function mitVorschlag(feld, kategorien, mehrere) {
 function questBlatt(q, tag, erledigt) {
   const alt = q || { titel: '', datum: tag, zeit: '', ort: '', wer: '', notiz: '', wiederholung: '', bis: '', bonus: false, abstand: 0, erledigtAm: '', erledigtTage: [] };
   // Bei laufenden Serien steht der nächste Tag da, nicht der Anfang.
-  const start = Logik.istFest(alt) ? Logik.naechster(alt, heute) || alt.datum : alt.datum || '';
+  const start = Logik.istFest(alt) && !Logik.istZeitraum(alt) ? Logik.naechster(alt, heute) || alt.datum : alt.datum || '';
   const titel = el('input', { value: alt.titel, enterkeyhint: 'done' }), wann = el('input', { type: 'date', value: start }), zeit = el('input', { type: 'time', value: alt.zeit || '' });
   let artGewaehlt = false;
   const art = wahl([['aufgabe', L('Aufgabe')], ['termin', L('Termin')]], Logik.istTermin(alt) ? 'termin' : 'aufgabe', () => { artGewaehlt = true; artText(); });
   const artInfo = el('div', { klasse: 'leise', style: 'margin-top:6px' });
   const artText = () => { artInfo.textContent = art.wert === 'termin' ? L('Termin: gilt nur an seinem Tag') : L('Aufgabe: bleibt stehen bis zum Abhaken'); };
-  const serie = el('select', {}, [['', L('Einmalig')], ['taeglich', L('Täglich')], ['werktags', L('Werktags')], ['woechentlich', L('Wöchentlich')], ['monatlich', L('Monatlich')], ['jaehrlich', L('Jährlich, z. B. Geburtstage')], ['nachErledigung', L('Ab dem Abhaken')]].map(([w, t]) => el('option', { value: w, text: t })));
-  serie.value = alt.wiederholung || '';
+  const serie = el('select', {}, [['', L('Einmalig')], ['zeitraum', L('Über mehrere Tage')], ['taeglich', L('Täglich')], ['werktags', L('Werktags')], ['woechentlich', L('Wöchentlich')], ['monatlich', L('Monatlich')], ['jaehrlich', L('Jährlich, z. B. Geburtstage')], ['nachErledigung', L('Ab dem Abhaken')]].map(([w, t]) => el('option', { value: w, text: t })));
+  serie.value = Logik.istZeitraum(alt) ? 'zeitraum' : alt.wiederholung || '';
   const abstand = el('input', { type: 'number', inputmode: 'numeric', min: 1, max: 999, value: Number(alt.abstand) || 1 }), bis = el('input', { type: 'date', value: alt.bis || '' });
-  const abstandInfo = el('div', { klasse: 'leise', style: 'margin-top:6px' }), abstandFeld = el('div', {}, beschriftet(L('Abstand'), abstand), abstandInfo), bisFeld = beschriftet(L('Letzter Tag, freiwillig'), bis);
+  const abstandInfo = el('div', { klasse: 'leise', style: 'margin-top:6px' }), abstandFeld = el('div', {}, beschriftet(L('Abstand'), abstand), abstandInfo), bisFeld = beschriftet(L('Letzter Tag, freiwillig'), bis); let vorher = serie.value;
+  const artFeld = el('div', { klasse: 'feld' }, el('span', { text: L('Art') }), art, artInfo);
   const serieText = () => {
-    abstandFeld.hidden = ['', 'werktags'].includes(serie.value); bisFeld.hidden = ['', 'nachErledigung'].includes(serie.value);
+    const raum = serie.value === 'zeitraum'; if (vorher === 'zeitraum' && !raum) bis.value = ''; if (raum && vorher !== 'zeitraum') { art.setze('termin'); artGewaehlt = true; } vorher = serie.value;
+    bisFeld.querySelector('span').textContent = raum ? L('Letzter Tag') : L('Letzter Tag, freiwillig'); artFeld.hidden = raum;
+    abstandFeld.hidden = ['', 'zeitraum', 'werktags'].includes(serie.value); bisFeld.hidden = ['', 'nachErledigung'].includes(serie.value);
     abstandInfo.textContent = wiederholText({ wiederholung: serie.value, abstand: Math.max(1, Number(abstand.value) || 1) });
     if (!artGewaehlt && (alt.termin === null || alt.termin === undefined)) art.setze(zeit.value || serie.value === 'jaehrlich' ? 'termin' : 'aufgabe');
     artText();
@@ -859,17 +864,20 @@ function questBlatt(q, tag, erledigt) {
   serieText();
   const speichern = () => {
     const name = titel.value.trim(); if (!name) { zeigeHinweis(L('Da fehlt noch, was zu tun ist.')); titel.focus(); return; }
-    const n = Math.min(999, Math.max(1, Math.round(Number(abstand.value)) || 1));
+    const raum = serie.value === 'zeitraum';
+    if (raum && !bis.value) { zeigeHinweis(L('Wann ist der letzte Tag?')); bis.focus(); return; }
+    if (raum && bis.value <= (wann.value || heute)) { zeigeHinweis(L('Der letzte Tag muss nach dem ersten liegen.')); bis.focus(); return; }
+    const n = raum ? 1 : Math.min(999, Math.max(1, Math.round(Number(abstand.value)) || 1));
     const ok = aendern(d => {
       let x = q && d.quests.find(y => y.id === q.id);
       if (!x) { x = { ...alt, id: q ? q.id : neueId() }; d.quests.push(x); }
       x.titel = name; x.zeit = zeit.value;
-      const w = serie.value, neuerAbstand = w === '' || w === 'werktags' || (n === 1 && w !== 'nachErledigung') ? 0 : n;
+      const w = raum ? 'taeglich' : serie.value, neuerAbstand = w === '' || w === 'werktags' || (n === 1 && w !== 'nachErledigung') ? 0 : n;
       if (w !== (x.wiederholung || '') || neuerAbstand !== (Number(x.abstand) || 0)) Logik.setzeWiederholung(x, w, n, wann.value !== start || !q ? wann.value : '', heute);
       else if (wann.value !== start) { x.datum = wann.value; if (!x.wiederholung) x.erledigtAm = ''; }
       if (!x.datum && (x.zeit || x.wiederholung)) x.datum = heute;
       x.bis = ['', 'nachErledigung'].includes(w) ? '' : bis.value;
-      Logik.setzeTermin(x, art.wert === 'termin'); x.bonus = bonus.wert === 'ja';
+      Logik.setzeTermin(x, raum || art.wert === 'termin'); x.bonus = bonus.wert === 'ja';
       if (felderNeu) x.zeigen = felder.map(f => f.schluessel);
       for (const f of felder) if (f.e.value.trim() !== Logik.feldwert(alt, f.schluessel)) Logik.setzeFeld(x, f.schluessel, f.e.value.trim());
       Logik.feldEintraege(d.glossar, d.kategorien, x, neueId);
@@ -884,7 +892,7 @@ function questBlatt(q, tag, erledigt) {
     if (weg) zeigeHinweis(L('Gelöscht'), L('Rückgängig'), () => { aendern(d => { const i = d.quests.findIndex(y => y.id === weg.id); if (i >= 0) d.quests[i] = weg; else d.quests.splice(stelle, 0, weg); }); zeichnen(); });
   });
   const gemessen = q && Logik.zeitStatistik(daten.zeiten.filter(z => z.quest === q.id), [], '0000', '9999').liste[0];
-  blattAuf(q ? q.titel : L('Neue Quest'), el('div', {}, gemessen && gemessen.male > 0 && el('p', { klasse: 'leise', text: L('{0}-mal beendet, im Schnitt {1}', gemessen.male, zeitText(gemessen.schnitt)) }), q && bezugFeld(q, true), erledigt && el('div', { klasse: 'wahl', style: 'align-items:center;margin-top:14px' }, el('span', { klasse: 'leise', text: L('Erledigt am {0}', datum(erledigt, { ...KURZ, year: 'numeric' })) }), !q.beendet && el('button', { klasse: 'knopf', text: L('Wieder öffnen'), onclick: () => { if (aendern(d => { const x = d.quests.find(y => y.id === q.id); if (x) Logik.setzeFertig(x, false, erledigt, heute); })) blattZu(); } })), beschriftet(L('Titel'), titel), el('div', { klasse: 'paar' }, beschriftet(L('Wann'), wann), beschriftet(L('Uhrzeit'), zeit)), el('div', { klasse: 'feld' }, el('span', { text: L('Art') }), art, artInfo),
+  blattAuf(q ? q.titel : L('Neue Quest'), el('div', {}, gemessen && gemessen.male > 0 && el('p', { klasse: 'leise', text: L('{0}-mal beendet, im Schnitt {1}', gemessen.male, zeitText(gemessen.schnitt)) }), q && bezugFeld(q, true), erledigt && el('div', { klasse: 'wahl', style: 'align-items:center;margin-top:14px' }, el('span', { klasse: 'leise', text: L('Erledigt am {0}', datum(erledigt, { ...KURZ, year: 'numeric' })) }), !q.beendet && el('button', { klasse: 'knopf', text: L('Wieder öffnen'), onclick: () => { if (aendern(d => { const x = d.quests.find(y => y.id === q.id); if (x) Logik.setzeFertig(x, false, erledigt, heute); })) blattZu(); } })), beschriftet(L('Titel'), titel), el('div', { klasse: 'paar' }, beschriftet(L('Wann'), wann), beschriftet(L('Uhrzeit'), zeit)), artFeld,
     beschriftet(L('Wiederholung'), serie), abstandFeld, bisFeld, felderTeil, mehr, beschriftet(L('Notizen'), notiz), el('div', { klasse: 'feld' }, bonus)), speichern, loeschen, q && bildKnopf(q, 'quest', bildQuelle(bildName(q))), q && (() => questTaten(q, erledigt)));
   if (!q) titel.focus();
 }

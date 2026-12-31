@@ -48,7 +48,7 @@ function Get-KartenEintraege {
         foreach ($q in $quests) {
             $wohin = Get-Zielort $q; if (-not $wohin) { continue }
             $o = Get-QuestOrt $q $heim; if ($o.ohne) { continue }
-            $fertig = (Get-Gruppe $q) -eq 'Erledigt'
+            $fertig = (Get-Gruppe $q $script:heute) -eq 'Erledigt'
             $unter = @($(if ($q.datum) { (ConvertFrom-Tag $q.datum).ToString((L 'ddd, d. MMM'), $script:Kultur) + $(if ($q.zeit) { " $($q.zeit)" }) }), $wohin) -join ' · '
             @{ id = [string]$q.id; art = 'quest'; filter = $(if ($q.bonus) { '*Bonusquests' } else { '*Quests' }); titel = [string]$q.titel; unter = $unter.Trim(' ', '·'); suche = "$($q.titel) $wohin $($q.wer) $($q.notiz)"; ort = $o; bild = Get-BildName $q; farbe = $(if ($q.bonus) { 'Bonus' } else { 'Akzent' }); fertig = $fertig; aktiv = -not $fertig -and ($heute[[string]$q.id] -or $q.id -eq $script:einst.verfolgt); verfolgt = $q.id -eq $script:einst.verfolgt; kontakt = $false; text = "$($q.ort)|$($q.wer)" }
         }

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Internet nur für Orte, Wege, Karte und Wetter (Ortssuche.java, Netz.java), der Abgleich läuft nur über das USB-Kabel. Den Standort nutzt die App nur, wenn der Nutzer es einschaltet und solange die Karte zu sehen ist. Kalender und Kontakte darf die App nur lesen, und nur wenn der Nutzer es erlaubt. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.questleiste.handy"
-    android:versionCode="29" android:versionName="0.20">
+    android:versionCode="30" android:versionName="0.21">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34"/>
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>

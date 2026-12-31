@@ -25,6 +25,7 @@ Persönliche Daten liegen in `~\Questleiste-Daten`, nie im Repo. Keine echten Qu
 - Wiederholung: `taeglich`, `werktags`, `woechentlich`, `monatlich`, `jaehrlich` (Geburtstage); Ende mit `-Bis`.
   Mit `-Abstand 3` nur jedes dritte Mal ab `-Datum`: `woechentlich -Abstand 3` heißt alle 3 Wochen.
   `nachErledigung` mit `-Abstand 3`: kommt 3 Tage nach dem Abhaken wieder. `chronik` zeigt alles Erledigte.
+- Mehrere Tage am Stück (Urlaub, Ausflug): `-Datum <erster Tag> -Wiederholung taeglich -Bis <letzter Tag> -Termin`. Das gilt als Zeitraum (`Test-Zeitraum`) und steht unter „Geplant“.
 - Bonusquests (Freiwilliges, Belohnungen) mit `-Bonus`; sie haben eine eigene Rubrik und zählen nicht im Fortschritt.
 - Jährliches mit wanderndem Datum: `-Wiederholung jaehrlich -Regel ostern+39` (Tage ab Ostersonntag), `advent-14` (Tage ab dem ersten Advent), `5.2.0` (zweiter Sonntag im Mai). `-Datum` muss dazu passen. Gerechnet wird mit `Get-Regeltag` in `questlib.ps1` und `regelTag` in `logik.js`, Änderungen immer in beiden.
 - `-Feiertag` setzt den goldenen Stern für gesetzliche Feiertage (immer ein Termin).
@@ -76,6 +77,8 @@ Fotos im Glossar: Der Eintrag hält nur den Namen in `foto`, die Dateien liegen 
 Verknüpfungen zwischen Quests und Glossar: `Test-Bezug` und `Test-Nennung` (auch nur im Titel genannt) in `questlib.ps1`, `bezug` und `nennt` in `logik.js`, ebenso `Get-GlossarRang`/`glossarRang` und `Get-GlossarBild`/`glossarBild`, Änderungen immer in beiden. Am Handy gewählte Bilder stehen in `bildwahl` (Kennung -> Symbol, Fotoname oder leer für zurückgesetzt), `Merge-Bildwahl` übernimmt sie beim Abgleich in `bilder.json`. Gezeichnet wird nur am PC: Das Handy merkt sich Wünsche in `zeichnen`, `Start-Zeichenauftraege` in `Bildauswahl.ps1` zeichnet nach dem Abgleich, `aussehen.zeichnet` bringt Stand und Vorschläge zurück. Gescheiterte Aufträge beginnen nie von selbst neu.
 
 Allgemeine Bilder (für alle Einträge wählbar): `Get-Sammlung` in `Bildauswahl.ps1`, gespeichert in `bildersammlung.json` (`bilder` = eigene, `ohne` = ausgeblendete Symbole). Mitgelieferte Symbole werden nie gelöscht, nur nicht mehr angeboten. Eine eigene Bilddatei geht erst weg, wenn nichts sie mehr braucht (`Remove-UnbenutztesBild`). Das Handy merkt sich Änderungen der Reihe nach in `bildaktionen`, `Merge-Bildaktionen` führt sie am PC aus, `bilderStand` in `app.js` zeigt sie schon vorher.
+
+Rubriken und Reihenfolge der Questliste: `Get-NaechsterTag` bis `Get-Gruppe` in `questlib.ps1`, `naechsterTag` bis `gruppe` in `logik.js`, Änderungen immer in beiden. Oben steht, was gerade dran ist, sortiert nach dem nächsten Tag, nicht nach dem Anfang einer Serie. „Demnächst“ sind 14 Tage wie im Ausblick der Leiste.
 
 Unter Quests und Glossareinträgen stehen keine Knöpfe: Alle Aktionen liegen im Menü mit den drei Punkten, am PC `KMehr` in `Questbuch.ps1`, am Handy `questTaten` und `menue` in `glossarBlatt` (`blattAuf`), Änderungen immer in beiden.
 

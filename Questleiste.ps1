@@ -278,11 +278,13 @@ function Get-ErsteZeile([string]$text) {
 # Auswahl der Wiederholung, für Rechtsklick-Menü und Questbuch
 function Add-WiederholMenue($menue, $q) {
     $wahl = { $id = $this.Tag[0]; $art = $this.Tag[1]; $ab = $this.Tag[2]
-        Invoke-Aktion { Edit-Quests { param($l) Set-Wiederholung ($l | Where-Object { $_.id -eq $id }) $art $ab } } }
+        Invoke-Aktion { Edit-Quests { param($l) $x = $l | Where-Object { $_.id -eq $id }; if (Test-Zeitraum $x) { $x.bis = '' }; Set-Wiederholung $x $art $ab } } }
     foreach ($w in @((L 'Einmalig'), ''), @((L 'Täglich'), 'taeglich'), @((L 'Werktags'), 'werktags'), @((L 'Wöchentlich'), 'woechentlich'), @((L 'Monatlich'), 'monatlich'), @((L 'Jährlich, z. B. Geburtstage'), 'jaehrlich')) {
         New-Menuepunkt $menue $w[0] @($q.id, $w[1], 0) $wahl
-        $menue.Items[$menue.Items.Count - 1].IsChecked = [string]$q.wiederholung -eq $w[1] -and [int]$q.abstand -le 1
+        $menue.Items[$menue.Items.Count - 1].IsChecked = [string]$q.wiederholung -eq $w[1] -and [int]$q.abstand -le 1 -and -not (Test-Zeitraum $q)
     }
+    New-Menuepunkt $menue (L 'Über mehrere Tage …') $q.id { Show-Wiederholung $this.Tag $true }
+    $menue.Items[$menue.Items.Count - 1].IsChecked = Test-Zeitraum $q
     $nach = New-Object Windows.Controls.MenuItem; $nach.Header = (L 'Nach dem Abhaken wieder in'); $nach.IsChecked = $q.wiederholung -eq 'nachErledigung'
     foreach ($n in 1, 2, 3, 4, 5, 7, 10, 14, 30) {
         New-Menuepunkt $nach $(if ($n -eq 1) { (L '1 Tag') } else { (L "{0} Tagen" $n) }) @($q.id, 'nachErledigung', $n) $wahl
@@ -426,7 +428,7 @@ function Update-Leiste {
         $bald = @(foreach ($i in 1..14) {
             $d = $script:heute.AddDays($i)
             foreach ($e in @(Get-TagesQuests $alle $d $script:heute)) {
-                if (-not $e.fertig -and ($e.quest.wiederholung -in '', $null, 'jaehrlich' -or ($e.quest.wiederholung -in 'woechentlich', 'monatlich' -and $e.quest.abstand -gt 1))) { "$($d.ToString((L 'ddd, d. MMM'), $script:Kultur))  $($e.quest.zeit) $($e.quest.titel)" -replace '\s{3,}', '  ' }
+                if (-not $e.fertig -and (Test-Ausblick $e.quest $d)) { "$($d.ToString((L 'ddd, d. MMM'), $script:Kultur))  $($e.quest.zeit) $($e.quest.titel)" -replace '\s{3,}', '  ' }
             }
         }) | Select-Object -First 3
         if ($bald) {

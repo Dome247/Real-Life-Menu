@@ -840,7 +840,14 @@
     "Min.": "min",
     "Minuten am {0}": "Minuti il {0}",
     "Gemessene Zeiten": "Tempi misurati",
-    "Beenden vergessen? Trag hier die richtigen Minuten ein.": "Hai dimenticato di terminare? Inserisci qui i minuti corretti."
+    "Beenden vergessen? Trag hier die richtigen Minuten ein.": "Hai dimenticato di terminare? Inserisci qui i minuti corretti.",
+    "Über mehrere Tage …": "Per più giorni …",
+    "Über mehrere Tage": "Per più giorni",
+    "Erster Tag": "Primo giorno",
+    "Letzter Tag": "Ultimo giorno",
+    "Wann ist der letzte Tag?": "Qual è l’ultimo giorno?",
+    "Der letzte Tag muss nach dem ersten liegen.": "L’ultimo giorno deve essere successivo al primo.",
+    "Ein Ereignis am Stück, zum Beispiel ein Urlaub. Es steht unter »Geplant«.": "Un evento continuo, per esempio una vacanza. Appare sotto «In programma»."
   },
   "lebensmittel": {
     "Äpfel": "Mele",

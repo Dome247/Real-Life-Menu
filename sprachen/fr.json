@@ -840,7 +840,14 @@
     "Min.": "min",
     "Minuten am {0}": "Minutes le {0}",
     "Gemessene Zeiten": "Temps mesurés",
-    "Beenden vergessen? Trag hier die richtigen Minuten ein.": "Oublié de terminer ? Saisis ici les bonnes minutes."
+    "Beenden vergessen? Trag hier die richtigen Minuten ein.": "Oublié de terminer ? Saisis ici les bonnes minutes.",
+    "Über mehrere Tage …": "Sur plusieurs jours …",
+    "Über mehrere Tage": "Sur plusieurs jours",
+    "Erster Tag": "Premier jour",
+    "Letzter Tag": "Dernier jour",
+    "Wann ist der letzte Tag?": "Quel est le dernier jour ?",
+    "Der letzte Tag muss nach dem ersten liegen.": "Le dernier jour doit être après le premier.",
+    "Ein Ereignis am Stück, zum Beispiel ein Urlaub. Es steht unter »Geplant«.": "Un événement d’un seul tenant, par exemple des vacances. Il apparaît sous « Prévues »."
   },
   "lebensmittel": {
     "Äpfel": "Pommes",

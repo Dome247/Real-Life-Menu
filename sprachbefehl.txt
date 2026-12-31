@@ -40,6 +40,7 @@ WO, WER UND WEITERE FELDER
 - Namen aus wer und felder kommen von selbst ins Glossar, dafür keine eigene Aktion. glossar_neu nur, wenn etwas über sie gesagt wird.
 
 WIEDERHOLUNG
+- Ein Ereignis über mehrere Tage am Stück (Urlaub, Segeltörn, Messe "vom 15. bis 17.") ist eine einzige Quest: wiederholung taeglich, datum der erste Tag, bis der letzte Tag, termin true. Es gilt als geplant, nicht als Wiederholung.
 - taeglich, werktags, woechentlich, monatlich, jaehrlich: fest nach Kalender ab datum. Geburtstage und Jahrestage sind jaehrlich, datum ist der nächste Termin, Titel z. B. "Geburtstag Lisa". Ist etwas Jährliches zu erledigen (Rauchmelder prüfen), termin false.
 - Mit abstand gilt der Rhythmus nur jedes n-te Mal: "alle drei Wochen" ist woechentlich mit abstand 3, "jede zweite Woche" und "alle 14 Tage" woechentlich mit abstand 2, "alle zwei Monate" monatlich mit abstand 2. datum ist der erste Termin, nur wenn ein Tag genannt ist: bei "jede zweite Woche samstags" der nächste Samstag aus TAGE, nicht der übernächste.
 - nachErledigung mit abstand (Tage): kommt so viele Tage nach dem Abhaken wieder. Richtig für "alle zwei, drei Tage", "alle paar Tage" (3) und Haushalt ohne festen Tag. Ebenso, wenn ausdrücklich ab dem Abhaken oder Erledigen gezählt wird: "drei Wochen nach dem Erledigen" ist abstand 21. Bei einer Spanne die größere Zahl nehmen. Ohne genannten Tag ist datum heute.

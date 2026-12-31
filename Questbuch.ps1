@@ -391,7 +391,7 @@ function Show-Buch([string]$seite) {
 function Show-Quest([string]$id) {
     $q = Get-Quests | Where-Object { $_.id -eq $id }
     if (-not $q) { return }
-    $gruppe = Get-Gruppe $q
+    $gruppe = Get-Gruppe $q $script:heute
     if ($gruppe -eq 'Erledigt') { $script:chronikSuche = ''; Show-Buch 'Chronik' }
     else { $script:eingeklappt[$gruppe] = $false; Show-Buch 'Quests' }
     Open-Eintrag $id
@@ -497,16 +497,6 @@ function Start-Planung([string]$id) {
 }
 
 # --- Quests und Glossar -----------------------------------------------------------------------------
-function Get-Gruppe($q) {
-    if ($q.erledigtAm -or $q.beendet) { return 'Erledigt' }   # steht in der Chronik
-    if (-not $q.datum) { return 'Notizbuch' }
-    if ($q.wiederholung) { return 'Wiederkehrend' }
-    if ((Test-Termin $q) -and [string]::CompareOrdinal($q.datum, (ConvertTo-Tag $script:heute)) -lt 0) { return 'Vergangene Termine' }
-    if ($q.bonus) { return 'Bonusquests' }
-    if ([string]::CompareOrdinal($q.datum, (ConvertTo-Tag $script:heute)) -le 0) { return 'Aktive Quests' }
-    'Geplant'
-}
-
 function Update-Liste {
     $quests = $script:seite -ne 'Glossar'; $istChronik = $script:seite -eq 'Chronik'
     $alle = @(if ($quests) { Get-Quests } else { Get-Glossar })
@@ -535,7 +525,7 @@ function Update-Liste {
         $mehr = [Math]::Max(0, $chronik.Count - 200); $chronik = @($chronik | Select-Object -First 200)
     }
     $gruppen = if ($istChronik) { @($chronik | ForEach-Object tag | Select-Object -Unique) }
-    elseif ($quests) { 'Aktive Quests', 'Bonusquests', 'Geplant', 'Wiederkehrend', 'Notizbuch', 'Vergangene Termine' }
+    elseif ($quests) { $script:Rubriken }
     elseif ($wort) { @($alle | Group-Object { [string]$_.kategorie } | Sort-Object { -($_.Group | ForEach-Object { $wert[$_.id] } | Measure-Object -Maximum).Maximum }, Name | ForEach-Object Name) }   # beste Treffer zuerst
     else { @($(if ($aktuell) { $script:GruppeAktuell })) + @(@($alle | ForEach-Object { [string]$_.kategorie }) + @(Get-Kategorien | Where-Object { -not $script:Standardfragen.Contains($_.name) } | ForEach-Object name) | Sort-Object -Unique) }
     # Im Glossar stehen Unterkategorien eingerückt unter ihrer Kategorie.
@@ -545,6 +535,8 @@ function Update-Liste {
     }
     $gruppen = @($gruppen | Where-Object { $null -ne $_ })
     $bu.Eintraege.Children.Clear()
+    $rubrik = @{}; $dran = @{}   # je Quest: Rubrik und nächster Tag
+    if ($quests -and -not $istChronik) { foreach ($q in $alle) { $rubrik[$q.id] = Get-Gruppe $q $script:heute; $n = Get-NaechsterTag $q $script:heute; $dran[$q.id] = if ($n) { ConvertTo-Tag $n } else { [string]$q.bis } } }
     foreach ($gruppe in $gruppen) {
         $ast = $baum[[string]$gruppe]; $ueber = if ($ast) { $ast.ober }; $versteckt = $false; while ($ueber) { if ($script:eingeklappt[$ueber]) { $versteckt = $true }; $ueber = if ($baum[$ueber]) { $baum[$ueber].ober } }; if ($versteckt) { continue }
         $einzug = 16 * [int]$ast.tiefe
@@ -554,7 +546,7 @@ function Update-Liste {
             $ueberschrift = switch (($script:heute - $d).Days) { 0 { (L 'Heute') } 1 { (L 'Gestern') } default { $d.ToString((L 'ddd, d. MMMM yyyy'), $script:Kultur) } }
         }
         $mitglieder = @(if ($istChronik) { $chronik | Where-Object { $_.tag -eq $gruppe } | ForEach-Object quest }
-        elseif ($quests) { $alle | Where-Object { (Get-Gruppe $_) -eq $gruppe } | Sort-Object { -[int]$wert[$_.id] }, datum, zeit }
+        elseif ($quests) { $alle | Where-Object { $rubrik[$_.id] -eq $gruppe } | Sort-Object @{ e = { -[int]$wert[$_.id] } }, @{ e = { $dran[$_.id] }; Descending = $gruppe -eq 'Vergangene Termine' }, @{ e = { $_.zeit } }, @{ e = { $_.titel } } }
         elseif ($istAktuell) { $aktuell | ForEach-Object eintrag }
         else { $alle | Where-Object { [string]$_.kategorie -eq $gruppe } | Sort-Object { -[int]$wert[$_.id] }, { if ($rang[$_.id]) { $rang[$_.id].rang } else { 1000 } }, titel })
         if (-not $mitglieder.Count -and ($quests -or -not $gruppe)) { continue }   # Leere Kategorien bleiben im Glossar sichtbar
@@ -581,12 +573,8 @@ function Update-Liste {
             $titel = New-Text $m.titel $(if ($m.bonus) { 'Bonus' } else { 'Schrift' })
             [void]$s.Children.Add($titel)
             $unten = if ($istChronik) { @($m.zeit) + @(Get-AngabenTexte $m) + @((Get-ErsteZeile ([string]$m.notiz))) | Where-Object { $_ } }
-            elseif ($gruppe -eq 'Wiederkehrend') {
-                $n = if ($m.wiederholung -eq 'nachErledigung') { ConvertFrom-Tag $m.datum } elseif ($m.wiederholung -in 'monatlich', 'jaehrlich' -or $m.abstand -gt 1) { Get-NaechsterTermin $m $script:heute }
-                @($(if ($n) { $n.ToString((L 'ddd, d. MMM'), $script:Kultur) }), $m.zeit, (Get-WiederholText $m)) | Where-Object { $_ }
-            }
             elseif ($quests) {
-                @($(if ($m.id -eq $script:einst.verfolgt) { (L 'Verfolgt') }), $(if ($m.datum) { Get-TagText $m })) + @(Get-AngabenTexte $m) + @($(if (-not $m.datum) { Get-ErsteZeile ([string]$m.notiz) })) | Where-Object { $_ }
+                @($(if ($m.id -eq $script:einst.verfolgt) { (L 'Verfolgt') }), $(if ($dran[$m.id]) { "$((ConvertFrom-Tag $dran[$m.id]).ToString((L 'ddd, d. MMM'), $script:Kultur)) $($m.zeit)".Trim() }), $(if ($m.wiederholung) { Get-WiederholText $m })) + @(Get-AngabenTexte $m) + @($(if (-not $m.datum) { Get-ErsteZeile ([string]$m.notiz) })) | Where-Object { $_ }
             } elseif ($istAktuell) { ($aktuell | Where-Object { $_.eintrag.id -eq $m.id } | Select-Object -First 1).grund } else { @((Get-SterneText $m), $(if ($m.text) { Get-ErsteZeile ([string]$m.text) } else { $m.ort })) | Where-Object { $_ } }
             if ($unten) { $u = New-Text ($unten -join ' · ') 'Leise' 12.5; $u.TextWrapping = 'NoWrap'; $u.TextTrimming = 'CharacterEllipsis'; [void]$s.Children.Add($u) }
             $k.Content = $s
@@ -621,12 +609,12 @@ function Update-Liste {
         $bu.KZeit.Header = if (-not $offeneZeit) { (L 'Zeit messen') } elseif ($offeneZeit.stand -eq 'laeuft') { (L 'Pausieren') } else { (L 'Weitermachen') }
         $bu.KVerfolgen.Header = if ($eintrag.id -eq $script:einst.verfolgt) { (L 'Nicht mehr verfolgen') } else { (L 'Auf der Minimap verfolgen') }
         $bu.FArt.Content = if (Test-Termin $eintrag) { (L 'Termin …') } else { (L 'Aufgabe …') }
-        $bu.FWieder.Content = (Get-WiederholText $eintrag) + ' …'
+        $bu.FWieder.Content = if (Test-Zeitraum $eintrag) { (L 'Über mehrere Tage …') } else { (Get-WiederholText $eintrag) + ' …' }
         $am = if ($eintrag.datum) { (ConvertFrom-Tag $eintrag.datum).ToString((L 'ddd, d. MMM yyyy'), $script:Kultur) }
         if ((Test-FesteSerie $eintrag)) {
             # Heute schon erledigt? Dann zählt der Termin danach.
             $n = Get-NaechsterTermin $eintrag $script:heute.AddDays($(if (@($eintrag.erledigtTage) -contains $heuteText) { 1 } else { 0 }))
-            $am = if ($n) { (L "Nächstes Mal: {0}" $($n.ToString((L 'ddd, d. MMM yyyy'), $script:Kultur))) } else { (L 'Serie beendet') }
+            $am = if (Test-Zeitraum $eintrag) { ($eintrag.datum, $eintrag.bis | ForEach-Object { (ConvertFrom-Tag $_).ToString((L 'ddd, d. MMM yyyy'), $script:Kultur) }) -join ' – ' } elseif ($n) { (L "Nächstes Mal: {0}" $($n.ToString((L 'ddd, d. MMM yyyy'), $script:Kultur))) } else { (L 'Serie beendet') }
         }
         $male = @($eintrag.erledigtTage | Where-Object { $_ }).Count
         $dauer = (Get-Zeitstatistik @($script:zeiten | Where-Object { $_.quest -eq $eintrag.id }) @() '0000' '9999').liste | ForEach-Object schnitt | Select-Object -First 1

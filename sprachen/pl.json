@@ -840,7 +840,14 @@
     "Min.": "min",
     "Minuten am {0}": "Minuty: {0}",
     "Gemessene Zeiten": "Zmierzone czasy",
-    "Beenden vergessen? Trag hier die richtigen Minuten ein.": "Zapomniano zakończyć? Wpisz tutaj właściwe minuty."
+    "Beenden vergessen? Trag hier die richtigen Minuten ein.": "Zapomniano zakończyć? Wpisz tutaj właściwe minuty.",
+    "Über mehrere Tage …": "Przez kilka dni …",
+    "Über mehrere Tage": "Przez kilka dni",
+    "Erster Tag": "Pierwszy dzień",
+    "Letzter Tag": "Ostatni dzień",
+    "Wann ist der letzte Tag?": "Kiedy jest ostatni dzień?",
+    "Der letzte Tag muss nach dem ersten liegen.": "Ostatni dzień musi być późniejszy niż pierwszy.",
+    "Ein Ereignis am Stück, zum Beispiel ein Urlaub. Es steht unter »Geplant«.": "Jedno ciągłe wydarzenie, na przykład urlop. Znajdziesz je w „Zaplanowane”."
   },
   "lebensmittel": {
     "Äpfel": "Jabłka",

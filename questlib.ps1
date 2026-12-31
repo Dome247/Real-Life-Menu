@@ -317,7 +317,11 @@ function New-Quest {
 # - nachErledigung: datum ist die nächste Fälligkeit. Nach dem Abhaken kommt die Quest nach "abstand" Tagen wieder.
 $script:Wiederholungen = 'taeglich', 'werktags', 'woechentlich', 'monatlich', 'jaehrlich', 'nachErledigung'
 function Test-FesteSerie($q) { [bool]($q.wiederholung -and $q.wiederholung -ne 'nachErledigung') }
+# Ein Ereignis über mehrere Tage am Stück (Urlaub, Ausflug): gespeichert als täglicher Termin mit letztem Tag, gezeigt als geplant.
+# Wie "istZeitraum" bis "gruppe" in logik.js, Änderungen immer in beiden.
+function Test-Zeitraum($q) { [bool]($q.wiederholung -eq 'taeglich' -and [int]$q.abstand -le 1 -and $q.bis -and (Test-Termin $q)) }
 function Get-WiederholText($q) {
+    if (Test-Zeitraum $q) { return (L "bis {0}" $((ConvertFrom-Tag $q.bis).ToString((L 'ddd, d. MMM'), $script:Kultur))) }
     $n = [int]$q.abstand
     if ($n -gt 1) {
         switch ($q.wiederholung) { 'taeglich' { return (L "alle {0} Tage" $n) } 'woechentlich' { return (L "alle {0} Wochen" $n) } 'monatlich' { return (L "alle {0} Monate" $n) } 'jaehrlich' { return (L "alle {0} Jahre" $n) } }
@@ -366,6 +370,29 @@ function Get-NaechsterTermin($q, [datetime]$ab) {
     }
     if ($q.wiederholung -eq 'werktags') { if ($tag -lt $ab) { $tag = $ab }; while ($tag.DayOfWeek -in 'Saturday', 'Sunday') { $tag = $tag.AddDays(1) } }
     if (-not $q.bis -or $tag -le (ConvertFrom-Tag $q.bis)) { $tag }
+}
+# Wann ist eine Quest das nächste Mal dran? Heute Abgehaktes zählt erst wieder beim Termin danach. Nichts heißt: vorbei.
+function Get-NaechsterTag($q, [datetime]$heute) {
+    if (-not $q.datum) { return }
+    if (-not (Test-FesteSerie $q)) { return ConvertFrom-Tag $q.datum }
+    Get-NaechsterTermin $q $heute.AddDays($(if (@($q.erledigtTage) -contains (ConvertTo-Tag $heute)) { 1 } else { 0 }))
+}
+# Gehört das unter "Demnächst"? Was sich jeden Tag oder jede Woche wiederholt, wäre dort nur im Weg. Ein Zeitraum zählt an seinem ersten Tag.
+function Test-Ausblick($q, [datetime]$tag) {
+    if (Test-Zeitraum $q) { return $q.datum -eq (ConvertTo-Tag $tag) }
+    -not $q.wiederholung -or $q.wiederholung -eq 'jaehrlich' -or ($q.wiederholung -in 'woechentlich', 'monatlich' -and $q.abstand -gt 1)
+}
+# Rubrik im Questbuch. Oben steht, was gerade dran ist, Vergangenes ganz unten.
+$script:Rubriken = 'Aktive Quests', 'Demnächst', 'Geplant', 'Bonusquests', 'Wiederkehrend', 'Notizbuch', 'Vergangene Termine'
+function Get-Gruppe($q, [datetime]$heute) {
+    if ($q.erledigtAm -or $q.beendet) { return 'Erledigt' }   # steht in der Chronik
+    if (-not $q.datum) { return 'Notizbuch' }
+    $tag = Get-NaechsterTag $q $heute
+    if (-not $tag -or ($tag -lt $heute -and -not $q.wiederholung -and (Test-Termin $q))) { return 'Vergangene Termine' }
+    if ($q.bonus) { return 'Bonusquests' }
+    if ($tag -le $heute) { return 'Aktive Quests' }
+    if (($tag - $heute).Days -le 14 -and (Test-Ausblick $q $tag)) { return 'Demnächst' }
+    if (-not $q.wiederholung -or (Test-Zeitraum $q)) { 'Geplant' } else { 'Wiederkehrend' }
 }
 # $ab legt den ersten Tag fest. Ohne ihn bleibt der bisherige Rhythmus so weit wie möglich erhalten.
 function Set-Wiederholung($q, [string]$art, [int]$abstand, [string]$ab) {

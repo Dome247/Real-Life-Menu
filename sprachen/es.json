@@ -840,7 +840,14 @@
     "Min.": "min",
     "Minuten am {0}": "Minutos el {0}",
     "Gemessene Zeiten": "Tiempos medidos",
-    "Beenden vergessen? Trag hier die richtigen Minuten ein.": "¿Olvidaste terminar? Escribe aquí los minutos correctos."
+    "Beenden vergessen? Trag hier die richtigen Minuten ein.": "¿Olvidaste terminar? Escribe aquí los minutos correctos.",
+    "Über mehrere Tage …": "Durante varios días …",
+    "Über mehrere Tage": "Durante varios días",
+    "Erster Tag": "Primer día",
+    "Letzter Tag": "Último día",
+    "Wann ist der letzte Tag?": "¿Cuál es el último día?",
+    "Der letzte Tag muss nach dem ersten liegen.": "El último día debe ser posterior al primero.",
+    "Ein Ereignis am Stück, zum Beispiel ein Urlaub. Es steht unter »Geplant«.": "Un evento seguido, por ejemplo unas vacaciones. Aparece en «Planificadas»."
   },
   "lebensmittel": {
     "Äpfel": "Manzanas",

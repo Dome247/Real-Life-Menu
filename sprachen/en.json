@@ -840,7 +840,14 @@
     "Min.": "min",
     "Minuten am {0}": "Minutes on {0}",
     "Gemessene Zeiten": "Tracked times",
-    "Beenden vergessen? Trag hier die richtigen Minuten ein.": "Forgot to finish? Enter the correct minutes here."
+    "Beenden vergessen? Trag hier die richtigen Minuten ein.": "Forgot to finish? Enter the correct minutes here.",
+    "Über mehrere Tage …": "Over several days …",
+    "Über mehrere Tage": "Over several days",
+    "Erster Tag": "First day",
+    "Letzter Tag": "Last day",
+    "Wann ist der letzte Tag?": "When is the last day?",
+    "Der letzte Tag muss nach dem ersten liegen.": "The last day must be after the first.",
+    "Ein Ereignis am Stück, zum Beispiel ein Urlaub. Es steht unter »Geplant«.": "One continuous event, such as a vacation. It appears under “Planned”."
   },
   "lebensmittel": {
     "Äpfel": "Apples",

@@ -20,6 +20,8 @@ const Logik = (() => {
   const istTerminAuto = q => !!(q.zeit || q.wiederholung === 'jaehrlich');
   const istTermin = q => q.termin === true || q.termin === false ? q.termin : istTerminAuto(q);
   const setzeTermin = (q, an) => { q.termin = an !== istTerminAuto(q) ? an : null; };
+  // Ein Ereignis über mehrere Tage am Stück, wie Test-Zeitraum am PC
+  const istZeitraum = q => q.wiederholung === 'taeglich' && !(Number(q.abstand) > 1) && !!q.bis && istTermin(q);
   const istFest = q => !!(q.wiederholung && q.wiederholung !== 'nachErledigung');
 
   // Jährliches, dessen Datum wandert: "ostern+39", "advent-14" oder "5.2.0" (zweiter Sonntag im Mai). Wie Get-Regeltag am PC.
@@ -116,9 +118,20 @@ const Logik = (() => {
     if (!art) q.bis = '';
   }
 
-  // Rubrik im Questbuch, wie Get-Gruppe und Get-Chronik am PC
-  const GRUPPEN = ['Aktive Quests', 'Bonusquests', 'Geplant', 'Wiederkehrend', 'Notizbuch', 'Vergangene Termine'];
-  const gruppe = (q, h) => q.erledigtAm || q.beendet ? 'Erledigt' : !q.datum ? 'Notizbuch' : q.wiederholung ? 'Wiederkehrend' : istTermin(q) && q.datum < h ? 'Vergangene Termine' : q.bonus ? 'Bonusquests' : q.datum <= h ? 'Aktive Quests' : 'Geplant';
+  // Nächster Tag, Ausblick und Rubrik im Questbuch, wie Get-NaechsterTag bis Get-Gruppe und Get-Chronik am PC
+  const naechsterTag = (q, h) => !q.datum ? null : !istFest(q) ? q.datum : naechster(q, tageVon(q).includes(h) ? plus(h, 1) : h);
+  const imAusblick = (q, tag) => istZeitraum(q) ? q.datum === tag : !q.wiederholung || q.wiederholung === 'jaehrlich' || (['woechentlich', 'monatlich'].includes(q.wiederholung) && q.abstand > 1);
+  const GRUPPEN = ['Aktive Quests', 'Demnächst', 'Geplant', 'Bonusquests', 'Wiederkehrend', 'Notizbuch', 'Vergangene Termine'];
+  function gruppe(q, h) {
+    if (q.erledigtAm || q.beendet) return 'Erledigt';
+    if (!q.datum) return 'Notizbuch';
+    const tag = naechsterTag(q, h);
+    if (!tag || (tag < h && !q.wiederholung && istTermin(q))) return 'Vergangene Termine';
+    if (q.bonus) return 'Bonusquests';
+    if (tag <= h) return 'Aktive Quests';
+    if (tag <= plus(h, 14) && imAusblick(q, tag)) return 'Demnächst';
+    return !q.wiederholung || istZeitraum(q) ? 'Geplant' : 'Wiederkehrend';
+  }
   const chronik = quests => quests.flatMap(q => [...new Set(tageVon(q).concat(q.erledigtAm || []))].map(tag => ({ tag, quest: q })))
     .sort((a, b) => a.tag < b.tag ? 1 : a.tag > b.tag ? -1 : (a.quest.zeit || '').localeCompare(b.quest.zeit || '') || a.quest.titel.localeCompare(b.quest.titel));
 
@@ -309,7 +322,7 @@ const Logik = (() => {
     }
     return bester;
   }
-  return { heute, regelTag, plus, plusMonate, wochentag, monatsTage, abstandTage, istTermin, istTerminAuto, setzeTermin, istFest, serieAmTag, naechster, tagesQuests, setzeFertig, setzeWiederholung, tageVon, gruppe, chronik, GRUPPEN,
+  return { heute, regelTag, plus, plusMonate, wochentag, monatsTage, abstandTage, istTermin, istTerminAuto, setzeTermin, istFest, istZeitraum, naechsterTag, imAusblick, serieAmTag, naechster, tagesQuests, setzeFertig, setzeWiederholung, tageVon, gruppe, chronik, GRUPPEN,
     jetztSek, zeitSumme, zeitTeile, offeneZeit, setzeZeit, beendeZeit, zeitWache, schliesseZeiten, zeitStatistik,
     ESSGRUPPEN, saison, monatGegessen, essPunkte, eintragspunkte, punktestand, stufe, medaillenziel, medaille, setzeGegessen,
     kategorien, ober, teilbaum, kategoriebaum, felder, feldwert, setzeFeld, questFelder, setzeUnd, namen, ortskennung, bezug, nennt, benenneUm, feldEintraege, glossarRang, aktuelle, schluessel, frage, suchform, findeSymbol, BEREICHE };

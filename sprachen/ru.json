@@ -840,7 +840,14 @@
     "Min.": "мин",
     "Minuten am {0}": "Минуты за {0}",
     "Gemessene Zeiten": "Замеры времени",
-    "Beenden vergessen? Trag hier die richtigen Minuten ein.": "Забыл завершить? Введи здесь правильные минуты."
+    "Beenden vergessen? Trag hier die richtigen Minuten ein.": "Забыл завершить? Введи здесь правильные минуты.",
+    "Über mehrere Tage …": "Несколько дней подряд …",
+    "Über mehrere Tage": "Несколько дней подряд",
+    "Erster Tag": "Первый день",
+    "Letzter Tag": "Последний день",
+    "Wann ist der letzte Tag?": "Когда последний день?",
+    "Der letzte Tag muss nach dem ersten liegen.": "Последний день должен быть позже первого.",
+    "Ein Ereignis am Stück, zum Beispiel ein Urlaub. Es steht unter »Geplant«.": "Одно непрерывное событие, например отпуск. Оно находится в разделе «Запланировано»."
   },
   "lebensmittel": {
     "Äpfel": "Яблоки",
