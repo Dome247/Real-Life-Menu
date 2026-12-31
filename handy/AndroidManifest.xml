@@ -1,9 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Internet nur für die Ortssuche (Ortssuche.java), der Abgleich läuft nur über das USB-Kabel. Kalender und Kontakte darf die App nur lesen, und nur wenn der Nutzer es erlaubt. -->
+<!-- Internet nur für Orte, Wege, Karte und Wetter (Ortssuche.java, Netz.java), der Abgleich läuft nur über das USB-Kabel. Den Standort nutzt die App nur, wenn der Nutzer es einschaltet und solange die Karte zu sehen ist. Kalender und Kontakte darf die App nur lesen, und nur wenn der Nutzer es erlaubt. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.questleiste.handy"
-    android:versionCode="22" android:versionName="1.13">
+    android:versionCode="23" android:versionName="1.14">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34"/>
     <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <uses-feature android:name="android.hardware.location.gps" android:required="false"/>
     <uses-permission android:name="android.permission.READ_CALENDAR"/>
     <uses-permission android:name="android.permission.READ_CONTACTS"/>
     <application android:label="Questleiste" android:icon="@mipmap/zeichen" android:allowBackup="false" android:fullBackupContent="false"

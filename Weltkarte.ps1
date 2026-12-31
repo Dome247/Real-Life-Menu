@@ -518,6 +518,19 @@ function Save-Kartenpaket($p) {
     $script:paketStand = @{ stand = $stand; kacheln = $namen; ohne = @($p.ohne) }
 }
 # Was die App zum Zeichnen braucht: Orte aller Einträge mit dem Weg dorthin, Startort und Route zum gewählten Ziel
+# Startort und Ziel dürfen auch am Handy gewählt werden. Nach dem Abgleich gelten sie hier ebenso.
+function Merge-Startwahl($wahl) {
+    if (-not $wahl -or -not ([string]$wahl.text).Trim()) { return }
+    $lat = $wahl.lat -as [double]; $lon = $wahl.lon -as [double]; if ($null -eq $wahl.lat -or $null -eq $wahl.lon -or $null -eq $lat -or $null -eq $lon -or [Math]::Abs($lat) -gt 90 -or [Math]::Abs($lon) -gt 180) { return }
+    Set-Startort ([string]$wahl.text); if (-not $script:orte) { Read-Orte }
+    $k = Get-OrtSchluessel $script:einst.startort $null; $script:orte[$k] = [pscustomobject]@{ schluessel = $k; name = [string]$wahl.name; lat = $lat; lon = $lon; flaeche = ''; radius = 0; land = [string]$wahl.land }; Save-Orte
+    $script:weltStand = ''; $script:buchStand = ''
+}
+function Merge-Ziel($ziel) {
+    if (-not $ziel -or [string]$ziel.pc -cne [string]$script:einst.verfolgt -or [string]$ziel.id -ceq [string]$script:einst.verfolgt) { return }   # am PC inzwischen selbst geändert, dann gilt das
+    if ($ziel.id -and -not (@(Get-Quests) + @(Get-Glossar) | Where-Object { $_.id -eq $ziel.id })) { return }
+    Set-Verfolgt ([string]$ziel.id); $script:weltStand = ''
+}
 # Was das Handy unterwegs selbst gefunden hat (Suchtext -> Ort), gilt danach auch hier. Bleibt etwas übrig, weil der Startort noch gesucht wird, behält es das Handy.
 function Merge-Ortwahl($wahl) {
     $offen = @{}; $liste = @(if ($wahl) { $wahl.PSObject.Properties }); if (-not $liste.Count) { return $offen }
@@ -539,7 +552,7 @@ function Get-HandyKartendaten {
         $k = if ($heim) { Get-RouteSchluessel $heim $e.ort }; $w = if ($k) { (Get-Wegspeicher)[$k] }; if ($w) { $orte[$e.id].weg = @{ linie = [string]$w.linie; text = Get-RouteText $w } } } }
     $kl = @(Get-Kategorien); $bilder = @{}; foreach ($n in (Get-KategorieNamen @(Get-Glossar) $kl)) { $bilder[$n] = Get-KategorieBild $n $kl }
     $aus = @{ orte = $orte; offen = $offen; gruppen = $bilder; zoom = [int]$script:einst.zoom }
-    if ($heim) { $aus.heim = @{ lat = & $f $heim.lat; lon = & $f $heim.lon } }
+    if ($heim) { $aus.heim = @{ lat = & $f $heim.lat; lon = & $f $heim.lon; land = $(if (Test-Deutsch $heim) { 'de' } else { '' }) }; $aus.start = [string]$script:einst.startort }
     $z = Get-KartenEintraege | Where-Object { $_.verfolgt -and $null -ne $_.x } | Select-Object -First 1
     $r = if ($heim -and $z) { Get-Route $heim $z.ort }
     if ($r) { $s = [Math]::Max(1, [Math]::Ceiling($r.punkte.Count / 600)); $aus.route = @(for ($i = 0; $i -lt $r.punkte.Count; $i += $s) { "$((& $f $r.punkte[$i][1]).ToString($script:Inv)),$((& $f $r.punkte[$i][0]).ToString($script:Inv))" }) -join ' ' }

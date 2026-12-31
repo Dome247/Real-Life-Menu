@@ -1,5 +1,5 @@
 // Karte in der Handy-App. Zeichnet dieselben Rohkacheln nach denselben Regeln wie Kartenmaler.cs am PC, Änderungen immer in beiden.
-// Die Kacheln kommen beim Abgleich per Kabel, geladen wird hier nie etwas.
+// Die Kacheln kommen beim Abgleich per Kabel. Was fehlt, meldet beiFehl, dann holt app.js es über Netz.java.
 'use strict';
 const Karte = (() => {
   const GROESSE = 256, FEIN = 2;
@@ -53,17 +53,28 @@ const Karte = (() => {
 
   // --- Kacheln ---
   const merken = (m, k, w, grenze) => { m.delete(k); m.set(k, w); while (m.size > grenze) m.delete(m.keys().next().value); return w; };
-  const roh = new Map(), bilder = new Map();
+  const roh = new Map(), bilder = new Map(), leer = new Map();   // leer: nicht da (null) oder nichts drauf ({})
+  let beiFehl = null;
   function rohKachel(name) {
     if (roh.has(name)) return merken(roh, name, roh.get(name), 40);
+    if (leer.has(name)) return leer.get(name);
     let w = null;
     try { const t = speicher.kachel(name); if (t) { const s = atob(t), b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); w = zerlege(b); } } catch (e) { w = null; }
-    return merken(roh, name, w, 40);
+    return w ? merken(roh, name, w, 40) : merken(leer, name, null, 3000);
   }
   // Fehlt eine Stufe, wird die nächstgröbere vergrößert.
-  function quelle(z, x, y) { for (let q = Math.min(z, 14); q >= 0; q--) { const s = z - q, e = rohKachel(`${q}-${Math.floor(x / 2 ** s)}-${Math.floor(y / 2 ** s)}`); if (e) return { ebenen: e, q }; } return null; }
+  function quelle(z, x, y) {
+    const best = Math.min(z, 14); let fehlt = false;
+    for (let q = best; q >= 0; q--) { const s = z - q, n = `${q}-${Math.floor(x / 2 ** s)}-${Math.floor(y / 2 ** s)}`, e = rohKachel(n); if (e) return { ebenen: e, q, fehlt }; if (q === best && beiFehl) { fehlt = true; beiFehl(n); } }
+    return null;
+  }
+  // Nachgeladen: Alles neu zeichnen, was auf dieser Kachel liegt.
+  function geliefert(name, etwas) {
+    leer.delete(name); if (!etwas) leer.set(name, {}); const [q, x, y] = name.split('-').map(Number);
+    for (const k of [...bilder.keys()]) { const [z, a, b] = k.split('-').map(Number), t = 2 ** (z - q); if (z >= q && Math.floor(a / t) === x && Math.floor(b / t) === y) bilder.delete(k); }
+  }
   function kachel(z, x, y) {
-    const k = `${z}-${x}-${y}`; if (bilder.has(k)) return merken(bilder, k, bilder.get(k), 60);
+    const k = `${z}-${x}-${y}`; if (bilder.has(k)) { const b = bilder.get(k); if (!b.fehlt || !beiFehl || Date.now() - b.fehlt < 30000) return merken(bilder, k, b, 60); }
     const da = quelle(z, x, y); if (!da) return null;
     const teile = 2 ** (z - da.q), rand = GROESSE * FEIN, mass = rand * teile / 4096, dx = -(x % teile) * rand, dy = -(y % teile) * rand, c = document.createElement('canvas'), g = c.getContext('2d'); c.width = c.height = rand;
     g.lineJoin = 'round';
@@ -87,7 +98,7 @@ const Karte = (() => {
       if (!r.linie) { g.fillStyle = r.farbe; g.fill('nonzero'); }
       else { const b = Math.max(.6, r.breite * 1.5 ** (z - 14)) * FEIN; g.strokeStyle = r.farbe; g.lineWidth = b; g.lineCap = r.strich ? 'butt' : 'round'; g.setLineDash(r.strich ? r.strich.map(s => s * b) : []); g.stroke(); }
     }
-    return merken(bilder, k, { bild: c, namen: namen(da.ebenen, da.q, Math.floor(x / teile), Math.floor(y / teile), z) }, 60);
+    return merken(bilder, k, { bild: c, namen: namen(da.ebenen, da.q, Math.floor(x / teile), Math.floor(y / teile), z), fehlt: da.fehlt ? Date.now() : 0 }, 60);
   }
   function namen(ebenen, qz, qx, qy, z) {
     const aus = [], welt = 2 ** qz * 4096;
@@ -152,5 +163,5 @@ const Karte = (() => {
       g.save(); g.translate(x, y); g.rotate(n.winkel); g.lineWidth = 3; g.strokeStyle = n.art === 'wasser' ? '#B9D0D0' : '#F3EAD0'; g.strokeText(n.text, 0, 0); g.fillStyle = n.art === 'wasser' ? '#24474D' : '#3B2A18'; g.fillText(n.text, 0, 0); g.restore();
     }
   }
-  return { punkt, meter, male, weg, vergiss: () => { roh.clear(); bilder.clear(); }, GROESSE };
+  return { punkt, meter, male, weg, geliefert, set beiFehl(f) { beiFehl = f; }, vergiss: () => { roh.clear(); bilder.clear(); leer.clear(); }, GROESSE };
 })();

@@ -1,6 +1,6 @@
 ﻿# Wetter am Startort: aktuelle Werte, passende Kleidung und Hinweise mit sinnvollem Vorlauf.
 # Vorhersage: Open-Meteo. Amtliche Warnungen: Deutscher Wetterdienst über Bright Sky (nur in Deutschland).
-# Übertragen wird nur der auf etwa einen Kilometer gerundete Startort.
+# Übertragen wird nur der auf etwa einen Kilometer gerundete Startort. Das Handy rechnet dasselbe in handy\web\wetter.js, Änderungen immer in beiden.
 
 $script:wetter = $null          # @{ ort; zeit; daten; warnungen; warnzeit }
 $script:WetterDatei = Join-Path $script:KartenOrdner 'wetter.json'
@@ -8,6 +8,7 @@ $script:WetterDatei = Join-Path $script:KartenOrdner 'wetter.json'
 # --- Abrufen ----------------------------------------------------------------------------------------
 function Get-WetterOrt($heim) { [string]::Format($script:Inv, '{0:0.00},{1:0.00}', $heim.lat, $heim.lon) }
 
+function Test-Deutsch($heim) { $heim.land -eq 'de' -or $heim.name -match '(Deutschland|Germany|Allemagne|德国|Alemania|Germania|Niemcy|Германия)\s*$|^-?\d+\.\d+, ' }
 function Read-WetterSpeicher([string]$ort) {
     try {
         $s = ConvertFrom-Json ([IO.File]::ReadAllText($script:WetterDatei, $script:Utf8))
@@ -26,7 +27,7 @@ function Save-WetterSpeicher {
 function Start-Wetterabruf($heim) {
     $ort = Get-WetterOrt $heim
     if (-not $script:wetter -or $script:wetter.ort -ne $ort) {
-        $script:wetter = @{ ort = $ort; zeit = [datetime]::MinValue; warnzeit = [datetime]::MinValue; daten = $null; warnungen = @(); vorhersage = ''; warntext = ''; deutsch = $heim.name -match '(Deutschland|Germany|Allemagne|德国|Alemania|Germania|Niemcy|Германия)\s*$|^-?\d+\.\d+, ' }
+        $script:wetter = @{ ort = $ort; zeit = [datetime]::MinValue; warnzeit = [datetime]::MinValue; daten = $null; warnungen = @(); vorhersage = ''; warntext = ''; deutsch = Test-Deutsch $heim }
         Read-WetterSpeicher $ort
     }
     $lat, $lon = $ort.Split(','); $alt = (Get-Date).AddMinutes(-15)
@@ -139,7 +140,7 @@ function Get-TagesHinweise($stunden, [string]$vor, $jetzt) {
 
     $spitze = $stunden | Sort-Object boeen -Descending | Select-Object -First 1
     if ($spitze.boeen -ge 50 -and (-not $jetzt -or $spitze.boeen -ge 65 -or $spitze.boeen -ge $jetzt.boeen + 12)) {
-        $grenze = [Math]::Max(50, $spitze.boeen * 0.85)
+        $grenze = [Math]::Max(50.0, $spitze.boeen * 0.85)   # 50.0, sonst rundet PowerShell auf ganze Zahlen
         $erste = $stunden | Where-Object { $_.boeen -ge $grenze } | Select-Object -First 1
         New-Hinweis (Get-BoeenStufe $spitze.boeen) 'wind' (L "{0}{1} bis {2} km/h {3}" $vor $(Get-BoeenName $spitze.boeen) $([int]$spitze.boeen) $(& $ab $erste)) $erste.zeit
     }
@@ -210,15 +211,15 @@ function Get-WetterHinweise($daten, $warnungen, [datetime]$jetzt) {
     # Abends zählt schon der nächste Tag.
     if ($jetzt.Hour -ge 18) { $eigene += @(Get-TagesHinweise @($daten.stunden | Where-Object { $_.zeit -ge $heute.AddHours(30) -and $_.zeit -lt $heute.AddHours(46) }) (L 'Morgen: ') $null) }
     $eigene += @(Get-AusblickHinweise $daten.tage $heute)
-    $gesehen = @{}
-    $eigene = @($eigene | Sort-Object @{ e = 'stufe'; Descending = $true }, @{ e = 'tage'; Descending = $true } | Where-Object {
+    $gesehen = @{}; $script:folge = 0   # bei Gleichstand bleibt die Reihenfolge, so wie am Handy
+    $eigene = @($eigene | Sort-Object @{ e = 'stufe'; Descending = $true }, @{ e = 'tage'; Descending = $true }, @{ e = { $script:folge++; $script:folge } } | Where-Object {
         $h = $_; $k = "$($h.art)|$($h.ab.Date)"
         if ($gesehen[$k]) { return $false }
         $gesehen[$k] = $true
         # Regen bleibt immer stehen, sonst genügt die amtliche Warnung für denselben Tag.
         -not ($h.art -ne 'regen' -and $h.tage -eq 1 -and @($amtlich | Where-Object { $_.art -eq $h.art -and $_.stufe -ge $h.stufe -and $_.ab.Date -le $h.ab.Date -and $_.bis -gt $h.ab }).Count)
     })
-    @(@($amtlich) + $eigene | Where-Object { $_ } | Sort-Object @{ e = 'stufe'; Descending = $true }, ab)
+    @(@($amtlich) + $eigene | Where-Object { $_ } | Sort-Object @{ e = 'stufe'; Descending = $true }, ab, @{ e = { $script:folge++; $script:folge } })
 }
 
 # Kleidung für die nächsten acht Stunden, nach gefühlter Temperatur

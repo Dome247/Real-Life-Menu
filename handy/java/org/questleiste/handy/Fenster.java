@@ -27,16 +27,18 @@ public final class Fenster extends Activity {
     private WebView web;
     private long gefragt;
     private Kompass kompass;
+    private Standort standort;
     private static final int KAMERA = 2, GALERIE = 3;
     /** Zu welchem Eintrag das Foto gehört, und das fertige als "eintrag name". Ohne Namen ließ es sich nicht öffnen. */
     private String fotoFuer = "";
     private static volatile String fotoDa = "";
-    private static final java.util.concurrent.ExecutorService SUCHE = java.util.concurrent.Executors.newSingleThreadExecutor();
+    private static final java.util.concurrent.ExecutorService SUCHE = java.util.concurrent.Executors.newSingleThreadExecutor(),
+        WEGE = java.util.concurrent.Executors.newFixedThreadPool(2), KACHELN = java.util.concurrent.Executors.newFixedThreadPool(4);
 
     @Override protected void onCreate(Bundle stand) {
         super.onCreate(stand);
         if (stand != null) fotoFuer = stand.getString("fotoFuer", "");
-        new Thread(() -> Fotos.aufraeumen(getApplicationContext())).start();
+        new Thread(() -> { Fotos.aufraeumen(getApplicationContext()); Netz.aufraeumen(getApplicationContext()); }).start();
         web = new WebView(this);
         web.setBackgroundColor(getColor(R.color.grund));
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
@@ -44,7 +46,7 @@ public final class Fenster extends Activity {
         e.setJavaScriptEnabled(true);
         e.setAllowFileAccess(false);
         e.setAllowContentAccess(false);
-        e.setBlockNetworkLoads(true);   // Die Oberfläche selbst lädt nie etwas nach, ins Internet geht nur Ortssuche.java.
+        e.setBlockNetworkLoads(true);   // Die Oberfläche selbst lädt nie etwas nach, ins Internet gehen nur Ortssuche.java und Netz.java.
         web.addJavascriptInterface(new Bruecke(), "Handy");
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return true; }
@@ -53,13 +55,14 @@ public final class Fenster extends Activity {
         });
         web.setWebChromeClient(new WebChromeClient());
         kompass = new Kompass(this, g -> web.evaluateJavascript("window.richtung && richtung(" + g + ")", null), g -> web.evaluateJavascript("window.kompassGenau && kompassGenau(" + (g == 1) + ")", null));
+        standort = new Standort(this, (lat, lon, genau) -> web.evaluateJavascript("window.standortDa && standortDa(" + lat + "," + lon + "," + genau + ")", null), () -> web.evaluateJavascript("window.standortAus && standortAus()", null));
         setContentView(web);
         web.loadUrl("file:///android_asset/web/index.html");
         Speicher.beiNeuem = () -> web.evaluateJavascript("window.neuerStand && neuerStand()", null);
     }
     // Nach Mitternacht oder einem Abgleich im Hintergrund soll der richtige Tag dastehen.
-    @Override protected void onResume() { super.onResume(); kompass.vorn(true); neu(); holen(); }
-    @Override protected void onPause() { kompass.vorn(false); super.onPause(); }
+    @Override protected void onResume() { super.onResume(); kompass.vorn(true); standort.vorn(true); neu(); holen(); }
+    @Override protected void onPause() { kompass.vorn(false); standort.vorn(false); super.onPause(); }
     private void neu() { web.evaluateJavascript("window.neuerStand && neuerStand()", null); }
     private void holen() { new Thread(() -> { if (Quellen.holen(getApplicationContext())) runOnUiThread(() -> { if (!isDestroyed()) neu(); }); }).start(); }
     @Override public void onRequestPermissionsResult(int nr, String[] rechte, int[] antwort) {
@@ -103,16 +106,17 @@ public final class Fenster extends Activity {
         }
         /** Welche Quellen die App lesen darf, zum Beispiel "kalender,kontakte". */
         @JavascriptInterface public String darf() {
-            return (Quellen.darf(Fenster.this, Manifest.permission.READ_CALENDAR) ? "kalender," : "") + (Quellen.darf(Fenster.this, Manifest.permission.READ_CONTACTS) ? "kontakte" : "");
+            return (Quellen.darf(Fenster.this, Manifest.permission.READ_CALENDAR) ? "kalender," : "") + (Quellen.darf(Fenster.this, Manifest.permission.READ_CONTACTS) ? "kontakte," : "")
+                + (Quellen.darf(Fenster.this, Manifest.permission.ACCESS_COARSE_LOCATION) ? "standort" : "");
         }
         @JavascriptInterface public void erlauben(String art) {
-            runOnUiThread(() -> { gefragt = System.currentTimeMillis(); requestPermissions(new String[] {"kontakte".equals(art) ? Manifest.permission.READ_CONTACTS : Manifest.permission.READ_CALENDAR}, 1); });
+            runOnUiThread(() -> { gefragt = System.currentTimeMillis(); requestPermissions("standort".equals(art) ? new String[] {Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION} : new String[] {"kontakte".equals(art) ? Manifest.permission.READ_CONTACTS : Manifest.permission.READ_CALENDAR}, 1); });
         }
         @JavascriptInterface public String version() {
             try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { return ""; }
         }
         /** Eine Kachel der Karte, Base64. Leer, wenn sie nicht dabei ist. */
-        @JavascriptInterface public String kachel(String name) { return Base64.encodeToString(Kartendatei.kachel(Fenster.this, name), Base64.NO_WRAP); }
+        @JavascriptInterface public String kachel(String name) { byte[] b = Kartendatei.kachel(Fenster.this, name); return Base64.encodeToString(b.length > 0 ? b : Netz.kachel(Fenster.this, name), Base64.NO_WRAP); }
         /** Ein Foto aus dem Glossar, Base64. Leer, wenn es noch nicht da ist. */
         @JavascriptInterface public String foto(String name) { return Base64.encodeToString(Fotos.lesen(Fenster.this, name), Base64.NO_WRAP); }
         @JavascriptInterface public void fotoHolen(boolean kamera, String eintrag) {
@@ -137,6 +141,17 @@ public final class Fenster extends Activity {
                 runOnUiThread(() -> { if (!isDestroyed()) web.evaluateJavascript(ruf, null); });
             });
         }
+        /** Holt einen Weg, eine Kachel oder das Wetter, siehe Netz.java. Die Antwort kommt als netzDa(art, schluessel, stand, text, zeit). Kacheln liegen danach bei kachel(). */
+        @JavascriptInterface public void netz(String art, String k, boolean merken) {
+            boolean kachel = "kachel".equals(art);
+            (kachel ? KACHELN : WEGE).execute(() -> {
+                Netz.Antwort a = Netz.hole(getApplicationContext(), art, k, merken || kachel);
+                String text = kachel ? (a.daten.length > 0 ? "da" : "") : new String(a.daten, java.nio.charset.StandardCharsets.UTF_8);
+                String ruf = "window.netzDa && netzDa(" + org.json.JSONObject.quote(art) + "," + org.json.JSONObject.quote(k) + "," + a.stand + "," + org.json.JSONObject.quote(text).replace("\u2028", " ").replace("\u2029", " ") + "," + a.zeit + ")";
+                runOnUiThread(() -> { if (!isDestroyed()) web.evaluateJavascript(ruf, null); });
+            });
+        }
+        @JavascriptInterface public void standort(boolean an) { runOnUiThread(() -> standort.wunsch(an)); }
         @JavascriptInterface public String fotoAbholen() { String f = fotoDa; fotoDa = ""; return f; }
         @JavascriptInterface public String kartenStand() { return Kartendatei.stand(Fenster.this); }
         @JavascriptInterface public void kompass(boolean an, double lat, double lon) { runOnUiThread(() -> kompass.wunsch(an, lat, lon)); }
