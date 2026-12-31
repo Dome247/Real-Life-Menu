@@ -115,7 +115,7 @@ function Get-Kategoriebaum($gl, $kl) {
 # Hängt eine Kategorie unter eine andere, leer macht sie wieder eigenständig.
 function Set-Ober($ql, $gl, $kl, [string]$kategorie, [string]$ober) {
     $kategorie = Get-Kennung $kategorie; $ober = Get-Kennung $ober.Trim(); if ((Get-Ober $kategorie $kl) -eq $ober) { return }
-    if ($script:Standardfragen.Contains($kategorie)) { throw (L '»{0}« bleibt eigenständig, sie gehört fest zur Questleiste.' (Get-Anzeige $kategorie)) }
+    if ($script:Standardfragen.Contains($kategorie)) { throw (L '»{0}« bleibt eigenständig, sie gehört fest zu Real Life Menu.' (Get-Anzeige $kategorie)) }
     $teil = @(Get-Teilbaum $kategorie $kl); if ($ober -in $teil) { throw (L '»{0}« kann nicht unter sich selbst liegen.' (Get-Anzeige $kategorie)) }
     $frage = Get-Frage $kategorie $kl; $von = Get-FeldSchluessel $frage $kl
     $k = $kl | Where-Object { $_.name -eq $kategorie } | Select-Object -First 1

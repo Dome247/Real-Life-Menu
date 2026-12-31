@@ -40,7 +40,7 @@ final class Ortssuche {
             HttpURLConnection v = (HttpURLConnection) new URL(adresse).openConnection();
             try {
                 v.setConnectTimeout(8000); v.setReadTimeout(12000); v.setInstanceFollowRedirects(false); v.setUseCaches(false);
-                v.setRequestProperty("User-Agent", "Questleiste/1.0 (Android)");
+                v.setRequestProperty("User-Agent", "Real-Life-Menu/1.0 (Android)");
                 if (v.getResponseCode() != 200) throw new IOException("Antwort " + v.getResponseCode());
                 ByteArrayOutputStream aus = new ByteArrayOutputStream(); byte[] b = new byte[16384];
                 try (InputStream s = v.getInputStream()) { int n; while ((n = s.read(b)) > 0) { aus.write(b, 0, n); if (aus.size() > 4_000_000) throw new IOException("zu groß"); } }

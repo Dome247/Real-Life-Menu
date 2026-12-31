@@ -20,7 +20,7 @@ $script:buchStand = ''
 $script:BuchXaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Questbuch" Width="1080" Height="720" MinWidth="820" MinHeight="520" WindowStyle="None" AllowsTransparency="True"
+        Title="Real Life Menu" Width="1080" Height="720" MinWidth="820" MinHeight="520" WindowStyle="None" AllowsTransparency="True"
         Background="Transparent" ResizeMode="CanResizeWithGrip" WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" FontSize="14"
         Foreground="{DynamicResource Schrift}" UseLayoutRounding="True">
   <Window.Resources>
@@ -274,7 +274,7 @@ $script:BuchXaml = @'
           <StackPanel MaxWidth="760" HorizontalAlignment="Left">
             <TextBlock Text="Sprache" FontWeight="SemiBold" Margin="0,4,0,8"/>
             <WrapPanel x:Name="SprachListe"/>
-            <TextBlock Foreground="{DynamicResource Leise}" FontSize="12.5" TextWrapping="Wrap" Text="Beim Wechsel startet die Questleiste kurz neu. Deine eigenen Einträge bleiben, wie du sie geschrieben hast. Diktiert wird in der Eingabesprache von Windows, umschalten kannst du sie mit Windows-Taste und Leertaste."/>
+            <TextBlock Foreground="{DynamicResource Leise}" FontSize="12.5" TextWrapping="Wrap" Text="Beim Wechsel startet Real Life Menu kurz neu. Deine eigenen Einträge bleiben, wie du sie geschrieben hast. Diktiert wird in der Eingabesprache von Windows, umschalten kannst du sie mit Windows-Taste und Leertaste."/>
             <TextBlock Text="Minimap und Wetter" FontWeight="SemiBold" Margin="0,18,0,8"/>
             <StackPanel Orientation="Horizontal">
               <Button x:Name="KarteAn" Style="{StaticResource Flach}"/>
@@ -371,6 +371,7 @@ function Set-Rahmen($knopf, [bool]$gewaehlt) {
 function Show-Buch([string]$seite) {
     if (-not $script:buch) {
         $script:buch = [Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader ([xml](Convert-Xaml $script:BuchXaml))))
+        if ($script:zeichen) { $script:buch.Icon = $script:zeichen }
         $script:buch.Resources.MergedDictionaries.Add($script:farben)
         $script:buch.Resources['Knopf'] = $fenster.FindResource('Knopf').PSObject.BaseObject
         foreach ($m in [regex]::Matches($script:BuchXaml, 'x:Name="(\w+)"')) { $n = $m.Groups[1].Value; $script:bu[$n] = $script:buch.FindName($n) }
@@ -803,7 +804,7 @@ function Show-FeldWahl {
         New-Menuepunkt $menue (Get-Anzeige $f.frage) @($q.id, $f.schluessel, (Get-Anzeige $f.frage)) {
             $id = $this.Tag[0]; $s = $this.Tag[1]; $an = -not $this.IsChecked
             $wert = Get-Feldwert (Get-Quests | Where-Object { $_.id -eq $id }) $s
-            if (-not $an -and $wert -and [Windows.MessageBox]::Show((L "»{0}« aus dieser Quest entfernen? Dort steht: {1}" $($this.Tag[2]) $wert), 'Questleiste', 'YesNo', 'Question') -ne 'Yes') { return }
+            if (-not $an -and $wert -and [Windows.MessageBox]::Show((L "»{0}« aus dieser Quest entfernen? Dort steht: {1}" $($this.Tag[2]) $wert), 'Real Life Menu', 'YesNo', 'Question') -ne 'Yes') { return }
             Invoke-Aktion { Edit-Quests { param($ql, $gl, $kl) Set-FeldSichtbar ($ql | Where-Object { $_.id -eq $id }) $s $an @(Get-Felder $gl $kl) } }
             if ($an -and $script:felder[$s]) { [void]$script:felder[$s].Focus() }
         }

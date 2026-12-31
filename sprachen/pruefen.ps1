@@ -19,7 +19,7 @@ foreach ($f in Get-ChildItem $app -Filter *.ps1) {
 $feste = $script:FesteNamen + @('Aktive Quests', 'Geplant', 'Wiederkehrend', 'Notizbuch', 'Vergangene Termine', 'Erledigt', 'Termine', 'Aufgaben', 'Bonusquests',
     'Hexer', 'Nacht', 'Pergament', 'Wald', 'Ozean', 'Abendrot', 'Hell', 'Keins', 'Punkte', 'Linien', 'Karo', 'Sterne', 'Gemüse', 'Salate', 'Obst', 'Kräuter', 'Weiteres')
 foreach ($n in $feste) { [void]$texte.Add($n) }
-[void]$texte.Remove('Questleiste')   # der Name bleibt
+foreach ($n in 'Real Life Menu', 'RL Menu') { [void]$texte.Remove($n) }   # der Name bleibt
 $essen = @(foreach ($f in Get-ChildItem (Join-Path $app 'saison') -Filter *.json) { (ConvertFrom-Json ([IO.File]::ReadAllText($f.FullName))).lebensmittel | ForEach-Object name }) | Sort-Object -Unique
 $symbole = @((ConvertFrom-Json ([IO.File]::ReadAllText((Join-Path $app 'symbole\stichworte.json')))).PSObject.Properties | ForEach-Object Name)
 

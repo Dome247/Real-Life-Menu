@@ -1,6 +1,8 @@
-# Real-Life-Menu
+<img src="zeichen.png" width="128" alt="Zauberbuch in Pixelart">
 
-Die App selbst heißt im Fenster und in den Dateien „Questleiste“.
+# Real Life Menu
+
+Kurz RL Menu oder RLM.
 
 Eine Aufgabenliste für den Windows-Desktop im Stil einer Questleiste aus Spielen: Termine und Aufgaben des Tages,
 zum Abhaken, mit Spracheingabe. Läuft mit dem in Windows enthaltenen PowerShell, ohne weitere Installation.

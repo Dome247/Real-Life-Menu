@@ -36,7 +36,7 @@ if (-not $neuErstellt -and -not $Bild) { [void]$signal.Set(); return }
 $xaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Questleiste" Width="360" SizeToContent="Height" WindowStyle="None" AllowsTransparency="True"
+        Title="RL Menu" Width="360" SizeToContent="Height" WindowStyle="None" AllowsTransparency="True"
         Background="Transparent" ShowInTaskbar="False" ResizeMode="NoResize" FontFamily="Segoe UI" FontSize="14"
         Foreground="{DynamicResource Schrift}" UseLayoutRounding="True">
   <Window.Resources>
@@ -192,6 +192,9 @@ $xaml = @'
 </Window>
 '@
 $fenster = [Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader ([xml](Convert-Xaml $xaml))))
+# Das Zauberbuch erscheint in der Taskleiste und beim Wechseln der Fenster.
+$script:zeichen = try { [Windows.Media.Imaging.BitmapFrame]::Create([Uri](Join-Path $PSScriptRoot 'zeichen.ico'), 'None', 'OnLoad') } catch { $null }
+if ($script:zeichen) { $fenster.Icon = $script:zeichen }
 Read-Einstellungen
 Update-Farben
 $fenster.Resources.MergedDictionaries.Add($script:farben)
@@ -262,7 +265,7 @@ function Set-QuestDatum([string]$id, [string]$datum) {
 }
 
 function Remove-MitFrage([string]$id, [string]$titel) {
-    if ([Windows.MessageBox]::Show((L "»{0}« löschen?" $titel), 'Questleiste', 'YesNo', 'Question') -eq 'Yes') {
+    if ([Windows.MessageBox]::Show((L "»{0}« löschen?" $titel), 'Real Life Menu', 'YesNo', 'Question') -eq 'Yes') {
         Invoke-Aktion { Edit-Quests { param($ql, $gl) $x = $ql | Where-Object { $_.id -eq $id }; if ($x) { Remove-Quest $ql $x } else { [void]$gl.Remove(($gl | Where-Object { $_.id -eq $id })) } } }
     }
 }

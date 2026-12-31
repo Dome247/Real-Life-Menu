@@ -171,7 +171,7 @@ function Invoke-Antwort($antwort, [string]$befehl) {
         $namen = @(@(Get-Quests) + @(Get-Glossar) | Where-Object { $_.id -in $loeschen.id })
         if ($namen.Count -gt 1 -or @($namen | Where-Object { $_.wiederholung }).Count) {
             $frage = (L "Wirklich löschen?`n`n") + (($namen | ForEach-Object { '• ' + $_.titel + $(if ($_.wiederholung) { (L ' (ganze Serie)') }) }) -join "`n")
-            if ([Windows.MessageBox]::Show($frage, 'Questleiste', 'YesNo', 'Question') -ne 'Yes') { Show-Meldung (L 'Nichts geändert.') 'Leise'; return }
+            if ([Windows.MessageBox]::Show($frage, 'Real Life Menu', 'YesNo', 'Question') -ne 'Yes') { Show-Meldung (L 'Nichts geändert.') 'Leise'; return }
         }
     }
     if ($datenArten.Count) {

@@ -83,7 +83,7 @@ final class Netz {
         HttpURLConnection v = (HttpURLConnection) new URL(adresse).openConnection();
         try {
             v.setConnectTimeout(8000); v.setReadTimeout(15000); v.setInstanceFollowRedirects(false); v.setUseCaches(false);
-            v.setRequestProperty("User-Agent", "Questleiste/1.0 (Android)");
+            v.setRequestProperty("User-Agent", "Real-Life-Menu/1.0 (Android)");
             int stand = v.getResponseCode();
             if (stand == 204) return new byte[0];
             if (stand != 200) throw new Abgelehnt(stand);

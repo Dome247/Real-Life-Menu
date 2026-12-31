@@ -44,7 +44,7 @@ function ConvertFrom-HandyNotiz([string]$text) {
     if ($text -match '</?[a-zA-Z][^>]*>') { $text = [Net.WebUtility]::HtmlDecode((($text -replace '(?i)<br\s*/?>|</p>|</li>', "`n") -replace '<[^>]+>', '')) }
     (($text -replace '\r', '') -replace '\n{3,}', "`n`n").Trim() -replace '\n', "`r`n"
 }
-# Wiederholung des Kalenders in die der Questleiste übersetzen. Ein Eintrag je Wochentag, $null heißt: kennt die Questleiste nicht.
+# Wiederholung des Kalenders in die der Questleiste übersetzen. Ein Eintrag je Wochentag, $null heißt: kennt Real Life Menu nicht.
 function ConvertFrom-Regel([string]$regel, [datetime]$start) {
     $r = @{}; foreach ($t in ($regel -split ';')) { $n, $w = $t -split '=', 2; $r[$n] = $w }
     $abstand = if ($r.INTERVAL) { [int]$r.INTERVAL } else { 1 }
@@ -98,7 +98,7 @@ function ConvertTo-HandyEintraege($zeilen, $folgen, [string]$geraet, [datetime]$
             }
             if (-not $serien.Count) {
                 $f = $folgen | Where-Object { $_.event_id -eq $z._id } | ForEach-Object { (ConvertFrom-HandyZeit $_.begin $ganz).Date } | Where-Object { $_ -ge $heute } | Sort-Object | Select-Object -First 1
-                if ($f) { $t = ConvertTo-Tag $f; & $neu "/$t" 'quest' (& $bau $f '' 0 '') $t (L 'Nur der nächste Tag, diese Wiederholung kennt die Questleiste nicht') }
+                if ($f) { $t = ConvertTo-Tag $f; & $neu "/$t" 'quest' (& $bau $f '' 0 '') $t (L 'Nur der nächste Tag, diese Wiederholung kennt Real Life Menu nicht') }
             }
             continue
         }
@@ -250,7 +250,7 @@ try {
         $st.status = 'installieren'; $st.meldung = Adb "-s $nummer install -r `"$daten`"" 120000
         $st.ergebnis = if ($st.meldung -match '(?m)^Success') { 'fertig' } else { 'abgelehnt' }
         # Manche Handys installieren nichts per Kabel. Dann liegt die Datei zum Antippen bei den Downloads.
-        if ($st.meldung -match 'USER_RESTRICTED|canceled by user') { $st.abgelegt = (Adb "-s $nummer push `"$daten`" /sdcard/Download/Questleiste.apk" 60000) -match '1 file pushed' }
+        if ($st.meldung -match 'USER_RESTRICTED|canceled by user') { $st.abgelegt = (Adb "-s $nummer push `"$daten`" /sdcard/Download/Real-Life-Menu.apk" 60000) -match '1 file pushed' }
         return
     }
     if ($modus -eq 'holen') {
@@ -539,7 +539,7 @@ function Expand-HandyProgramm([string]$zip) {
 
 function Complete-HandyInstallation($st, [bool]$vonHand) {
     if ($st.ergebnis -eq 'fertig') { $script:handyApp = $true; Update-HandyOptionen; Show-HandyErgebnis (L 'Version {0} der App ist auf dem Handy.' (Get-ProgrammVersion).name) 'Fertig' (-not $vonHand); Start-Handy; return }
-    Show-HandyErgebnis $(if ($st.abgelegt) { (L 'Dein Handy installiert nichts per Kabel. Version {0} der App liegt dort jetzt bei den Downloads: Tipp auf Questleiste.apk, um sie zu installieren.' (Get-ProgrammVersion).name) }
+    Show-HandyErgebnis $(if ($st.abgelegt) { (L 'Dein Handy installiert nichts per Kabel. Version {0} der App liegt dort jetzt bei den Downloads: Tipp auf Real-Life-Menu.apk, um sie zu installieren.' (Get-ProgrammVersion).name) }
         elseif ($st.meldung -match 'USER_RESTRICTED|canceled by user') { (L 'Das Handy hat die Installation abgelehnt. Bei Xiaomi zuerst in den Entwickleroptionen »Installieren über USB« erlauben.') }
         elseif ($st.meldung -match 'UPDATE_INCOMPATIBLE') { (L 'Auf dem Handy ist die App mit einer anderen Unterschrift. Gleich sie erst ab und lösch sie dann am Handy.') }
         else { (L "App nicht installiert: {0}" $(if ($st.meldung -match 'INSTALL_\w+') { $Matches[0] } else { @($st.meldung -split '\r?\n' | Where-Object { $_.Trim() })[-1] })) }) $(if ($st.abgelegt) { 'Akzent' } else { 'Fehler' }) (-not $vonHand)

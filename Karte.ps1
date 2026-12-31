@@ -19,7 +19,7 @@ function Get-Netz {
         if ([int][Net.ServicePointManager]::SecurityProtocol) { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 }
         $script:netz = New-Object System.Net.Http.HttpClient
         $script:netz.Timeout = [timespan]::FromSeconds(20)
-        [void]$script:netz.DefaultRequestHeaders.UserAgent.TryParseAdd('Questleiste/1.0')
+        [void]$script:netz.DefaultRequestHeaders.UserAgent.TryParseAdd('Real-Life-Menu/1.0')
     }
     $script:netz
 }

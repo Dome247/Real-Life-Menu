@@ -1,4 +1,7 @@
-# Questleiste
+# Real Life Menu
+
+Die App heißt überall sichtbar „Real Life Menu“, wo wenig Platz ist „RL Menu“ (Leiste, App auf dem Handy), abgekürzt RLM. `Questleiste` steht nur noch in internen Namen (Ordner, `Questleiste.ps1`, `Questleiste-Daten`, Paket `org.questleiste.handy`): nie umbenennen, sonst verlieren bestehende Geräte ihre Daten oder die Aktualisierung.
+Das Symbol ist das Zauberbuch in Pixelart: `zeichen.ico` und `zeichen.png` am PC, `handy\res\drawable-xxxhdpi\buch.png` am Handy, immer dasselbe Bild.
 
 Desktop-Aufgabenliste im Stil einer Questleiste. Der Nutzer erzählt (oft diktiert, auf Deutsch), was ansteht;
 Claude trägt es über `quest.ps1` ein. Das Fenster (`Questleiste.ps1`) zeigt Änderungen nach etwa 2 Sekunden.
